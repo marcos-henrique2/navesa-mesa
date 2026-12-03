@@ -64,7 +64,7 @@
 -- APLICAÇÃO: colar o arquivo INTEIRO no SQL Editor numa única execução (uma transação:
 -- triggers + backfill + troca da view são atômicos; o CREATE TRIGGER trava INSERT em
 -- `veiculos` até o COMMIT, então nenhuma linha escapa entre backfill e trigger). Fora das
--- horas pares (sync). Backfill medido: ~3,9 mil chassis, ~6 s a frio.
+-- horas pares (sync). Backfill medido: ~3,9 mil chassis, ~7–10 s (escrita em veiculos bloqueada nesse intervalo).
 --
 -- IDEMPOTENTE: CREATE TABLE IF NOT EXISTS, CREATE OR REPLACE (função/trigger/view),
 -- DROP POLICY IF EXISTS, backfill por upsert. Rodar 2× não falha nem muda nada.
@@ -435,6 +435,8 @@ comment on view public.veiculos_origem is
 
 -- Grants da 053 (GRANT é idempotente; CREATE OR REPLACE já preserva).
 grant select on public.veiculos_origem to anon, authenticated, service_role;
+-- Depois da 056 a view é auto-atualizável: tira escrita (defesa extra além do REVOKE no cache).
+revoke insert, update, delete, truncate, references, trigger on public.veiculos_origem from anon, authenticated, service_role;
 
 do $$
 begin
