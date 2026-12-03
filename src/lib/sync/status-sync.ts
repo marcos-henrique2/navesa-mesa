@@ -10,19 +10,29 @@
  *    por limite de API e as demais (`custos`, `markup_piloto`, `retencao`) não
  *    representam a atualização do dado do dia a dia — são ignoradas.
  *  - "parado" (vermelho): o último `sucesso` de QUALQUER fonte principal é mais
- *    antigo que 4h (= 2 rodadas perdidas), ou a fonte rodou mas nunca teve sucesso.
+ *    antigo que 5h (= 2 rodadas de 2h perdidas + 1h de folga pela duração da
+ *    rodada), ou a fonte rodou mas nunca teve sucesso.
  *  - "falhou" (amarelo): nada parado, mas a última rodada de alguma fonte
  *    principal terminou em `erro`.
  *  - Sem nenhum registro das fontes principais → "ok" (não alerta). Lista vazia
  *    também é o que o RLS devolve sem sessão; alarmar aí seria falso positivo.
+ *
+ * ⚠️ DEPENDE DO AGENDAMENTO: o limite de 5h assume a tarefa agendada rodando
+ * 24h por dia, a cada 2h (servidor 172.16.0.92). Se o agendamento mudar (ex.:
+ * só em horário comercial, ou a cada 4h), o banner vai acusar "parado" em
+ * janelas normais — ajuste `LIMITE_PARADO_MS` junto com o agendamento.
  */
 
 import { FUSO_BRASILIA } from "@/lib/utils/data-local";
 
 export const FONTES_MONITORADAS = ["veiculos", "vendas"] as const;
 
-/** 4h = 2 rodadas de 2h perdidas. */
-export const LIMITE_PARADO_MS = 4 * 60 * 60 * 1000;
+/**
+ * 5h = 2 rodadas de 2h perdidas + 1h de folga pela duração da rodada (o sucesso
+ * é gravado no FIM da execução). Com 4h, uma única rodada perdida já disparava.
+ * Pressupõe sync 24h/dia a cada 2h — ver cabeçalho.
+ */
+export const LIMITE_PARADO_MS = 5 * 60 * 60 * 1000;
 
 export type RegistroSync = {
   fonte: string;
@@ -121,14 +131,60 @@ export function formatarHaQuanto(desde: Date, agora: Date): string {
   return `há ${dias} dias`;
 }
 
+const ROTULO_FONTE: Record<string, string> = { veiculos: "estoque", vendas: "vendas" };
+
+/** Ordem fixa (estoque antes de vendas) e só fontes conhecidas. */
+function fontesOrdenadas(fontes: string[]): string[] {
+  return FONTES_MONITORADAS.filter((f) => fontes.includes(f));
+}
+
+/** Sujeito com artigo + concordância do verbo: "O estoque … não é atualizado" etc. */
+function sujeito(fontes: string[]): { texto: string; naoAtualizado: string } {
+  const fs = fontesOrdenadas(fontes);
+  const temEstoque = fs.includes("veiculos");
+  const temVendas = fs.includes("vendas");
+  if (temEstoque && temVendas) return { texto: "O estoque e as vendas", naoAtualizado: "não são atualizados" };
+  if (temVendas) return { texto: "As vendas", naoAtualizado: "não são atualizadas" };
+  return { texto: "O estoque", naoAtualizado: "não é atualizado" };
+}
+
+/** "do estoque" / "das vendas" / "do estoque e das vendas". */
+function deFontes(fontes: string[]): string {
+  return fontesOrdenadas(fontes)
+    .map((f) => (f === "vendas" ? "das vendas" : `do ${ROTULO_FONTE[f] ?? f}`))
+    .join(" e ");
+}
+
 /** Texto do banner, pra leigo. String vazia quando não há alerta. */
 export function mensagemAlertaSync(alerta: AlertaSync, agora: Date): string {
   if (alerta.nivel === "ok") return "";
   if (alerta.nivel === "falhou") {
-    return "A última atualização automática com o NBS falhou. Os dados ainda estão recentes, mas se continuar falhando ficarão desatualizados.";
+    return `A última atualização ${deFontes(alerta.fontes)} a partir do sistema NBS falhou. Os dados ainda estão recentes, mas se continuar falhando ficarão desatualizados.`;
   }
   if (!alerta.desde) {
-    return "A sincronização com o NBS não concluiu nenhuma atualização. Os dados podem estar desatualizados — avise o responsável.";
+    return `A atualização ${deFontes(alerta.fontes)} a partir do sistema NBS não concluiu nenhuma vez. Avise o Marcos.`;
   }
-  return `Os dados não são atualizados desde ${formatarDiaHora(alerta.desde)} (${formatarHaQuanto(alerta.desde, agora)}). A sincronização com o NBS está parada — avise o responsável.`;
+  const { texto, naoAtualizado } = sujeito(alerta.fontes);
+  return `${texto} ${naoAtualizado} a partir do sistema NBS desde ${formatarDiaHora(alerta.desde)} (${formatarHaQuanto(alerta.desde, agora)}). Avise o Marcos.`;
+}
+
+/** Versão curta (banner minimizado). String vazia quando não há alerta. */
+export function resumoAlertaSync(alerta: AlertaSync, agora: Date): string {
+  if (alerta.nivel === "ok") return "";
+  if (alerta.nivel === "falhou") return `Última atualização ${deFontes(alerta.fontes)} com o NBS falhou`;
+  const sem = `${sujeito(alerta.fontes).texto} sem atualização do NBS`;
+  return alerta.desde ? `${sem} ${formatarHaQuanto(alerta.desde, agora)}` : sem;
+}
+
+/**
+ * Texto estável pro leitor de tela (sem o "há X", que muda com o tempo e faria a
+ * região viva reanunciar a cada atualização). Só muda quando o alerta muda.
+ */
+export function anuncioAlertaSync(alerta: AlertaSync): string {
+  if (alerta.nivel === "ok") return "";
+  if (alerta.nivel === "falhou") return `Aviso: a última atualização ${deFontes(alerta.fontes)} a partir do sistema NBS falhou.`;
+  const { texto } = sujeito(alerta.fontes);
+  return alerta.desde
+    ? `Atenção: ${texto.charAt(0).toLowerCase()}${texto.slice(1)} sem atualização do sistema NBS desde ${formatarDiaHora(alerta.desde)}. Avise o Marcos.`
+    : `Atenção: a atualização ${deFontes(alerta.fontes)} a partir do sistema NBS não concluiu nenhuma vez. Avise o Marcos.`;
 }

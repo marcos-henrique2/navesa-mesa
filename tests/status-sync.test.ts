@@ -8,10 +8,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   LIMITE_PARADO_MS,
+  anuncioAlertaSync,
   avaliarSync,
   formatarDiaHora,
   formatarHaQuanto,
   mensagemAlertaSync,
+  resumoAlertaSync,
   ultimaExecucao,
   ultimoSucesso,
   type RegistroSync,
@@ -29,13 +31,22 @@ const reg = (fonte: string, status: string, fimIso: string | null, inicioIso?: s
 const antes = (msAtras: number): string => new Date(AGORA.getTime() - msAtras).toISOString();
 const H = 60 * 60 * 1000;
 
-describe("avaliarSync — limiar de 4h", () => {
-  it("ok quando veiculos e vendas tiveram sucesso há menos de 4h", () => {
+describe("avaliarSync — limiar de 5h", () => {
+  it("limite é 5h (2 rodadas de 2h + 1h de folga)", () => {
+    assert.equal(LIMITE_PARADO_MS, 5 * 60 * 60 * 1000);
+  });
+
+  it("1 rodada perdida (sucesso há 4h30) ainda é ok", () => {
+    const r = [reg("veiculos", "sucesso", antes(4.5 * H)), reg("vendas", "sucesso", antes(1 * H))];
+    assert.equal(avaliarSync(r, AGORA).nivel, "ok");
+  });
+
+  it("ok quando veiculos e vendas tiveram sucesso há menos de 5h", () => {
     const r = [reg("veiculos", "sucesso", antes(1 * H)), reg("vendas", "sucesso", antes(2 * H))];
     assert.deepEqual(avaliarSync(r, AGORA), { nivel: "ok" });
   });
 
-  it("exatamente 4h ainda é ok; 4h + 1ms vira parado", () => {
+  it("exatamente 5h ainda é ok; 5h + 1ms vira parado", () => {
     const ok = [reg("veiculos", "sucesso", antes(LIMITE_PARADO_MS)), reg("vendas", "sucesso", antes(1 * H))];
     assert.equal(avaliarSync(ok, AGORA).nivel, "ok");
     const parado = [reg("veiculos", "sucesso", antes(LIMITE_PARADO_MS + 1)), reg("vendas", "sucesso", antes(1 * H))];
@@ -45,7 +56,7 @@ describe("avaliarSync — limiar de 4h", () => {
   });
 
   it("basta UMA das fontes parada (vendas)", () => {
-    const r = [reg("veiculos", "sucesso", antes(1 * H)), reg("vendas", "sucesso", antes(5 * H))];
+    const r = [reg("veiculos", "sucesso", antes(1 * H)), reg("vendas", "sucesso", antes(6 * H))];
     const a = avaliarSync(r, AGORA);
     assert.equal(a.nivel, "parado");
     assert.deepEqual(a.nivel === "parado" && a.fontes, ["vendas"]);
@@ -106,7 +117,7 @@ describe("avaliarSync — sem registros / nunca teve sucesso", () => {
   });
 });
 
-describe("avaliarSync — amarelo (última rodada deu erro, ainda dentro de 4h)", () => {
+describe("avaliarSync — amarelo (última rodada deu erro, ainda dentro de 5h)", () => {
   it("última execução de vendas = erro, sucesso há 2h → falhou", () => {
     const r = [
       reg("veiculos", "sucesso", antes(1 * H)),
@@ -122,7 +133,7 @@ describe("avaliarSync — amarelo (última rodada deu erro, ainda dentro de 4h)"
   });
 
   it("parado tem prioridade sobre falhou", () => {
-    const r = [reg("veiculos", "sucesso", antes(5 * H)), reg("vendas", "sucesso", antes(1 * H)), reg("vendas", "erro", antes(10 * 60_000))];
+    const r = [reg("veiculos", "sucesso", antes(6 * H)), reg("vendas", "sucesso", antes(1 * H)), reg("vendas", "erro", antes(10 * 60_000))];
     assert.equal(avaliarSync(r, AGORA).nivel, "parado");
   });
 });
@@ -161,16 +172,59 @@ describe("formatação — fuso America/Sao_Paulo", () => {
     assert.equal(formatarHaQuanto(new Date(antes(7 * 24 * H)), AGORA), "há 7 dias");
   });
 
-  it("mensagem completa do caso real (parado desde 26/11 14h, agora 03/12 12h)", () => {
-    const desde = new Date("2026-11-26T17:00:00Z");
-    const msg = mensagemAlertaSync({ nivel: "parado", desde, fontes: ["veiculos", "vendas"] }, AGORA);
+});
+
+describe("textos — nomeiam a fonte parada", () => {
+  const desde = new Date("2026-11-26T17:00:00Z"); // 26/11 14h em Brasília; AGORA = 03/12 12h
+
+  it("só vendas", () => {
     assert.equal(
-      msg,
-      "Os dados não são atualizados desde 26/11 às 14h (há 6 dias). A sincronização com o NBS está parada — avise o responsável.",
+      mensagemAlertaSync({ nivel: "parado", desde, fontes: ["vendas"] }, AGORA),
+      "As vendas não são atualizadas a partir do sistema NBS desde 26/11 às 14h (há 6 dias). Avise o Marcos.",
     );
   });
 
-  it("ok → mensagem vazia", () => {
+  it("só estoque", () => {
+    assert.equal(
+      mensagemAlertaSync({ nivel: "parado", desde, fontes: ["veiculos"] }, AGORA),
+      "O estoque não é atualizado a partir do sistema NBS desde 26/11 às 14h (há 6 dias). Avise o Marcos.",
+    );
+  });
+
+  it("estoque e vendas (caso real), ordem fixa independente da entrada", () => {
+    assert.equal(
+      mensagemAlertaSync({ nivel: "parado", desde, fontes: ["vendas", "veiculos"] }, AGORA),
+      "O estoque e as vendas não são atualizados a partir do sistema NBS desde 26/11 às 14h (há 6 dias). Avise o Marcos.",
+    );
+  });
+
+  it("nunca teve sucesso", () => {
+    assert.equal(
+      mensagemAlertaSync({ nivel: "parado", desde: null, fontes: ["veiculos"] }, AGORA),
+      "A atualização do estoque a partir do sistema NBS não concluiu nenhuma vez. Avise o Marcos.",
+    );
+  });
+
+  it("amarelo nomeia a fonte", () => {
+    assert.match(mensagemAlertaSync({ nivel: "falhou", fontes: ["vendas"] }, AGORA), /^A última atualização das vendas a partir do sistema NBS falhou\./);
+  });
+
+  it("resumo (minimizado) nomeia a fonte", () => {
+    assert.equal(resumoAlertaSync({ nivel: "parado", desde, fontes: ["vendas"] }, AGORA), "As vendas sem atualização do NBS há 6 dias");
+    assert.equal(resumoAlertaSync({ nivel: "parado", desde, fontes: ["veiculos", "vendas"] }, AGORA), "O estoque e as vendas sem atualização do NBS há 6 dias");
+    assert.equal(resumoAlertaSync({ nivel: "parado", desde: null, fontes: ["veiculos"] }, AGORA), "O estoque sem atualização do NBS");
+    assert.equal(resumoAlertaSync({ nivel: "falhou", fontes: ["veiculos"] }, AGORA), "Última atualização do estoque com o NBS falhou");
+  });
+
+  it("anúncio pro leitor de tela não depende do tempo relativo", () => {
+    const a = { nivel: "parado" as const, desde, fontes: ["vendas"] };
+    assert.equal(anuncioAlertaSync(a), "Atenção: as vendas sem atualização do sistema NBS desde 26/11 às 14h. Avise o Marcos.");
+    assert.doesNotMatch(anuncioAlertaSync(a), /há /);
+  });
+
+  it("ok → textos vazios", () => {
     assert.equal(mensagemAlertaSync({ nivel: "ok" }, AGORA), "");
+    assert.equal(resumoAlertaSync({ nivel: "ok" }, AGORA), "");
+    assert.equal(anuncioAlertaSync({ nivel: "ok" }), "");
   });
 });

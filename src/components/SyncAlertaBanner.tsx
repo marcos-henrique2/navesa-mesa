@@ -4,17 +4,25 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { lerRegistrosSync } from "@/lib/data/sync-log";
-import { FONTES_MONITORADAS, avaliarSync, formatarHaQuanto, mensagemAlertaSync, type AlertaSync } from "@/lib/sync/status-sync";
+import {
+  FONTES_MONITORADAS,
+  anuncioAlertaSync,
+  avaliarSync,
+  mensagemAlertaSync,
+  resumoAlertaSync,
+  type AlertaSync,
+} from "@/lib/sync/status-sync";
 import { cn } from "@/lib/utils";
 
-/** Reconsulta no máximo a cada 2 min ao navegar, e a cada 5 min com a aba aberta. */
+/** Reconsulta no máximo a cada 2 min ao navegar/voltar pra aba, e a cada 5 min com a aba visível. */
 const INTERVALO_MIN_NAVEGACAO_MS = 2 * 60 * 1000;
 const INTERVALO_POLLING_MS = 5 * 60 * 1000;
 const MINIMIZADO_KEY = "navesa-mesa:alerta-sync-minimizado";
 
 /** Chave do alerta atual — minimizar vale só pra ESTE alerta (se mudar, reabre). */
 function chaveAlerta(a: AlertaSync): string {
-  if (a.nivel === "parado") return `parado:${a.desde?.toISOString() ?? "nunca"}`;
+  if (a.nivel === "parado") return `parado:${a.fontes.join(",")}:${a.desde?.toISOString() ?? "nunca"}`;
+  if (a.nivel === "falhou") return `falhou:${a.fontes.join(",")}`;
   return a.nivel;
 }
 
@@ -41,6 +49,8 @@ export function SyncAlertaBanner() {
   useEffect(() => {
     let vivo = true;
     const consultar = (forcar: boolean) => {
+      // Aba em segundo plano: não consulta; o visibilitychange reconsulta ao voltar.
+      if (document.visibilityState === "hidden") return;
       if (!forcar && Date.now() - ultimaConsulta.current < INTERVALO_MIN_NAVEGACAO_MS) return;
       lerRegistrosSync(FONTES_MONITORADAS)
         .then((registros) => {
@@ -57,9 +67,12 @@ export function SyncAlertaBanner() {
     };
     consultar(false);
     const intervalo = setInterval(() => consultar(true), INTERVALO_POLLING_MS);
+    const aoMudarVisibilidade = () => consultar(false);
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
     return () => {
       vivo = false;
       clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
     };
   }, [pathname]);
 
@@ -77,13 +90,8 @@ export function SyncAlertaBanner() {
     setMinimizadoChave(novo);
   };
 
-  const resumo = parado
-    ? `Sincronização com o NBS parada${alerta.desde ? ` ${formatarHaQuanto(alerta.desde, agora)}` : ""}`
-    : "Última atualização com o NBS falhou";
-
   return (
     <div
-      role="alert"
       className={cn(
         "flex items-start gap-3 border-b px-4 md:px-6",
         minimizado ? "py-1.5" : "py-3",
@@ -92,15 +100,20 @@ export function SyncAlertaBanner() {
           : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200",
       )}
     >
+      {/* Região viva com texto ESTÁVEL (sem o "há X"): só reanuncia quando o alerta muda.
+          Vermelho = alert (assertivo); amarelo = status (educado). */}
+      <span className="sr-only" role={parado ? "alert" : "status"} aria-live={parado ? "assertive" : "polite"}>
+        {anuncioAlertaSync(alerta)}
+      </span>
       <AlertTriangle className={cn("shrink-0", minimizado ? "mt-0.5 h-4 w-4" : "mt-0.5 h-5 w-5")} aria-hidden="true" />
       <p className={cn("flex-1", minimizado ? "text-xs font-semibold" : "text-sm font-medium")}>
-        {minimizado ? resumo : mensagemAlertaSync(alerta, agora)}
+        {minimizado ? resumoAlertaSync(alerta, agora) : mensagemAlertaSync(alerta, agora)}
       </p>
       <button
         type="button"
         onClick={alternar}
         className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition",
+          "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current",
           parado ? "hover:bg-white/15" : "hover:bg-amber-100 dark:hover:bg-amber-900/40",
         )}
         aria-expanded={!minimizado}

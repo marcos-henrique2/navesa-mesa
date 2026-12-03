@@ -5,12 +5,12 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { lerRegistrosSync } from "@/lib/data/sync-log";
-import { ultimaExecucao, ultimoSucesso } from "@/lib/sync/status-sync";
+import { LIMITE_PARADO_MS, ultimaExecucao, ultimoSucesso } from "@/lib/sync/status-sync";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
 
-/** Acima disso o dado é considerado possivelmente desatualizado (sync roda a cada 2h). */
-const LIMITE_DESATUALIZADO_MS = 3 * 60 * 60 * 1000;
+/** Mesmo limite do banner global (SyncAlertaBanner) — os dois avisos acendem juntos. */
+const LIMITE_DESATUALIZADO_MS = LIMITE_PARADO_MS;
 
 type EstadoSync = { ultimoSucesso: Date; ultimaFalhou: boolean };
 
