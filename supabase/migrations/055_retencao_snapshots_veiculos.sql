@@ -100,6 +100,7 @@ declare
   v_tocados  bigint[] := '{}';
   v_cab      integer := 0;
   v_podaveis bigint;
+  v_snaps_sim integer;
 begin
   if p_dias_completos is null or p_dias_completos < 2 then
     raise exception 'podar_snapshots_veiculos: p_dias_completos deve ser >= 2 (recebido %)', p_dias_completos;
@@ -162,13 +163,17 @@ begin
     return;
   end if;
 
+  -- Simulação: snapshots_tocados = snapshots que TÊM linha a apagar (um snapshot já podado,
+  -- que só guarda linhas de origem, continua candidato mas não conta) — mesmo significado
+  -- do modo real.
   if p_simular then
-    select count(*) into v_podaveis
+    select count(*), count(distinct v.snapshot_id)::integer
+      into v_podaveis, v_snaps_sim
       from public.veiculos v
      where v.snapshot_id = any (v_cand)
        and exists (select 1 from public.veiculos o
                     where o.chassi = v.chassi and o.snapshot_id < v.snapshot_id);
-    return query select 0::bigint, cardinality(v_cand), 0, v_podaveis > 0, v_podaveis;
+    return query select 0::bigint, v_snaps_sim, 0, v_podaveis > 0, v_podaveis;
     return;
   end if;
 
@@ -220,46 +225,104 @@ revoke all on function public.podar_snapshots_veiculos(integer, integer, integer
 revoke all on function public.podar_snapshots_veiculos(integer, integer, integer, boolean) from anon, authenticated;
 grant execute on function public.podar_snapshots_veiculos(integer, integer, integer, boolean) to service_role;
 
--- ─────────────────────────────────────────────────────────────────────────────
--- ROTEIRO DA PRIMEIRA PODA (manual, SQL Editor, role postgres — NÃO faz parte da migration)
--- Fazer fora do horário do sync (roda nas horas pares de Brasília, :00), ex. 21:15–21:50.
--- ─────────────────────────────────────────────────────────────────────────────
--- 0) BACKUP (irreversível sem ele). Na máquina do Marcos, com a connection string do projeto:
---      psql "<URI>" -c "\copy (select * from public.veiculos) to 'veiculos_2026-12-03.csv' csv header"
---      psql "<URI>" -c "\copy (select * from public.estoque_snapshots) to 'estoque_snapshots_2026-12-03.csv' csv header"
---    (ou: supabase db dump --linked --data-only -s public -f backup_2026-12-03.sql)
+-- ═════════════════════════════════════════════════════════════════════════════
+-- ROTEIRO MANUAL DA PRIMEIRA PODA (NÃO faz parte da migration — tudo comentado)
+-- ═════════════════════════════════════════════════════════════════════════════
+-- ORDEM OBRIGATÓRIA (não pule nem inverta etapas):
+--   (1) BACKUP e conferência das contagens          → sem isso, NÃO siga.
+--   (2) Aplicar a 055 e conferir os GRANTS.
+--   (3) Poda manual em lotes de 50.000 + conferência da origem.
+--   (4) VACUUM FULL — CADA comando numa execução SEPARADA do SQL Editor.
+--   (5) Só então o sync com o gancho de poda entra em produção
+--       (até lá, rodar o sync novo com --sem-poda-snapshots).
 --
--- 1) Foto da origem pra conferência:
---      create table if not exists public._origem_antes_055 as
+-- QUANDO: fora das horas do sync. O sync NBS roda nas HORAS PARES de Brasília (:00);
+-- trabalhe em hora ímpar, ex. 21:05–21:55. Se uma etapa passar da hora cheia par, pare
+-- e retome na próxima janela ímpar (a poda é retomável: chame de novo).
+-- ONDE: SQL Editor do Supabase (role postgres), exceto o backup, que roda na máquina.
+--
+-- ─── (1) BACKUP + CONFERÊNCIA ────────────────────────────────────────────────
+-- Linhas apagadas NÃO voltam sem backup (plano free não tem backup baixável/PITR).
+-- Na raiz do repositório (Node 22, usa SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY do
+-- .env.nbs-sync.local; só lê, não escreve nada no banco):
+--      npx tsx scripts/backup-veiculos.ts
+--    (pasta padrão: Documentos\backup-navesa-mesa\<data>; outra pasta: passe como argumento,
+--     ex. npx tsx scripts/backup-veiculos.ts "D:\backup\2026-12-03")
+-- Gera veiculos.csv e estoque_snapshots.csv (com cabeçalho) e, no fim, compara as linhas
+-- exportadas com count(*) do banco — termina com "OK" ou falha (exit 1) se divergir.
+-- Conferência manual extra no SQL Editor:
+--      select count(*) from public.veiculos;            -- ≈ linhas de veiculos.csv (hoje ~698 mil)
+--      select count(*) from public.estoque_snapshots;   -- = linhas de estoque_snapshots.csv
+-- Guarde os 2 CSVs fora do PC também (pendrive/OneDrive). Divergiu? NÃO siga.
+--
+-- ─── (2) APLICAR A 055 + CONFERIR GRANTS ─────────────────────────────────────
+-- Cole este arquivo inteiro no SQL Editor e execute (só cria coluna + função; não apaga nada).
+-- Depois, numa execução nova:
+--      select has_function_privilege('anon',
+--               'public.podar_snapshots_veiculos(int,int,int,boolean)', 'execute') as anon,
+--             has_function_privilege('authenticated',
+--               'public.podar_snapshots_veiculos(int,int,int,boolean)', 'execute') as authenticated,
+--             has_function_privilege('service_role',
+--               'public.podar_snapshots_veiculos(int,int,int,boolean)', 'execute') as service_role;
+--      -- esperado: anon = false, authenticated = false, service_role = true.
+--      -- anon ou authenticated = true → PARE (qualquer usuário logado poderia podar).
+--
+-- ─── (3) PODA MANUAL EM LOTES DE 50.000 ──────────────────────────────────────
+-- 3a) Foto da origem pra conferência — em schema PRÓPRIO, fora do `public` (o default ACL
+--     do Supabase em `public` daria SELECT a anon/authenticated via REST; `manut` não é
+--     exposto pelo PostgREST):
+--      create schema if not exists manut;
+--      revoke all on schema manut from public, anon, authenticated;
+--      create table manut._origem_antes_055 as
 --        select chassi, cod_empresa, snapshot_id from public.veiculos_origem;
---      select count(*) from public.veiculos_atual;           -- anotar (hoje 1.138)
+--      select count(*) from manut._origem_antes_055;     -- anotar (≈ nº de chassis, hoje ~3.855)
+--      select count(*) from public.veiculos_atual;       -- anotar (hoje 1.138)
 --
--- 2) Simular (não apaga):
+-- 3b) Simular (não apaga):
 --      select * from public.podar_snapshots_veiculos(p_simular => true);
 --      -- esperado ~ snapshots_tocados 472, linhas_podaveis ~520 mil
 --
--- 3) Podar em lotes de 100 mil (cada execução = 1 transação; repetir até pode_haver_mais = false,
---    ~6 execuções de ~20–60 s cada):
---      select * from public.podar_snapshots_veiculos(p_max_linhas => 100000);
+-- 3c) Podar — UMA execução por vez, repetir até pode_haver_mais = false
+--     (~11 execuções; cada uma é 1 transação curta, ~10–30 s):
+--      select * from public.podar_snapshots_veiculos(p_max_linhas => 50000);
 --
--- 4) Conferir (os dois devem dar 0 linhas / mesmo número):
---      select * from public._origem_antes_055
+-- 3d) Conferir (as duas primeiras devem voltar 0 linhas; a terceira, igual ao 3a):
+--      select * from manut._origem_antes_055
 --      except select chassi, cod_empresa, snapshot_id from public.veiculos_origem;
 --      select chassi, cod_empresa, snapshot_id from public.veiculos_origem
---      except select * from public._origem_antes_055;
---      select count(*) from public.veiculos_atual;           -- igual ao passo 1
---      drop table public._origem_antes_055;
+--      except select * from manut._origem_antes_055;
+--      select count(*) from public.veiculos_atual;
+--      select * from public.podar_snapshots_veiculos(p_simular => true);  -- linhas_podaveis 0
+--     Tudo certo → limpar:
+--      drop table manut._origem_antes_055;
+--      drop schema manut;
+--     Algo divergiu → NÃO rode o VACUUM; restaure do backup do passo (1).
 --
--- 5) Recuperar o espaço (EXECUTAR SOZINHO, não roda dentro de transação). Trava leitura e escrita
---    de `veiculos` durante a execução — estimado 30 s a 2 min (~180 mil linhas + 9 índices; precisa
---    de ~90 MB livres temporários, há ~150 MB):
+-- ─── (4) VACUUM FULL — CADA LINHA NUMA EXECUÇÃO SEPARADA ─────────────────────
+-- DELETE não devolve espaço ao limite do plano; só o VACUUM FULL reescreve a tabela.
+-- VACUUM não roda dentro de bloco de transação: o SQL Editor manda vários comandos juntos
+-- numa transação → cole e execute UM comando por vez (nunca os dois juntos, nem com outro
+-- SQL). Fora das horas pares (trava leitura e escrita de `veiculos` enquanto roda; estimado
+-- 30 s a 2 min; precisa de ~90 MB livres temporários, há ~150 MB).
+--   Execução 1:
 --      vacuum (full, analyze, verbose) public.veiculos;
+--   Execução 2:
 --      vacuum (full, analyze) public.estoque_snapshots;
+--   Execução 3 (medir):
+--      select pg_size_pretty(pg_database_size(current_database())) as banco,
+--             pg_size_pretty(pg_total_relation_size('public.veiculos')) as veiculos;
+--      -- esperado LOGO APÓS a poda: banco ~110 MB, veiculos ~85–90 MB.
+--      -- ATENÇÃO: isso é o piso logo depois da poda. Em regime (14 dias completos + diários +
+--      -- semanais) `veiculos` volta a ~135 MB em ~2 semanas e cresce ~30 MB/ano — NÃO é
+--      -- sinal de que a poda parou de funcionar.
 --
--- 6) Medir:
---      select pg_size_pretty(pg_database_size(current_database())),
---             pg_size_pretty(pg_total_relation_size('public.veiculos'));
---      -- esperado: banco ~110 MB, veiculos ~85–90 MB
+-- ─── (5) SYNC COM O GANCHO DE PODA ───────────────────────────────────────────
+-- Só depois de (1)–(4) concluídos o sync novo (que chama a poda no fim da rodada) roda
+-- normalmente. Se ele for publicado antes, rode com:
+--      npm run sync-nbs -- --sem-poda-snapshots
+-- (sem a 055 aplicada a chamada só falha e é registrada em sync_log como fonte 'retencao',
+--  sem derrubar o sync; o cérebro ignora essa fonte no aviso de frescor).
+-- Em regime cada rodada poda ~1.100 linhas (lote de 5.000 por rodada).
 --
 -- ALTERNATIVA DE AGENDAMENTO (opcional; o sync já chama a função): habilitar pg_cron no
 -- Dashboard (Database → Extensions) e então:

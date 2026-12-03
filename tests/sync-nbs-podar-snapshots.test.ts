@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { podarSnapshotsVeiculos, PODA_LOTE_PADRAO } from "../scripts/sync-nbs/podar-snapshots";
+import { deveRodarPoda, podarSnapshotsVeiculos, PODA_LOTE_PADRAO } from "../scripts/sync-nbs/podar-snapshots";
 
 type Rpc = Pick<SupabaseClient, "rpc">;
 
@@ -64,5 +64,30 @@ describe("podarSnapshotsVeiculos (retenção 055)", () => {
     const { sb } = sbFalso(async () => ({ data: [], error: null }));
     const r = await podarSnapshotsVeiculos(sb);
     assert.equal(r.ok, false);
+  });
+});
+
+describe("deveRodarPoda (gancho no fim do sync)", () => {
+  const base = { supabaseDisponivel: true, snapshotIdAtual: 700, argv: ["node", "index.ts"] };
+
+  it("roda quando há service_role e a rodada gravou snapshot", () => {
+    assert.equal(deveRodarPoda(base), true);
+  });
+
+  it("não roda sem credencial Supabase", () => {
+    assert.equal(deveRodarPoda({ ...base, supabaseDisponivel: false }), false);
+  });
+
+  it("não roda se a rodada não gravou snapshot (null/undefined)", () => {
+    assert.equal(deveRodarPoda({ ...base, snapshotIdAtual: null }), false);
+    assert.equal(deveRodarPoda({ ...base, snapshotIdAtual: undefined }), false);
+  });
+
+  it("snapshot id 0 conta como gravado (só null/undefined bloqueia)", () => {
+    assert.equal(deveRodarPoda({ ...base, snapshotIdAtual: 0 }), true);
+  });
+
+  it("--sem-poda-snapshots desliga", () => {
+    assert.equal(deveRodarPoda({ ...base, argv: [...base.argv, "--sem-poda-snapshots"] }), false);
   });
 });

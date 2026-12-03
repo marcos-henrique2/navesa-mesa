@@ -14,7 +14,7 @@ import {
   gravarMarkupPilotoDebug,
   construirRegistroDebug,
 } from "./calcular-markup-estoque";
-import { podarSnapshotsVeiculos } from "./podar-snapshots";
+import { deveRodarPoda, podarSnapshotsVeiculos } from "./podar-snapshots";
 
 /**
  * Orquestrador da sincronização NBS (Oracle) → Supabase.
@@ -466,7 +466,7 @@ async function main() {
     // Só roda se ESTA rodada gravou snapshot novo: se o sync parar de gravar,
     // nada é podado. Falha aqui nunca derruba o sync (podarSnapshotsVeiculos não
     // lança). Escape hatch: --sem-poda-snapshots.
-    if (supabaseDisponivel() && snapshotIdAtual != null && !process.argv.includes("--sem-poda-snapshots")) {
+    if (deveRodarPoda({ supabaseDisponivel: supabaseDisponivel(), snapshotIdAtual, argv: process.argv })) {
       console.log("\n--- RETENÇÃO DE SNAPSHOTS ---");
       const inicioPoda = new Date();
       const poda = await podarSnapshotsVeiculos(criarClienteSupabaseServiceRole());

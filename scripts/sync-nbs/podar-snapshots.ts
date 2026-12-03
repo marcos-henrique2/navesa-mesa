@@ -18,6 +18,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 export const PODA_LOTE_PADRAO = 5000;
 
+export const FLAG_SEM_PODA = "--sem-poda-snapshots";
+
+/**
+ * A poda só roda quando: há credencial service_role, ESTA rodada gravou snapshot
+ * novo (se o sync parar de gravar, nada é podado) e não veio `--sem-poda-snapshots`.
+ */
+export function deveRodarPoda(p: {
+  supabaseDisponivel: boolean;
+  snapshotIdAtual: number | null | undefined;
+  argv: readonly string[];
+}): boolean {
+  return p.supabaseDisponivel && p.snapshotIdAtual != null && !p.argv.includes(FLAG_SEM_PODA);
+}
+
 export type ResultadoPoda =
   | {
       ok: true;
