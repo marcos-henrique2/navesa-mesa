@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { getSupabase } from "@/lib/data/supabase";
+import { lerRegistrosSync } from "@/lib/data/sync-log";
+import { ultimaExecucao, ultimoSucesso } from "@/lib/sync/status-sync";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
 
@@ -14,23 +15,10 @@ const LIMITE_DESATUALIZADO_MS = 3 * 60 * 60 * 1000;
 type EstadoSync = { ultimoSucesso: Date; ultimaFalhou: boolean };
 
 async function lerSyncVendas(): Promise<EstadoSync | null> {
-  const sb = getSupabase();
-  const [sucesso, ultima] = await Promise.all([
-    sb
-      .from("sync_log")
-      .select("finalizado_em")
-      .eq("fonte", "vendas")
-      .eq("status", "sucesso")
-      .not("finalizado_em", "is", null)
-      .order("finalizado_em", { ascending: false })
-      .limit(1),
-    sb.from("sync_log").select("status").eq("fonte", "vendas").order("iniciado_em", { ascending: false }).limit(1),
-  ]);
-  if (sucesso.error || ultima.error) throw new Error(sucesso.error?.message ?? ultima.error?.message);
-  const linha = (sucesso.data as { finalizado_em: string }[] | null)?.[0];
-  if (!linha) return null;
-  const status = (ultima.data as { status: string }[] | null)?.[0]?.status;
-  return { ultimoSucesso: new Date(linha.finalizado_em), ultimaFalhou: status === "erro" };
+  const registros = await lerRegistrosSync(["vendas"]);
+  const sucesso = ultimoSucesso(registros, "vendas");
+  if (!sucesso) return null;
+  return { ultimoSucesso: sucesso, ultimaFalhou: ultimaExecucao(registros, "vendas")?.status === "erro" };
 }
 
 /**

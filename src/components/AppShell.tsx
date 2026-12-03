@@ -17,6 +17,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { ToastContainer } from "./ui/Toast";
 import { Tooltip } from "./ui/Tooltip";
 import { CommandPalette } from "./CommandPalette";
+import { SyncAlertaBanner } from "./SyncAlertaBanner";
 import { createClient } from "@/lib/supabase/client";
 
 const COLLAPSED_KEY = "navesa-mesa:sidebar-collapsed";
@@ -126,6 +127,9 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
           <ThemeToggle />
           <UserMenu />
         </header>
+
+        {/* Alerta global: sync NBS parado/falhando (fora do DataGate — aparece mesmo carregando) */}
+        <SyncAlertaBanner />
 
         <main className="flex-1 min-w-0"><DataGate>{children}</DataGate></main>
       </div>
