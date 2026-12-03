@@ -150,11 +150,13 @@ describe("gerarAnuncioRepasse", () => {
     assert.ok(!/procura[çc][ãa]o/i.test(txt));
   });
 
-  it("RETIRADA E CONTATO tem WhatsApp e E-mail reais, sem Telefone", () => {
+  it("RETIRADA E CONTATO tem os WhatsApps dos atendentes, sem Telefone nem E-mail", () => {
     const txt = gerarAnuncioRepasse(repasse());
     assert.ok(!txt.includes("Telefone"));
-    assert.ok(txt.includes("WhatsApp: (62) 99884-2066"));
-    assert.ok(txt.includes("E-mail: marcos.jesus@navesa.com.br"));
+    assert.ok(txt.includes("WhatsApp: (62) 98226-2543 - Marcos Henrique"));
+    assert.ok(txt.includes("WhatsApp: (62) 98113-0266 - Viviane Ferreira"));
+    assert.ok(!txt.includes("99884-2066"));
+    assert.ok(!txt.includes("E-mail"));
   });
 
   it("inclui o prazo de retirada de 10 dias", () => {

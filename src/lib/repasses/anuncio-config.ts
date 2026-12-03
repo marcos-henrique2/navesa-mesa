@@ -34,8 +34,11 @@ export const ANUNCIO_CONFIG = {
   localRetirada:
     "Grupo Navesa - Goiânia/GO (endereço completo informado após aprovação da proposta)",
 
-  whatsapp: "(62) 99884-2066",
-  email: "marcos.jesus@navesa.com.br",
+  /** Atendentes da Mesa de Repasse — uma linha de WhatsApp por pessoa no anúncio. */
+  contatos: [
+    { nome: "Marcos Henrique", whatsapp: "(62) 98226-2543" },
+    { nome: "Viviane Ferreira", whatsapp: "(62) 98113-0266" },
+  ],
 } as const;
 
 export type AnuncioConfig = typeof ANUNCIO_CONFIG;
