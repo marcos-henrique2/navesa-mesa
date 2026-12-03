@@ -72,6 +72,10 @@ create table if not exists veiculos (
 -- Adiciona coluna km se não existir (caso 001 já tenha rodado sem ela)
 alter table veiculos add column if not exists km integer;
 
+-- Retenção de snapshots (055): preenchido quando o snapshot foi podado e só
+-- guarda as linhas de origem dos chassis. NULL = snapshot completo.
+alter table estoque_snapshots add column if not exists podado_em timestamptz;
+
 create index if not exists idx_veiculos_loja      on veiculos(cod_empresa);
 create index if not exists idx_veiculos_situacao  on veiculos(descricao_situacao);
 create index if not exists idx_veiculos_chassi    on veiculos(chassi);

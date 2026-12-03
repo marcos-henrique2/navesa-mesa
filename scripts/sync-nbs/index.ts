@@ -14,6 +14,7 @@ import {
   gravarMarkupPilotoDebug,
   construirRegistroDebug,
 } from "./calcular-markup-estoque";
+import { deveRodarPoda, podarSnapshotsVeiculos } from "./podar-snapshots";
 
 /**
  * Orquestrador da sincronização NBS (Oracle) → Supabase.
@@ -67,7 +68,7 @@ class FipeCacheEmMemoria implements CacheStorageLike {
   }
 }
 
-async function gravarSyncLog(fonte: "veiculos" | "vendas" | "fipe" | "markup_piloto", linha: {
+async function gravarSyncLog(fonte: "veiculos" | "vendas" | "fipe" | "markup_piloto" | "retencao", linha: {
   iniciado_em: Date;
   finalizado_em: Date;
   status: "sucesso" | "erro";
@@ -459,6 +460,33 @@ async function main() {
           ? "Filtro de veículos fora da faixa plausível — bloco FIPE pulado (não processa estoque suspeito)."
           : "(pendência) SUPABASE não configurado — bloco FIPE pulado.",
       );
+    }
+
+    // ─── RETENÇÃO DE SNAPSHOTS (migration 055) ──────────────────────────────
+    // Só roda se ESTA rodada gravou snapshot novo: se o sync parar de gravar,
+    // nada é podado. Falha aqui nunca derruba o sync (podarSnapshotsVeiculos não
+    // lança). Escape hatch: --sem-poda-snapshots.
+    if (deveRodarPoda({ supabaseDisponivel: supabaseDisponivel(), snapshotIdAtual, argv: process.argv })) {
+      console.log("\n--- RETENÇÃO DE SNAPSHOTS ---");
+      const inicioPoda = new Date();
+      const poda = await podarSnapshotsVeiculos(criarClienteSupabaseServiceRole());
+      if (poda.ok) {
+        console.log(
+          `Poda: ${poda.linhasApagadas} linha(s) de ${poda.snapshotsTocados} snapshot(s) antigo(s), ` +
+            `${poda.cabecalhosApagados} cabeçalho(s) vazio(s) removido(s)` +
+            (poda.podeHaverMais ? " — ainda há backlog, continua na próxima rodada." : "."),
+        );
+      } else {
+        console.warn(`  (aviso) poda de snapshots falhou (sync segue normal): ${poda.erro}`);
+      }
+      await gravarSyncLog("retencao", {
+        iniciado_em: inicioPoda,
+        finalizado_em: new Date(),
+        status: poda.ok ? "sucesso" : "erro",
+        linhas_lidas: null,
+        linhas_gravadas: poda.ok ? poda.linhasApagadas : null,
+        erro_mensagem: poda.ok ? null : poda.erro,
+      });
     }
 
     if (!supabaseDisponivel()) {

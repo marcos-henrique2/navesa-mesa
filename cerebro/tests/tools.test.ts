@@ -17,6 +17,7 @@ import { prepararDatasetsDeLinhas } from "@/lib/data/preparar-datasets";
 import type { LinhasBrutas } from "@/lib/data/preparar-datasets";
 import { TOOLS } from "@cerebro/tools";
 import { arredondar } from "@cerebro/tools/comum";
+import { FONTES_SYNC_MANUTENCAO, SQL } from "@cerebro/data/loader";
 import { AGORA, contexto, snapshotPadrao, tabelasPadrao, brt } from "./fixtures";
 
 type Obj = Record<string, unknown>;
@@ -306,4 +307,22 @@ test("dados: sync velho, com erro ou cache desatualizado viram aviso", async () 
   const ok = TOOLS.listar_lojas.executar({}, contexto(await snapshotPadrao(), { agora: AGORA })) as Obj;
   assert.equal((ok.dados as Obj).desatualizado, false);
   assert.equal((ok.dados as Obj).estoque_gerado_em, brt("2026-11-06", "06:00"));
+});
+
+test("dados: fonte de manutenção 'retencao' (poda 055) com erro/sem sucesso NÃO gera aviso", async () => {
+  const t = tabelasPadrao();
+  // Mesmo se o banco devolver a linha (fixture ignora o WHERE do SQL), o loader descarta.
+  t.syncLog.push({
+    id: 12, fonte: "retencao", iniciado_em: brt("2026-11-06", "06:05"), finalizado_em: brt("2026-11-06", "06:05"),
+    status: "erro", linhas_lidas: null, linhas_gravadas: null, duracao_ms: 300,
+  });
+  const snap = await snapshotPadrao(t);
+  assert.deepEqual(snap.sync.map((f) => f.fonte), ["veiculos", "vendas"]);
+  const r = TOOLS.listar_lojas.executar({}, contexto(snap, { agora: AGORA })) as Obj;
+  assert.equal((r.dados as Obj).desatualizado, false);
+  assert.deepEqual((r.dados as Obj).avisos, []);
+  // E o SQL já nem traz a fonte de manutenção.
+  for (const sql of [SQL.syncLog, SQL.syncLogSucesso]) {
+    for (const f of FONTES_SYNC_MANUTENCAO) assert.ok(sql.includes(`fonte not in ('${f}'`), sql);
+  }
 });

@@ -34,6 +34,15 @@ export const SYNC_LOG_COLUNAS = [
 
 const cols = (c: readonly string[]) => c.map((x) => `"${x}"`).join(", ");
 
+/**
+ * Fontes do `sync_log` que são MANUTENÇÃO (não trazem dado novo): ficam fora do
+ * frescor — erro ou atraso nelas não torna os números desatualizados.
+ * `retencao` = poda de snapshots de `veiculos` (migration 055).
+ */
+export const FONTES_SYNC_MANUTENCAO: readonly string[] = ["retencao"];
+
+const semFontesManutencao = `fonte not in (${FONTES_SYNC_MANUTENCAO.map((f) => `'${f}'`).join(", ")})`;
+
 export const SQL = {
   vendas: `select ${cols(VENDAS_COLUNAS_CEREBRO)} from public.vendas order by data_venda asc nulls last, id asc`,
   veiculos: `select * from public.veiculos_atual order by id asc`,
@@ -45,9 +54,9 @@ export const SQL = {
   lojas: `select "cod_empresa", "nome", "cidade", "ativo" from public.lojas order by cod_empresa`,
   /** Última execução e último sucesso de cada fonte do sync NBS. */
   syncLog:
-    `select distinct on (fonte) ${cols(SYNC_LOG_COLUNAS)} from public.sync_log order by fonte, iniciado_em desc`,
+    `select distinct on (fonte) ${cols(SYNC_LOG_COLUNAS)} from public.sync_log where ${semFontesManutencao} order by fonte, iniciado_em desc`,
   syncLogSucesso:
-    `select distinct on (fonte) ${cols(SYNC_LOG_COLUNAS)} from public.sync_log where status = 'sucesso' order by fonte, iniciado_em desc`,
+    `select distinct on (fonte) ${cols(SYNC_LOG_COLUNAS)} from public.sync_log where status = 'sucesso' and ${semFontesManutencao} order by fonte, iniciado_em desc`,
   /**
    * Assinatura barata do estado do banco. Mudou → recarrega o cache.
    * max(id)/count/max(atualizado_em) por tabela + último id do sync_log.
@@ -126,14 +135,16 @@ export async function carregarSnapshot(q: Consulta, agora: () => Date = () => ne
   );
 
   const sucessoPorFonte = new Map(syncOkRows.map((r) => [String(r.fonte), str(r.finalizado_em)]));
-  const sync: SyncFonte[] = syncRows.map((r) => ({
-    fonte: String(r.fonte),
-    status: String(r.status),
-    iniciado_em: str(r.iniciado_em),
-    finalizado_em: str(r.finalizado_em),
-    linhas_gravadas: r.linhas_gravadas == null ? null : Number(r.linhas_gravadas),
-    ultimo_sucesso_em: sucessoPorFonte.get(String(r.fonte)) ?? null,
-  }));
+  const sync: SyncFonte[] = syncRows
+    .filter((r) => !FONTES_SYNC_MANUTENCAO.includes(String(r.fonte)))
+    .map((r) => ({
+      fonte: String(r.fonte),
+      status: String(r.status),
+      iniciado_em: str(r.iniciado_em),
+      finalizado_em: str(r.finalizado_em),
+      linhas_gravadas: r.linhas_gravadas == null ? null : Number(r.linhas_gravadas),
+      ultimo_sucesso_em: sucessoPorFonte.get(String(r.fonte)) ?? null,
+    }));
 
   return {
     datasets,
