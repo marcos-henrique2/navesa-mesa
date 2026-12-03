@@ -139,7 +139,6 @@ export function gerarAnuncioRepasse(repasse: Repasse, config: AnuncioConfig = AN
   blocos.push(`Local de retirada: ${config.localRetirada}`);
   blocos.push("Mesa de Repasse Navesa:");
   for (const c of config.contatos) blocos.push(`WhatsApp: ${c.whatsapp} - ${c.nome}`);
-  blocos.push(`E-mail: ${config.email}`);
 
   // Observações (condicional)
   const obs = repasse.observacoes?.trim();

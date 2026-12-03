@@ -39,7 +39,6 @@ export const ANUNCIO_CONFIG = {
     { nome: "Marcos Henrique", whatsapp: "(62) 98226-2543" },
     { nome: "Viviane Ferreira", whatsapp: "(62) 98113-0266" },
   ],
-  email: "marcos.jesus@navesa.com.br",
 } as const;
 
 export type AnuncioConfig = typeof ANUNCIO_CONFIG;
