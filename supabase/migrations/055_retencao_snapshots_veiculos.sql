@@ -268,14 +268,25 @@ grant execute on function public.podar_snapshots_veiculos(integer, integer, inte
 --      -- anon ou authenticated = true → PARE (qualquer usuário logado poderia podar).
 --
 -- ─── (3) PODA MANUAL EM LOTES DE 50.000 ──────────────────────────────────────
+-- ORDEM COM A 056: aplique a migration 056 (origem materializada em
+-- `veiculos_origem_cache`, correção do timeout do painel Vendas Usados Matriz) ANTES
+-- deste passo (3). Depois da 056 a view `veiculos_origem` lê do cache, então comparar a
+-- view antes/depois da poda não prova nada sobre `veiculos` — por isso a foto e a
+-- conferência abaixo usam a DERIVAÇÃO DIRETA de `veiculos` (mesma semântica da 053:
+-- DISTINCT ON (chassi) ORDER BY chassi, snapshot_id) e, no fim, conferem também o cache.
+-- (Se por algum motivo a 056 ainda NÃO estiver aplicada, o roteiro vale igual: só pule as
+--  duas consultas marcadas "[só com a 056]" no 3d.)
+--
 -- 3a) Foto da origem pra conferência — em schema PRÓPRIO, fora do `public` (o default ACL
 --     do Supabase em `public` daria SELECT a anon/authenticated via REST; `manut` não é
---     exposto pelo PostgREST):
+--     exposto pelo PostgREST). Lê ~700 mil linhas: alguns segundos no SQL Editor.
 --      create schema if not exists manut;
 --      revoke all on schema manut from public, anon, authenticated;
 --      create table manut._origem_antes_055 as
---        select chassi, cod_empresa, snapshot_id from public.veiculos_origem;
---      select count(*) from manut._origem_antes_055;     -- anotar (≈ nº de chassis, hoje ~3.855)
+--        select distinct on (v.chassi) v.id, v.chassi, v.cod_empresa, v.snapshot_id
+--          from public.veiculos v
+--         order by v.chassi, v.snapshot_id nulls last, v.id;
+--      select count(*) from manut._origem_antes_055;     -- anotar (≈ nº de chassis, hoje ~3.863)
 --      select count(*) from public.veiculos_atual;       -- anotar (hoje 1.138)
 --
 -- 3b) Simular (não apaga):
@@ -286,17 +297,28 @@ grant execute on function public.podar_snapshots_veiculos(integer, integer, inte
 --     (~11 execuções; cada uma é 1 transação curta, ~10–30 s):
 --      select * from public.podar_snapshots_veiculos(p_max_linhas => 50000);
 --
--- 3d) Conferir (as duas primeiras devem voltar 0 linhas; a terceira, igual ao 3a):
---      select * from manut._origem_antes_055
---      except select chassi, cod_empresa, snapshot_id from public.veiculos_origem;
---      select chassi, cod_empresa, snapshot_id from public.veiculos_origem
---      except select * from manut._origem_antes_055;
+-- 3d) Conferir (as duas primeiras devem voltar 0 linhas; as "[só com a 056]" também 0;
+--     a contagem de veiculos_atual, igual ao 3a):
+--      create table manut._origem_depois_055 as
+--        select distinct on (v.chassi) v.id, v.chassi, v.cod_empresa, v.snapshot_id
+--          from public.veiculos v
+--         order by v.chassi, v.snapshot_id nulls last, v.id;
+--      select * from manut._origem_antes_055 except select * from manut._origem_depois_055;
+--      select * from manut._origem_depois_055 except select * from manut._origem_antes_055;
+--      -- [só com a 056] cache = derivação direta, nos dois sentidos:
+--      select * from manut._origem_depois_055
+--      except select id, chassi, cod_empresa, snapshot_id from public.veiculos_origem_cache;
+--      select id, chassi, cod_empresa, snapshot_id from public.veiculos_origem_cache
+--      except select * from manut._origem_depois_055;
 --      select count(*) from public.veiculos_atual;
 --      select * from public.podar_snapshots_veiculos(p_simular => true);  -- linhas_podaveis 0
 --     Tudo certo → limpar:
 --      drop table manut._origem_antes_055;
+--      drop table manut._origem_depois_055;
 --      drop schema manut;
---     Algo divergiu → NÃO rode o VACUUM; restaure do backup do passo (1).
+--     Antes × depois divergiu → NÃO rode o VACUUM; restaure do backup do passo (1).
+--     Só o cache divergiu (antes × depois = 0 linhas) → `veiculos` está íntegra; repare o
+--     cache com `select * from public.veiculos_origem_cache_reconciliar();` e confira de novo.
 --
 -- ─── (4) VACUUM FULL — CADA LINHA NUMA EXECUÇÃO SEPARADA ─────────────────────
 -- DELETE não devolve espaço ao limite do plano; só o VACUUM FULL reescreve a tabela.
