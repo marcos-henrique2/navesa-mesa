@@ -136,7 +136,8 @@ test("buscar_veiculo: placa com/sem hífen e caixa diferente acha o carro com cu
   assert.equal(est.total, 1);
   const item = (est.itens as Obj[])[0];
   assert.equal(item.placa, "EST-0001");
-  assert.equal((item.custos_estoque_detalhado as Obj).custo_total, 154450);
+  // Vem do sync (veiculos.custo_total = 158000), não do PDF manual (154450).
+  assert.equal((item.custos_estoque_detalhado as Obj).custo_total, 158000);
   assert.equal(r.vendidos, null);
 });
 

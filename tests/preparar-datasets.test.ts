@@ -21,7 +21,6 @@ import { calcMargemVenda, agregarMargem } from "@/lib/analytics/margem";
 import { montarBundle } from "@/lib/analytics/insights";
 import { montarCustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
 import { COLUNAS_ESTOQUE } from "@/lib/export/colunas-estoque";
-import { resolverCustoImpostosComPrioridadeManual } from "@/lib/export/custo-estoque-fallback";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { mapearLinha, contarComprasPorClienteNoAno } from "@/lib/export/vendas-matriz/coletar-dados";
 import { calcularDerivadosLinha } from "@/lib/export/vendas-matriz/tipos";
@@ -563,41 +562,35 @@ test("margem: centavo-perfect e idêntica entre caminho antigo e novo", () => {
   assert.equal(porChassi.C4.margemPct, 0);
 });
 
-test("estoque: markup oficial NBS + fallback manual (HoldBack/Impostos) idênticos e centavo-perfect", () => {
+test("estoque: markup oficial NBS (só sync, sem PDF manual) idêntico e centavo-perfect", () => {
   const l = linhasFixture();
   const novo = prepararDatasets(dadosDoBrowser(l), LOJAS_ATUAIS);
   const antigo = caminhoAntigo(l, LOJAS_ATUAIS);
-  const manualDe = (ds: DatasetsPreparados, v: VeiculoParsed) => ds.custosEstoquePorPlaca[normalizarPlaca(v.placa)] ?? null;
 
   for (let i = 0; i < novo.veiculos.length; i++) {
     const vn = novo.veiculos[i], va = antigo.veiculos[i];
-    assert.deepEqual(montarCustoEstoqueView(vn, manualDe(novo, vn)), montarCustoEstoqueView(va, manualDe(antigo, va)));
-    // Catálogo inteiro do Relatório de Estoque Customizado (custo real, fallbacks, totais)
-    const exN = { ...vn, custoEstoqueManual: manualDe(novo, vn) };
-    const exA = { ...va, custoEstoqueManual: manualDe(antigo, va) };
-    for (const col of COLUNAS_ESTOQUE) assert.deepEqual(col.getValor(exN), col.getValor(exA), `coluna ${col.key}`);
+    assert.deepEqual(montarCustoEstoqueView(vn), montarCustoEstoqueView(va));
+    // Catálogo inteiro do Relatório de Estoque Customizado (custo real, totais)
+    for (const col of COLUNAS_ESTOQUE) assert.deepEqual(col.getValor(vn), col.getValor(va), `coluna ${col.key}`);
   }
 
   const [v1, v2] = novo.veiculos;
-  const view1 = montarCustoEstoqueView(v1, manualDe(novo, v1));
+  const view1 = montarCustoEstoqueView(v1);
   assert.ok(view1);
-  assert.equal(view1.fonte, "automatico");
   assert.equal(centavos(view1.custo_total), 8100001);
   assert.equal(centavos(view1.lucro_bruto), 898999); // 89.990,00 − 81.000,01
-  assert.equal(centavos(view1.holdback), 81234); // automático 0 → PDF manual
-  assert.equal(view1.adm, 0); // automático null (não apurado) e manual 0
-  assert.equal(centavos(view1.impostos), 160000); // card usa o automático
-  // Impostos com prioridade manual (relatório nativo NBS): 2.740,80 vence 1.600,00
-  assert.equal(centavos(resolverCustoImpostosComPrioridadeManual(v1.custo_impostos, manualDe(novo, v1)?.impostos)), 274080);
+  // O PDF manual tem HoldBack 812,34 e Impostos 2.740,80 pra essa placa — NÃO podem vazar.
+  assert.equal(view1.holdback, 0);
+  assert.equal(view1.adm, 0); // automático null (não apurado) → 0 no card
+  assert.equal(centavos(view1.impostos), 160000);
+  const porKey = (k: string) => COLUNAS_ESTOQUE.find((c) => c.key === k);
+  assert.equal(porKey("custo_holdback")?.getValor(v1), 0);
+  assert.equal(porKey("custo_impostos")?.getValor(v1), 1600);
   // Custo real = Entrada − Valoriza: 76.543,21 − 1.500,50 = 75.042,71
   assert.equal(centavos(calcularCustoReal(v1.valor_aquisicao, v1.valoriza)), 7504271);
 
-  // Sem markup automático (custo_total null) → PDF manual completo
-  const view2 = montarCustoEstoqueView(v2, manualDe(novo, v2));
-  assert.ok(view2);
-  assert.equal(view2.fonte, "manual");
-  assert.equal(centavos(view2.custo_total), 4200042);
-  assert.equal(centavos(view2.lucro_bruto), 598958);
+  // Sem markup automático (custo_total null) → sem card (nada de PDF de outubro)
+  assert.equal(montarCustoEstoqueView(v2), null);
 });
 
 test("Vendas Matriz: financiado/consignado/valoriza e custo real idênticos e centavo-perfect", () => {

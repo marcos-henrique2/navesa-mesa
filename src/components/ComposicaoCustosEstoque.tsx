@@ -20,12 +20,10 @@ type LineItem = {
 /**
  * Mostra o breakdown de custo do markup para um carro EM ESTOQUE.
  *
- * Fonte PRIMÁRIA: cálculo automático NBS (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE,
- * sync Oracle a cada 2h), já gravado em `veiculos.custo_*` — cobre todo o
- * estoque atual, sempre atualizado. Fallback: PDF "Custos de Veículos em
- * Estoque" (upload manual em /upload), usado só quando o automático ainda
- * não está disponível pra esse carro (ex. entrada recém-chegada). Ver
- * `montarCustoEstoqueView` em lib/veiculos/custo-estoque-view.ts.
+ * Fonte ÚNICA: cálculo automático NBS (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE,
+ * sync Oracle a cada 2h), já gravado em `veiculos.custo_*`. O PDF manual de
+ * outubro não entra mais. Ver `montarCustoEstoqueView` em
+ * lib/veiculos/custo-estoque-view.ts.
  *
  * Diferente de ComposicaoCustos (que cobre vendas), este componente é
  * single-veículo e mostra: Nota Fábrica (já líquida do Valoriza, exibido
@@ -50,7 +48,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
     {
       label: "(−) Valoriza",
       icon: <Gift className="h-3.5 w-3.5" />, value: valoriza, color: "bg-emerald-500", redutor: true,
-      tooltip: "Ganhos Indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do Oracle (fonte automática), não do PDF manual.",
+      tooltip: "Ganhos Indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do NBS (sync a cada 2h).",
     },
     {
       label: "Revisões",
@@ -114,9 +112,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Composição de custos (markup)</h3>
         <span className="text-xs text-[var(--text-muted)]">— carro em estoque</span>
         <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-          {custo.fonte === "automatico"
-            ? "✓ Cálculo automático NBS (Oracle, sync a cada 2h)"
-            : "✓ Relatório NBS “Custos de Veículos em Estoque” (upload manual)"}
+          ✓ Cálculo automático NBS (sync a cada 2h)
         </span>
       </header>
 

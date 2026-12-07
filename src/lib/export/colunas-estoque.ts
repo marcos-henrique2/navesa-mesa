@@ -17,28 +17,22 @@
  */
 
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import type { CustoEstoqueDetalhado } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import type { ColunaAgregacao, ColunaDef } from "@/lib/export/relatorio/tipos";
 import { calcularCustoReal } from "@/lib/export/custo-real";
-import { resolverCustoComFallbackManual } from "@/lib/export/custo-estoque-fallback";
 
 /**
- * Veículo enriquecido com o nome da loja já resolvido (como o gerencial usa),
- * opcionalmente o preço FIPE já resolvido (batch) e, opcionalmente, o
- * registro manual de custos de estoque (upload do PDF "Custos de Veículos em
- * Estoque" em /upload) — ver colunas `fipe` e `custo_holdback`/
- * `custo_acessorios`/`custo_impostos`/`custo_comissoes`/`custo_adm`/
- * `custo_despesas_gerais` abaixo. Nenhum dos dois é preenchido pelo catálogo (dependem de fonte
- * externa/Supabase): quem monta a lista de veículos pro modal/exportação é
- * responsável por resolvê-los ANTES — `fipe` com o mesmo critério do Vendas
- * Matriz (só preenche quando `plausibilidadeVerificada === true`),
- * `custoEstoqueManual` buscando por placa normalizada em
- * `custosEstoquePorPlaca` (store `useInventory`).
+ * Veículo enriquecido com o nome da loja já resolvido (como o gerencial usa) e,
+ * opcionalmente, o preço FIPE já resolvido (batch) — quem monta a lista resolve
+ * `fipe` ANTES, com o mesmo critério do Vendas Matriz (só preenche quando
+ * `plausibilidadeVerificada === true`).
+ *
+ * Custos detalhados vêm SÓ do sync NBS (`veiculos.custo_*`). O fallback pro PDF
+ * manual "Custos de Veículos em Estoque" (upload de 21/10/2026, nunca mais
+ * atualizado) foi removido em 07/12/2026 — exportava números de outubro.
  */
 export type VeiculoExportavel = VeiculoParsed & {
   empresa_nome?: string | null;
   fipe?: number | null;
-  custoEstoqueManual?: CustoEstoqueDetalhado | null;
 };
 
 /**
@@ -147,15 +141,6 @@ export type ColunaEstoque = {
    *    no tipo por ser histórico/pode voltar a ser necessário.
    */
   confianca?: "baixa" | "nao_apurado" | "parcial" | "diverge_relatorio";
-  /**
-   * true quando o getValor desta coluna cai pro registro MANUAL de
-   * `custos_estoque_detalhado` (upload do PDF "Custos de Veículos em
-   * Estoque" em /upload) sempre que o automático (sync Oracle) vem sem dado
-   * — ver `resolverCustoComFallbackManual`. Usado só pra UI (ícone extra no
-   * modal avisando que o valor exportado PODE ter vindo de upload manual,
-   * possivelmente desatualizado); não afeta o valor em si.
-   */
-  fallbackManual?: boolean;
 };
 
 function fmtAno(fab: number | null, mod: number | null): string | null {
@@ -246,8 +231,12 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   // NBS.VEICULOS_CUSTOS_ESPECIFICOS cujo CODIGO_CUSTO tem TIPO=9, validado
   // 99,3%/426 de 429 veículos reais) e usa o MESMO padrão de fallback manual
   // das demais acima (automático vence quando ≠0, manual cobre o resíduo).
-  { key: "custo_holdback", label: "HoldBack", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", fallbackManual: true, getValor: (v) => resolverCustoComFallbackManual(v.custo_holdback, v.custoEstoqueManual?.holdback) },
-  { key: "custo_acessorios", label: "Acessórios", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", fallbackManual: true, getValor: (v) => resolverCustoComFallbackManual(v.custo_acessorios, v.custoEstoqueManual?.acessorios) },
+  // ATUALIZADO 07/12/2026: fallback manual REMOVIDO de HoldBack/Acessórios/ADM
+  // (e do total abaixo). O PDF de 21/10/2026 nunca mais será atualizado; agora
+  // vale só o sync. Confiança "baixa" continua: o sync tem fonte mapeada mas
+  // sempre 0 hoje (ADM: o PDF de outubro tinha valor em 71 carros do estoque).
+  { key: "custo_holdback", label: "HoldBack", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", getValor: (v) => v.custo_holdback },
+  { key: "custo_acessorios", label: "Acessórios", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", getValor: (v) => v.custo_acessorios },
   // custo_impostos: confianca "diverge_relatorio" ADICIONADA em 05/10/2026 (migration
   // 046) — a soma dos 20 CODIGO_CUSTO (ICMS/PIS/COFINS lançados na aquisição) é um dado
   // REAL, mas confirmado que NUNCA bate com a coluna "Impostos" do relatório nativo NBS
@@ -286,7 +275,7 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   // não-zero pra confirmar o valor na prática. Passa pra "baixa" (mesma
   // categoria de HoldBack/Acessórios: fonte mapeada, sem confirmação de valor
   // não-zero). fallbackManual continua.
-  { key: "custo_adm", label: "ADM", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", fallbackManual: true, getValor: (v) => resolverCustoComFallbackManual(v.custo_adm, v.custoEstoqueManual?.adm) },
+  { key: "custo_adm", label: "ADM", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", getValor: (v) => v.custo_adm ?? null },
   // ATUALIZADO 22/10/2026: fonte agora é o cálculo oficial NBS
   // (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE, ver docs/sync-custos-markup-acesso.md),
   // validado ao centavo contra o relatório nativo em produção — confiança/
@@ -328,11 +317,11 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
     confianca: "parcial",
     getValor: (v) =>
       (v.custo_revisoes ?? 0) +
-      (resolverCustoComFallbackManual(v.custo_holdback, v.custoEstoqueManual?.holdback) ?? 0) +
-      (resolverCustoComFallbackManual(v.custo_acessorios, v.custoEstoqueManual?.acessorios) ?? 0) +
+      (v.custo_holdback ?? 0) +
+      (v.custo_acessorios ?? 0) +
       (v.custo_impostos ?? 0) +
       (v.custo_comissoes ?? 0) +
-      (resolverCustoComFallbackManual(v.custo_adm, v.custoEstoqueManual?.adm) ?? 0) +
+      (v.custo_adm ?? 0) +
       (v.custo_despesas_gerais ?? 0),
   },
 ];

@@ -20,7 +20,7 @@ import {
   type ColunaKey,
   type GrupoColuna,
 } from "@/lib/export/colunas-estoque";
-import { veiculo, custoEstoqueDetalhado } from "./_mocks";
+import { veiculo } from "./_mocks";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 
 describe("colunas-estoque (catálogo)", () => {
@@ -294,125 +294,50 @@ describe("colunas-estoque (catálogo)", () => {
     assert.deepEqual(comParcial, ["custo_detalhado_total"]);
   });
 
-  it("fallbackManual marcado só nas 3 categorias ainda sem exemplo não-zero confirmado (HoldBack/Acessórios/ADM)", () => {
-    // ATUALIZADO 22/10/2026: Revisões/Forplan/Impostos/Comissões/Despesas
-    // Gerais perderam fallbackManual — leem direto o cálculo oficial NBS,
-    // validado ao centavo contra o relatório nativo em produção.
-    const comFallback = COLUNAS_ESTOQUE.filter((c) => c.fallbackManual === true).map((c) => c.key).sort();
-    assert.deepEqual(comFallback, ["custo_acessorios", "custo_adm", "custo_holdback"].sort());
-    // O total sem Forplan não usa uma coluna manual isolada.
-    for (const key of ["custo_detalhado_total"] as ColunaKey[]) {
-      assert.equal(getColuna(key)!.fallbackManual, undefined, `${key} não deveria ter fallbackManual`);
-    }
-  });
-
-  describe("fallback manual (custo_holdback/custo_acessorios/custo_impostos/custo_comissoes/custo_adm/custo_despesas_gerais)", () => {
-    it("custo_holdback: automático zerado + manual presente usa o manual", () => {
-      const col = getColuna("custo_holdback")!;
-      const v = { ...veiculo({ custo_holdback: 0 }), custoEstoqueManual: custoEstoqueDetalhado({ holdback: 500 }) };
-      assert.equal(col.getValor(v), 500);
+  describe("só sync NBS — sem fallback pro PDF manual de outubro (removido 07/12/2026)", () => {
+    it("HoldBack/Acessórios/ADM leem direto o campo do sync, mesmo zerados", () => {
+      assert.equal(getColuna("custo_holdback")!.getValor(veiculo({ custo_holdback: 0 })), 0);
+      assert.equal(getColuna("custo_holdback")!.getValor(veiculo({ custo_holdback: 300 })), 300);
+      assert.equal(getColuna("custo_acessorios")!.getValor(veiculo({ custo_acessorios: 0 })), 0);
+      assert.equal(getColuna("custo_adm")!.getValor(veiculo({ custo_adm: 0 })), 0);
     });
 
-    it("custo_holdback: automático não-zero prevalece sobre o manual", () => {
-      const col = getColuna("custo_holdback")!;
-      const v = { ...veiculo({ custo_holdback: 300 }), custoEstoqueManual: custoEstoqueDetalhado({ holdback: 500 }) };
-      assert.equal(col.getValor(v), 300);
-    });
-
-    it("custo_holdback: nem automático nem manual tem valor → 0 (padrão já estabelecido)", () => {
-      const col = getColuna("custo_holdback")!;
-      assert.equal(col.getValor(veiculo({ custo_holdback: 0 })), 0);
-      assert.equal(col.getValor({ ...veiculo({ custo_holdback: 0 }), custoEstoqueManual: null }), 0);
-    });
-
-    // ATUALIZADO 22/10/2026: Impostos/Revisões/Comissões/Despesas Gerais/
-    // Forplan perderam o fallback manual — leem direto o campo automático
-    // (cálculo oficial NBS, validado ao centavo contra o relatório nativo em
-    // produção). Os testes de fallback dessas 5 colunas foram removidos; o
-    // getter agora é testado como leitura direta (ver bloco acima, "as 9
-    // colunas novas existem...") e no describe "Forplan do relatório oficial
-    // de estoque" abaixo (também desatualizado — ver nota lá).
-
-    it("custo_impostos: lê direto o campo automático, ignorando custoEstoqueManual", () => {
-      const col = getColuna("custo_impostos")!;
-      const v = { ...veiculo({ custo_impostos: 499.5 }), custoEstoqueManual: custoEstoqueDetalhado({ impostos: 2740.8 }) };
-      assert.equal(col.getValor(v), 499.5);
-    });
-
-    it("custo_impostos não tem mais indicador de confiança nem fallbackManual", () => {
-      const col = getColuna("custo_impostos")!;
-      assert.equal(col.confianca, undefined);
-      assert.equal(col.fallbackManual, undefined);
-    });
-
-    it("custo_revisoes e custo_comissoes: lêem direto o campo automático, ignorando custoEstoqueManual", () => {
-      const revisoes = getColuna("custo_revisoes")!;
-      const comissoes = getColuna("custo_comissoes")!;
-      const v = {
-        ...veiculo({ custo_revisoes: 230, custo_comissoes: 0 }),
-        custoEstoqueManual: custoEstoqueDetalhado({ revisoes: 0, comissoes: 340 }),
-      };
-      assert.equal(revisoes.getValor(v), 230);
-      assert.equal(comissoes.getValor(v), 0);
-    });
-
-    it("custo_acessorios: automático zerado + manual presente → usa o manual (continua com fallback)", () => {
-      const col = getColuna("custo_acessorios")!;
-      const v = { ...veiculo({ custo_acessorios: 0 }), custoEstoqueManual: custoEstoqueDetalhado({ acessorios: 120 }) };
-      assert.equal(col.getValor(v), 120);
-    });
-
-    it("custo_adm: reclassificado pra confiança 'baixa' (22/10/2026), mas mantém o mesmo fallback manual de antes", () => {
+    it("custo_adm: null (não apurado) continua null — não vira 0", () => {
       const col = getColuna("custo_adm")!;
       assert.equal(col.confianca, "baixa");
-      assert.equal(col.fallbackManual, true);
-      const v = { ...veiculo({ custo_adm: null }), custoEstoqueManual: custoEstoqueDetalhado({ adm: 75 }) };
-      assert.equal(col.getValor(v), 75);
-    });
-
-    it("custo_adm: nem automático nem manual tem valor → null (continua sem virar 0)", () => {
-      const col = getColuna("custo_adm")!;
       assert.equal(col.getValor(veiculo({ custo_adm: null })), null);
-      assert.equal(col.getValor({ ...veiculo({ custo_adm: null }), custoEstoqueManual: null }), null);
     });
 
-    it("custo_despesas_gerais: lê direto o campo automático, ignorando custoEstoqueManual", () => {
-      const col = getColuna("custo_despesas_gerais")!;
-      const v = { ...veiculo({ custo_despesas_gerais: 0 }), custoEstoqueManual: custoEstoqueDetalhado({ desp_gerais: 60 }) };
-      assert.equal(col.getValor(v), 0);
+    it("Impostos/Revisões/Comissões/Despesas Gerais/Forplan leem direto e não têm indicador de confiança", () => {
+      const v = veiculo({ custo_impostos: 499.5, custo_revisoes: 230, custo_comissoes: 0, custo_despesas_gerais: 60, custo_forplan: 10 });
+      assert.equal(getColuna("custo_impostos")!.getValor(v), 499.5);
+      assert.equal(getColuna("custo_revisoes")!.getValor(v), 230);
+      assert.equal(getColuna("custo_comissoes")!.getValor(v), 0);
+      assert.equal(getColuna("custo_despesas_gerais")!.getValor(v), 60);
+      assert.equal(getColuna("custo_forplan")!.getValor(v), 10);
+      for (const k of ["custo_impostos", "custo_forplan"] as ColunaKey[]) assert.equal(getColuna(k)!.confianca, undefined);
     });
 
-    it("sem custoEstoqueManual (campo ausente): comporta-se como se não houvesse manual", () => {
-      assert.equal(getColuna("custo_holdback")!.getValor(veiculo({ custo_holdback: 0 })), 0);
-      assert.equal(getColuna("custo_adm")!.getValor(veiculo({ custo_adm: null })), null);
-    });
-
-    it("custo_detalhado_total: Revisões/Impostos/Comissões/Despesas Gerais leem direto; HoldBack/Acessórios/ADM continuam com fallback manual", () => {
+    it("custo_detalhado_total: soma as 7 categorias do sync (sem Forplan), ADM null conta como 0", () => {
       const col = getColuna("custo_detalhado_total")!;
-      const v = {
-        ...veiculo({
-          custo_revisoes: 100, // direto, ignora manual
-          custo_forplan: 999, // excluído do total — não deve entrar na soma
-          custo_holdback: 0, // zerado → cai pro manual
-          custo_acessorios: 0, // zerado → cai pro manual
-          custo_impostos: 500, // direto, ignora manual
-          custo_comissoes: 600, // direto, ignora manual
-          custo_adm: null, // null → cai pro manual
-          custo_despesas_gerais: 25, // direto, ignora manual
-        }),
-        custoEstoqueManual: custoEstoqueDetalhado({ revisoes: 999, holdback: 50, acessorios: 40, impostos: 2740.8, comissoes: 9999, adm: 10, desp_gerais: 5 }),
-      };
-      // 100 (revisoes direto) + 50 (holdback via manual) + 40 (acessorios via
-      // manual) + 500 (impostos direto) + 600 (comissoes direto) + 10 (adm
-      // via manual) + 25 (despesas_gerais direto) = 1325
-      assert.equal(col.getValor(v), 1325);
+      const v = veiculo({
+        custo_revisoes: 100,
+        custo_forplan: 999, // excluído do total
+        custo_holdback: 50,
+        custo_acessorios: 40,
+        custo_impostos: 500,
+        custo_comissoes: 600,
+        custo_adm: null,
+        custo_despesas_gerais: 25,
+      });
+      assert.equal(col.getValor(v), 1315);
     });
 
-    it("custo_detalhado_total: zera HoldBack/Acessórios/ADM quando nem automático nem manual têm valor", () => {
+    it("custo_detalhado_total: tudo zerado → 0", () => {
       const col = getColuna("custo_detalhado_total")!;
       const v = veiculo({
         custo_revisoes: 0,
-        custo_forplan: 999, // excluído do total
+        custo_forplan: 999,
         custo_holdback: 0,
         custo_acessorios: 0,
         custo_impostos: 0,
@@ -479,17 +404,7 @@ describe("expand/collapse padrão dos grupos (sem busca)", () => {
 });
 
 describe("Forplan do relatório oficial de estoque", () => {
-  // ATUALIZADO 22/10/2026: Forplan deixou de priorizar o PDF manual — fonte
-  // agora é o cálculo oficial NBS (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE),
-  // validado ao centavo contra o relatório nativo em produção. Lê direto o
-  // campo automático, ignorando custoEstoqueManual.
-  it("lê direto o campo automático, ignorando custoEstoqueManual", () => {
-    const v = { ...veiculo({ custo_forplan: 10 }), custoEstoqueManual: custoEstoqueDetalhado({ forplan: 9667.36 }) };
-    assert.equal(getColuna("custo_forplan")!.getValor(v), 10);
-  });
-  it("não tem mais indicador de confiança nem fallbackManual", () => {
-    const col = getColuna("custo_forplan")!;
-    assert.equal(col.confianca, undefined);
-    assert.equal(col.fallbackManual, undefined);
+  it("lê direto o campo do sync", () => {
+    assert.equal(getColuna("custo_forplan")!.getValor(veiculo({ custo_forplan: 10 })), 10);
   });
 });

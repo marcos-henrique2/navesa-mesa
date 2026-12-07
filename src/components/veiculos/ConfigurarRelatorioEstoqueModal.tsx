@@ -37,7 +37,6 @@ import {
   Search,
   Trash2,
   TriangleAlert,
-  UploadCloud,
   X,
 } from "lucide-react";
 import {
@@ -97,21 +96,18 @@ export type ConfigurarRelatorioEstoqueModalProps = {
 };
 
 const TEXTO_CONFIANCA_BAIXA =
-  "Confiança baixa: na amostra testada esse valor veio zerado na maioria dos carros. O código de custo existe no Oracle mas ainda não foi confirmado — salvo quando o ícone de upload ao lado indica que veio do PDF subido manualmente. Use com cautela.";
+  "Confiança baixa: esse valor vem do sync automático do NBS, mas veio zerado na maioria dos carros e ainda não foi confirmado com um caso real. Use com cautela.";
 const TEXTO_NAO_APURADO =
-  "Não apurado: aparece como — no Excel (não é R$ 0,00) — ainda não existe fórmula de cálculo definida pra essa categoria, salvo quando o ícone de upload ao lado indica que veio do PDF subido manualmente.";
+  "Não apurado: aparece como — no Excel (não é R$ 0,00) — ainda não existe fórmula de cálculo definida pra essa categoria.";
 // ATUALIZADO 22/10/2026: nenhuma coluna do catálogo usa mais `confianca:
 // "diverge_relatorio"` (Forplan e Impostos passaram a ler direto do cálculo
 // oficial NBS — ver colunas-estoque.ts). Mantido (não removido) porque o tipo
 // `confianca` ainda permite esse valor e o branch em `IconeConfianca` seria
 // reativado se alguma coluna futura precisar dele.
 const TEXTO_DIVERGE_RELATORIO =
-  "O valor gravado no Oracle pode divergir do cálculo simulado que o relatório nativo NBS mostra nesta coluna — aquele valor é calculado internamente pelo NBS e não está disponível pra nós, então o automático pode divergir dele mesmo vindo ≠ 0. Quando você sobe o PDF na tela Upload (ícone de upload ao lado), o valor do upload sempre prevalece sobre o automático — é o valor real do relatório nativo, já que vem do PDF dele.";
+  "O valor gravado no Oracle pode divergir do cálculo simulado que o relatório nativo NBS mostra nesta coluna — aquele valor é calculado internamente pelo NBS e não está disponível pra nós, então o automático pode divergir dele mesmo vindo ≠ 0.";
 const TEXTO_CUSTO_DETALHADO_PARCIAL =
   "Esta soma inclui categorias com confiança baixa, ainda não apuradas ou que divergem do relatório nativo (Revisões, HoldBack, Acessórios, Comissões, ADM, Despesas Gerais, Impostos) — pode estar subestimada ou não bater com o relatório nativo. Use com cautela.";
-const TEXTO_FALLBACK_MANUAL =
-  "Pode vir do upload manual: quando o valor automático (Oracle) vier zerado/não apurado, esta coluna usa o relatório \"Custos de Veículos em Estoque\" (PDF subido na tela Upload) como alternativa. Esse valor só atualiza quando alguém sobe o PDF de novo — pode estar desatualizado.";
-
 function todayISOLocal(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -147,25 +143,6 @@ function IconeConfianca({ confianca }: { confianca: ColunaEstoque["confianca"] }
     );
   }
   return null;
-}
-
-/**
- * Ícone extra (independente de `confianca`) avisando que a coluna pode cair
- * pro upload manual.
- *
- * ATUALIZADO 22/10/2026: Impostos e Forplan perderam `fallbackManual` (fonte
- * agora é o cálculo oficial NBS, sem fallback — ver colunas-estoque.ts), que
- * era o único caso com texto/prioridade diferente (`resolverCustoImpostosComPrioridadeManual`).
- * Hoje só HoldBack/Acessórios/ADM usam este ícone, todos com a mesma regra
- * padrão — por isso não há mais variação de texto por `chave`.
- */
-function IconeFallbackManual({ ativo }: { ativo?: boolean }) {
-  if (!ativo) return null;
-  return (
-    <Tooltip content={TEXTO_FALLBACK_MANUAL} ariaLabel={TEXTO_FALLBACK_MANUAL} side="top">
-      <UploadCloud size={13} className="text-blue-600 dark:text-blue-400" aria-hidden="true" />
-    </Tooltip>
-  );
 }
 
 export function ConfigurarRelatorioEstoqueModal({
@@ -536,7 +513,6 @@ export function ConfigurarRelatorioEstoqueModal({
                             />
                             <span>{c.label}</span>
                             <IconeConfianca confianca={c.confianca} />
-                            <IconeFallbackManual ativo={c.fallbackManual} />
                           </label>
                         ))}
                       </div>

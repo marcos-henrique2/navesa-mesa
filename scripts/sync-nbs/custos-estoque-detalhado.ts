@@ -42,7 +42,7 @@ import type { Connection } from "oracledb";
  * resolvido: 2 dos 3 que não bateram erraram pelo MESMO valor exato
  * (R$500,00 a mais no automático) — pode ser um CODIGO_CUSTO específico de
  * TIPO=9 que não deveria contar, não isolado ainda. Não bloqueia: o
- * fallback manual (upload do PDF, ver custo-estoque-fallback.ts) cobre os
+ * fallback manual (upload do PDF — removido em 07/12/2026, hoje vale só o sync) cobria os
  * ~0,7% residuais.
  *
  * ADM continua FORA deste módulo: nenhum CODIGO_CUSTO/TIPO foi encontrado
