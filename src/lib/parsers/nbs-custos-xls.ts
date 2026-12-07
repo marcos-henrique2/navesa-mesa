@@ -1,47 +1,7 @@
 import * as XLSX from "xlsx";
 
-/**
- * Custos detalhados de UMA venda, vindos do "Relatório de Custos" do NBS.
- * Estrutura validada com relatório de seminovos: 18 colunas, header na linha 5.
- */
-export type CustoDetalhado = {
-  modelo: string;
-  placa: string;
-  data_fatura: Date | null;
-  data_venda: Date | null;
-  dias_patio: number | null;
-
-  // Componentes do custo (já líquidos quando aplicável)
-  nota_fabrica_taxa_icms: number;  // [05] aquisição líquida de ICMS
-  despesas_oficina: number;         // [06]
-  frete_icms_frete: number;         // [07]
-  forplan: number;                  // [08]
-  impostos: number;                 // [09] PIS + COFINS + ICMS consolidados
-  comissoes: number;                // [10]
-  ganhos_indiretos: number;         // [11] Bônus de fábrica + Valorização (REDUZ custo)
-  adm: number;                      // [12]
-  despesas_gerais: number;          // [13]
-
-  // Consolidado oficial NBS
-  custo_total: number;              // [14]
-  valor_vendido: number;            // [15]
-  margem_real: number;              // [16]
-  margem_pct: number;               // [17]
-};
-
-export type CustosMeta = {
-  arquivo_nome: string;
-  periodo: string | null;
-  data_geracao: Date | null;
-  total_vendas: number;
-  loja_principal: string | null;
-};
-
-export type CustosParseResult = {
-  meta: CustosMeta;
-  custos: CustoDetalhado[];
-  warnings: string[];
-};
+import type { CustoDetalhado, CustosMeta, CustosParseResult } from "@/lib/parsers/tipos-nbs";
+export type { CustoDetalhado, CustosMeta, CustosParseResult };
 
 const COL = {
   modelo: 0,

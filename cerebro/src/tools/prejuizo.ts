@@ -15,8 +15,7 @@
  * resposta, separando número canônico de número estimado.
  */
 import { z } from "zod";
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VendaParsed, VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import { calcMargemVenda, type MargemDetalhada } from "@/lib/analytics/margem";
 import { montarCustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
 import { calcularCustoReal } from "@/lib/export/custo-real";

@@ -1,4 +1,4 @@
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import type { VendaParsed } from "@/lib/parsers/tipos-nbs";
 
 export type ClienteAgregado = {
   id: string;

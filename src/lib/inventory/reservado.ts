@@ -1,4 +1,4 @@
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 
 /**
  * Diz se um veículo está RESERVADO — tem proposta/reserva ativa no NBS.

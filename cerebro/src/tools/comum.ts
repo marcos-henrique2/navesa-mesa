@@ -2,8 +2,7 @@
  * Utilitários comuns das tools (puros, sem I/O).
  */
 import { z } from "zod";
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VendaParsed, VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { Snapshot } from "@cerebro/data/loader";
 import type { LimitesSql, ResultadoSql } from "@cerebro/data/sql-seguro";
 import type { InfoArquivo } from "@cerebro/contrato";

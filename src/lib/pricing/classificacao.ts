@@ -21,7 +21,7 @@
  *   - ≥5 do mesmo modelo no estoque → força repasse
  */
 
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 
 export type Classe = "A" | "B" | "C" | "D" | "E";

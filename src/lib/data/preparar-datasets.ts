@@ -18,10 +18,15 @@
  *   - `prepararDatasetsDeLinhas(linhas)` — linhas cruas do banco; aplica os
  *     mappers de `@/lib/data/mappers/*` e depois `prepararDatasets`.
  */
-import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
-import type { VendaParsed, VendasSnapshotMeta } from "@/lib/parsers/nbs-vendas-xlsx";
-import type { CustoDetalhado, CustosMeta } from "@/lib/parsers/nbs-custos-xls";
-import type { CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
+import type {
+  VeiculoParsed,
+  SnapshotMeta,
+  VendaParsed,
+  VendasSnapshotMeta,
+  CustoDetalhado,
+  CustosMeta,
+  CustosEstoquePdfMeta,
+} from "@/lib/parsers/tipos-nbs";
 import type { BatchResult } from "@/lib/fipe/batch-tipos";
 import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 import { LOJAS_IGNORADAS, isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
