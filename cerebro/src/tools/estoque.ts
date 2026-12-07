@@ -216,7 +216,6 @@ export const buscarVeiculo = definirTool({
     const contagem = contarPorModelo(d.veiculos);
     const lim = limitar(estoque, args.limite);
     const itens = lim.itens.map((v) => {
-      const ce = d.custosEstoquePorPlaca[normalizarPlaca(v.placa)];
       return {
         ...linhaVeiculo(v, ctx, nomes, contagem),
         chassi: v.chassi,
@@ -225,14 +224,17 @@ export const buscarVeiculo = definirTool({
         descricao_situacao: v.descricao_situacao,
         data_entrada: isoDia(v.data_entrada),
         valoriza: v.valoriza,
-        custos_estoque_detalhado: ce
-          ? {
-              nota_fabrica: ce.nota_fabrica, revisoes: ce.revisoes, forplan: ce.forplan, holdback: ce.holdback,
-              acessorios: ce.acessorios, adm: ce.adm, impostos: ce.impostos, comissoes: ce.comissoes,
-              desp_gerais: ce.desp_gerais, custo_total: ce.custo_total, bonus: ce.bonus,
-              ganhos_indiretos: ce.ganhos_indiretos,
-            }
-          : null,
+        // Só o cálculo oficial NBS do sync (veiculos.custo_*). O PDF manual
+        // "Custos de Veículos em Estoque" (21/10/2026) não entra mais.
+        custos_estoque_detalhado:
+          v.custo_total != null
+            ? {
+                nota_fabrica: v.valor_aquisicao, revisoes: v.custo_revisoes, forplan: v.custo_forplan,
+                holdback: v.custo_holdback, acessorios: v.custo_acessorios, adm: v.custo_adm ?? null,
+                impostos: v.custo_impostos, comissoes: v.custo_comissoes, desp_gerais: v.custo_despesas_gerais,
+                custo_total: v.custo_total, ganhos_indiretos: v.valoriza,
+              }
+            : null,
       };
     });
 

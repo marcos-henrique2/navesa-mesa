@@ -147,7 +147,6 @@ export type Tabelas = {
   veiculos: LinhaDb[];
   meta: LinhaDb[];
   custos: LinhaDb[];
-  custosEstoque: LinhaDb[];
   fipe: LinhaDb[];
   cautelar: LinhaDb[];
   lojas: LinhaDb[];
@@ -206,11 +205,6 @@ export function tabelasPadrao(): Tabelas {
       custoRow("AAA1A14", { valor_vendido: 210000.5, custo_total: 201234.56, ganhos_indiretos: 7000.01 }),
       custoRow("IGN9I99", { valor_vendido: 99999, custo_total: 1 }),
     ],
-    custosEstoque: [
-      { placa: "EST-0001", cod_empresa: 2, modelo: "RANGER XLS 2.2", dias_patio: 5, nota_fabrica: 150000, revisoes: 300,
-        forplan: 800, holdback: 0, acessorios: 1200, adm: 0, impostos: 2000, comissoes: 0, desp_gerais: 150,
-        custo_total: 154450, tabela: 180000, lucro_bruto: 25550, bonus: 0, ganhos_indiretos: 0, atualizado_em: brt("2026-11-01") },
-    ],
     fipe: [
       fipeRow(ch(0), 175000),
       fipeRow(ch(1), 180000),
@@ -243,7 +237,6 @@ export function consultaFalsa(t: Tabelas, log: string[] = []): Consulta {
     [SQL.veiculos, () => t.veiculos],
     [SQL.meta, () => t.meta],
     [SQL.custos, () => t.custos],
-    [SQL.custosEstoque, () => t.custosEstoque],
     [SQL.fipe, () => t.fipe],
     [SQL.cautelar, () => t.cautelar],
     [SQL.lojas, () => t.lojas],

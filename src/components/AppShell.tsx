@@ -8,9 +8,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-// Calculator (ícone do item "Precificar") removido daqui junto com o item de nav comentado abaixo — reimporte se reativar.
-import { LayoutDashboard, Car, TrendingUp, Building2, Upload, Menu, X, Sparkles, History, ChevronLeft, ChevronRight, LogOut, Loader2, Search, LineChart, Repeat, Users, BarChart3, ClipboardCheck, MessageSquare } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Menu, X, ChevronLeft, ChevronRight, ChevronDown, LogOut, Loader2, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { DataGate } from "./DataGate";
 import { ThemeToggle } from "./ThemeToggle";
@@ -18,40 +17,24 @@ import { ToastContainer } from "./ui/Toast";
 import { Tooltip } from "./ui/Tooltip";
 import { CommandPalette } from "./CommandPalette";
 import { SyncAlertaBanner } from "./SyncAlertaBanner";
+import { SyncIndicadorView, useIndicadorSync } from "./SyncIndicador";
+import { ICONE_MENU } from "./icones-menu";
 import { createClient } from "@/lib/supabase/client";
+import {
+  MENU_PRINCIPAL,
+  grupoAtivo,
+  linkAtivo,
+  menuSecundario,
+  type GrupoMenu,
+  type LinkMenu,
+} from "@/lib/navigation/menu";
+import type { IndicadorSync } from "@/lib/sync/status-sync";
 
 const COLLAPSED_KEY = "navesa-mesa:sidebar-collapsed";
 
-type NavItem = {
-  href: string;
-  label: string;
-  icon: React.ReactNode;
-  match?: (path: string) => boolean;
-};
 
-const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, match: (p) => p === "/" },
-  { href: "/veiculos", label: "Estoque", icon: <Car className="h-4 w-4" />, match: (p) => p.startsWith("/veiculos") },
-  // "/vendas" precisa de match exato/subpath (não startsWith puro) — senão colide com
-  // "/vendas-usados-matriz" e os dois itens acendem juntos.
-  { href: "/vendas", label: "Análise de Vendas", icon: <TrendingUp className="h-4 w-4" />, match: (p) => p === "/vendas" || p.startsWith("/vendas/") },
-  { href: "/vendas-usados-matriz", label: "Vendas Usados Matriz", icon: <BarChart3 className="h-4 w-4" />, match: (p) => p.startsWith("/vendas-usados-matriz") },
-  { href: "/insights", label: "Insights", icon: <Sparkles className="h-4 w-4" />, match: (p) => p.startsWith("/insights") },
-  { href: "/analise", label: "Análise", icon: <LineChart className="h-4 w-4" />, match: (p) => p.startsWith("/analise") },
-  { href: "/repasses", label: "Repasses", icon: <Repeat className="h-4 w-4" />, match: (p) => p.startsWith("/repasses") },
-  { href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icon: <ClipboardCheck className="h-4 w-4" />, match: (p) => p.startsWith("/conferencia-auto-avaliar") },
-  // Precificar removido do menu a pedido do Marcos (29/09/2026) — código e rota
-  // seguem intactos, só não aparece na navegação. Pra reativar: descomente e
-  // reimporte `Calculator` de "lucide-react" acima.
-  // { href: "/precificar", label: "Precificar", icon: <Calculator className="h-4 w-4" />, match: (p) => p.startsWith("/precificar") },
-  { href: "/leads", label: "Leads", icon: <Users className="h-4 w-4" />, match: (p) => p.startsWith("/leads") },
-  { href: "/historico", label: "Histórico", icon: <History className="h-4 w-4" />, match: (p) => p.startsWith("/historico") },
-  // Chat IA (cérebro Claude, docs/arquitetura/cerebro-claude.md): só aparece com
-  // CHAT_BACKEND=cerebro|auto (prop `chatHabilitado`, ver filtro em SidebarContent).
-  { href: "/chat", label: "Chat IA", icon: <MessageSquare className="h-4 w-4" />, match: (p) => p.startsWith("/chat") },
-  { href: "/upload", label: "Upload de Relatórios", icon: <Upload className="h-4 w-4" />, match: (p) => p.startsWith("/upload") },
-  { href: "/lojas", label: "Cadastro de Lojas", icon: <Building2 className="h-4 w-4" />, match: (p) => p.startsWith("/lojas") },
-];
+// Precificar (/precificar) segue fora do menu e do Ctrl+K a pedido do Marcos
+// (29/09/2026) — rota e código intactos.
 
 export function AppShell({ children, chatHabilitado }: { children: React.ReactNode; chatHabilitado: boolean }) {
   const pathname = usePathname();
@@ -60,6 +43,21 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
   // O valor real do localStorage é aplicado após mount via useEffect.
   const [collapsed, setCollapsed] = useState<boolean>(false);
   const [hidratado, setHidratado] = useState(false);
+  // Uma consulta só pro rodapé (desktop + drawer mobile compartilham).
+  const indicadorSync = useIndicadorSync();
+  const abrirMenuRef = useRef<HTMLButtonElement | null>(null);
+
+  // ESC fecha o drawer mobile e devolve o foco ao botão que o abriu.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      setOpen(false);
+      abrirMenuRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   // Hidrata do localStorage só após mount (post-hydration).
   useEffect(() => {
@@ -98,16 +96,16 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
           collapsed ? "w-16" : "w-64",
         )}
       >
-        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} />
+        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} indicadorSync={indicadorSync} />
       </aside>
 
       {/* Sidebar mobile (drawer) — sempre full no mobile, sem toggle */}
       {open && (
         <div className="fixed inset-0 z-40 md:hidden" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-black/50" />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-[var(--bg-surface)] shadow-lg" onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"><X className="h-5 w-5" /></button>
-            <SidebarContent pathname={pathname} collapsed={false} onItemClick={() => setOpen(false)} chatHabilitado={chatHabilitado} />
+          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col overflow-y-auto bg-[var(--bg-surface)] shadow-lg" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setOpen(false)} aria-label="Fechar menu" className="absolute right-3 top-3 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"><X className="h-5 w-5" /></button>
+            <SidebarContent pathname={pathname} collapsed={false} onItemClick={() => setOpen(false)} chatHabilitado={chatHabilitado} indicadorSync={indicadorSync} />
           </aside>
         </div>
       )}
@@ -116,7 +114,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
       <div className="flex flex-1 flex-col min-w-0">
         {/* Topbar mobile (sidebar trigger + user) */}
         <header className="flex items-center gap-3 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-3 md:hidden">
-          <button onClick={() => setOpen(true)} className="rounded-md p-1.5 text-[var(--text-body)] hover:bg-[var(--bg-muted)]"><Menu className="h-5 w-5" /></button>
+          <button ref={abrirMenuRef} onClick={() => setOpen(true)} aria-label="Abrir menu" aria-expanded={open} className="rounded-md p-1.5 text-[var(--text-body)] hover:bg-[var(--bg-muted)]"><Menu className="h-5 w-5" /></button>
           <span className="font-semibold text-[var(--text-strong)]">Navesa Mesa</span>
           <div className="ml-auto flex items-center gap-1"><ThemeToggle /><UserMenu /></div>
         </header>
@@ -216,14 +214,102 @@ function SidebarContent({
   onItemClick,
   onToggle,
   chatHabilitado,
+  indicadorSync,
 }: {
   pathname: string;
   collapsed: boolean;
   onItemClick?: () => void;
   onToggle?: () => void;
   chatHabilitado: boolean;
+  indicadorSync: IndicadorSync;
 }) {
-  const nav = chatHabilitado ? NAV : NAV.filter((i) => i.href !== "/chat");
+  // Grupo aberto: escolha manual do usuário; sem escolha, abre se um filho está ativo.
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
+  const secundario = menuSecundario(chatHabilitado);
+
+  const renderLink = (item: LinkMenu, opts: { aninhado?: boolean } = {}) => {
+    const ativo = linkAtivo(item, pathname);
+    const Icone = ICONE_MENU[item.icone];
+    const link = (
+      <Link
+        href={item.href}
+        onClick={onItemClick}
+        aria-current={ativo ? "page" : undefined}
+        className={cn(
+          "flex items-center rounded-lg text-sm font-medium transition",
+          collapsed ? "justify-center px-2 py-2" : opts.aninhado ? "gap-2.5 py-1.5 pl-9 pr-3" : "gap-2.5 px-3 py-2",
+          ativo
+            ? "bg-gradient-to-r from-[var(--brand-50)] to-transparent text-[var(--brand-900)] shadow-sm dark:from-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
+            : "text-[var(--text-body)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]",
+        )}
+      >
+        {/* No modo aninhado o ícone do filho some (o grupo já tem ícone) — menu mais limpo. */}
+        {(collapsed || !opts.aninhado) && (
+          <Icone className={cn("h-4 w-4 shrink-0", ativo ? "text-[var(--brand-700)] dark:text-[var(--brand-300)]" : "text-[var(--text-subtle)]")} aria-hidden="true" />
+        )}
+        {!collapsed && (
+          <>
+            <span className="truncate">{item.label}</span>
+            {ativo && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-600)]" aria-hidden="true" />}
+          </>
+        )}
+      </Link>
+    );
+    return (
+      <li key={item.href}>
+        {collapsed ? (
+          <Tooltip content={item.label} side="right" focavel={false}>
+            {link}
+          </Tooltip>
+        ) : (
+          link
+        )}
+      </li>
+    );
+  };
+
+  const renderGrupo = (grupo: GrupoMenu) => {
+    // Recolhida: filhos viram ícones soltos (com tooltip), separados por um traço fino.
+    if (collapsed) {
+      return (
+        <li key={grupo.id} className="border-y border-[var(--border-soft)] py-1">
+          <ul className="space-y-1" aria-label={grupo.label}>
+            {grupo.filhos.map((f) => renderLink(f))}
+          </ul>
+        </li>
+      );
+    }
+    const temAtivo = grupoAtivo(grupo, pathname);
+    const aberto = abertos[grupo.id] ?? temAtivo;
+    const Icone = ICONE_MENU[grupo.icone];
+    const idLista = `menu-grupo-${grupo.id}`;
+    return (
+      <li key={grupo.id}>
+        <button
+          type="button"
+          onClick={() => setAbertos((a) => ({ ...a, [grupo.id]: !aberto }))}
+          aria-expanded={aberto}
+          aria-controls={idLista}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition",
+            temAtivo && !aberto
+              ? "bg-gradient-to-r from-[var(--brand-50)] to-transparent text-[var(--brand-900)] dark:from-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
+              : "text-[var(--text-body)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]",
+          )}
+        >
+          <Icone className={cn("h-4 w-4 shrink-0", temAtivo ? "text-[var(--brand-700)] dark:text-[var(--brand-300)]" : "text-[var(--text-subtle)]")} aria-hidden="true" />
+          <span className="truncate">{grupo.label}</span>
+          <ChevronDown className={cn("ml-auto h-3.5 w-3.5 shrink-0 text-[var(--text-subtle)] transition-transform", aberto && "rotate-180")} aria-hidden="true" />
+        </button>
+        {aberto && (
+          <ul id={idLista} className="mt-1 space-y-1">
+            {grupo.filhos.map((f) => renderLink(f, { aninhado: true }))}
+          </ul>
+        )}
+      </li>
+    );
+  };
+
   return (
     <>
       {/* Logo + toggle */}
@@ -270,53 +356,19 @@ function SidebarContent({
       )}
 
       {/* Nav */}
-      <nav className={cn("flex-1 py-4", collapsed ? "px-2" : "px-3")}>
-        {!collapsed && (
-          <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">Navegação</p>
-        )}
+      <nav aria-label="Menu principal" className={cn("flex flex-1 flex-col py-4", collapsed ? "px-2" : "px-3")}>
         <ul className="space-y-1">
-          {nav.map((item) => {
-            const active = item.match ? item.match(pathname) : pathname.startsWith(item.href);
-            const link = (
-              <Link
-                href={item.href}
-                onClick={onItemClick}
-                className={cn(
-                  "flex items-center rounded-lg text-sm font-medium transition",
-                  collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-3 py-2",
-                  active
-                    ? "bg-gradient-to-r from-[var(--brand-50)] to-transparent text-[var(--brand-900)] shadow-sm dark:from-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
-                    : "text-[var(--text-body)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]",
-                )}
-              >
-                <span className={active ? "text-[var(--brand-700)] dark:text-[var(--brand-300)]" : "text-[var(--text-subtle)]"}>{item.icon}</span>
-                {!collapsed && (
-                  <>
-                    <span className="truncate">{item.label}</span>
-                    {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[var(--brand-600)]" />}
-                  </>
-                )}
-              </Link>
-            );
-            return (
-              <li key={item.href}>
-                {collapsed ? (
-                  <Tooltip content={item.label} side="right">
-                    {link}
-                  </Tooltip>
-                ) : (
-                  link
-                )}
-              </li>
-            );
-          })}
+          {MENU_PRINCIPAL.map((item) => (item.tipo === "grupo" ? renderGrupo(item) : renderLink(item)))}
+        </ul>
+        <ul className="mt-4 space-y-1 border-t border-[var(--border-soft)] pt-4">
+          {secundario.map((item) => renderLink(item))}
         </ul>
       </nav>
 
-      {!collapsed && (
-        <div className="border-t border-[var(--border-soft)] px-5 py-3 text-[11px] text-[var(--text-subtle)]">
-          <p>Mesa de Precificação</p>
-          <p className="mt-0.5">Versão MVP · {new Date().getFullYear()}</p>
+      {/* Rodapé: frescor do dado (ícone + texto, nunca só cor) */}
+      {indicadorSync.estado !== "desconhecido" && (
+        <div className={cn("border-t border-[var(--border-soft)] py-3", collapsed ? "flex justify-center px-2" : "px-5")}>
+          <SyncIndicadorView indicador={indicadorSync} compacto={collapsed} />
         </div>
       )}
     </>

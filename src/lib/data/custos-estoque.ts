@@ -1,20 +1,8 @@
 "use client";
 
 import type { CustoEstoqueDetalhado } from "@/lib/parsers/nbs-custos-estoque-pdf";
-import { getSupabase, chunk, selectAll } from "@/lib/data/supabase";
-import {
-  custoEstoqueToRow as toRow,
-  montarCustosEstoque,
-  type CustoEstoqueRow,
-  type CustosEstoqueCarregados,
-} from "@/lib/data/mappers/custos-estoque";
-
-/** Lista TODOS os custos de estoque (paginando). */
-export async function listCustosEstoque(): Promise<CustosEstoqueCarregados> {
-  const sb = getSupabase();
-  const rows = await selectAll<CustoEstoqueRow>(sb, "custos_estoque_detalhado", { orderBy: "placa" });
-  return montarCustosEstoque(rows);
-}
+import { getSupabase, chunk } from "@/lib/data/supabase";
+import { custoEstoqueToRow as toRow } from "@/lib/data/mappers/custos-estoque";
 
 /**
  * Upsert em lote por placa. Custos antigos com a mesma placa são sobrescritos;

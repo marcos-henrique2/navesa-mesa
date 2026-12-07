@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ArrowLeft, AlertTriangle, Repeat } from "lucide-react";
 import { MarcarRepasseModal } from "./repasses/MarcarRepasseModal";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
-import { normalizarPlaca } from "@/lib/utils/placa";
 import { classificarPatio, STATUS_LABEL } from "@/lib/inventory/status";
 import { PrecificacaoBlock } from "./veiculos/PrecificacaoBlock";
 import { SimuladorPreco } from "./veiculos/SimuladorPreco";
@@ -34,20 +33,14 @@ import {
 import { formatBRL, formatInt, cn } from "@/lib/utils";
 
 export function VeiculoDetalhe({ chassi }: { chassi: string }) {
-  const { veiculos, lojas, vendas, custosPorPlaca, custosEstoquePorPlaca, isHydrated } = useInventory();
+  const { veiculos, lojas, vendas, custosPorPlaca, isHydrated } = useInventory();
 
   const veiculo = useMemo(() => veiculos.find((v) => v.chassi === chassi), [veiculos, chassi]);
 
   const custoDetalhado = veiculo?.placa ? custosPorPlaca[veiculo.placa] ?? null : null;
-  // Fallback manual (upload do PDF "Custos de Veículos em Estoque" em /upload) —
-  // só usado pelo view-model quando o cálculo automático NBS (Oracle) ainda não
-  // tiver custo_total/preco_venda pra esse carro (entrada muito recente).
-  const custoEstoqueManual = veiculo?.placa && !custoDetalhado
-    ? custosEstoquePorPlaca[normalizarPlaca(veiculo.placa)] ?? null
-    : null;
-  const custoEstoque = veiculo && !custoDetalhado
-    ? montarCustoEstoqueView(veiculo, custoEstoqueManual)
-    : null;
+  // Composição de custos do carro em estoque: só o cálculo oficial NBS do sync
+  // (veiculos.custo_*). O PDF manual de outubro não entra mais.
+  const custoEstoque = veiculo && !custoDetalhado ? montarCustoEstoqueView(veiculo) : null;
 
   const vendasDaPlaca = useMemo(() => {
     if (!veiculo?.placa || !custoDetalhado) return [];
@@ -162,7 +155,7 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
           <Row label="Data entrada" value={veiculo.data_entrada ? new Date(veiculo.data_entrada).toLocaleDateString("pt-BR") : "—"} />
           {!custoDetalhado && !custoEstoque && (
             <p className="mt-3 text-xs italic text-[var(--text-muted)]">
-              ℹ️ Detalhe completo por categoria aparece automaticamente após o sync do NBS (Oracle, a cada 2h) ou quando o relatório &quot;Custos de Veículos em Estoque&quot; for importado pra essa loja em /upload.
+              ℹ️ Detalhe completo por categoria aparece automaticamente após o próximo sync do NBS (a cada 2h).
             </p>
           )}
         </Card>

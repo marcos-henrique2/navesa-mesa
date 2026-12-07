@@ -3,35 +3,34 @@
 /**
  * Demonstrativo do Lucro — decompõe linha a linha de onde sai o lucro.
  *
- * Usa SOMENTE valores reais que vêm do NBS — sem estimativas, sem percentuais
- * fictícios. Atualiza automaticamente toda vez que o usuário importa novos
- * relatórios OU mexe no preço do Simulador (via store global).
+ * Usa SOMENTE valores reais que vêm do NBS pelo sync automático (a cada 2h) —
+ * colunas `veiculos.custo_*` + `valoriza` + `custo_total` (cálculo oficial
+ * PKG_MARKUP_VEIC). O PDF manual "Custos de Veículos em Estoque" (último upload
+ * 21/10/2026) NÃO entra mais: mostrava números de outubro como se fossem de hoje.
  *
  * Estrutura:
- *   1. Preço de venda
- *   2. LUCRO BRUTO = Preço − Aquisição (nota fábrica) — margem crua na venda
+ *   1. Preço de venda (ou o simulado no Simulador)
+ *   2. LUCRO BRUTO = Preço − Aquisição (nota fábrica)
  *   3. Gastos operacionais do carro (Floor Plan, ADM, Despesas, etc.) — só ≠ 0
- *   4. Ganhos da fábrica (HoldBack, Bônus, Ganhos Indiretos) — só ≠ 0
- *   5. LUCRO LÍQUIDO = Lucro Bruto − gastos + ganhos = Preço − Custo Total NBS
- *   6. Aviso se carro ainda não fechou venda (impostos/comissões zerados)
- *   7. Timestamp da última importação
+ *   4. Ganhos da fábrica (Valoriza = Ganhos Indiretos, HoldBack) — só ≠ 0
+ *   5. LUCRO LÍQUIDO = Preço − Custo Total NBS
+ *
+ * Reconciliação (07/12/2026, 1125/1125 carros ao centavo): custo_total =
+ * aquisição + gastos − Valoriza. Se algum carro não fechar, a diferença aparece
+ * numa linha própria em vez de sumir.
  */
 
 import { useMemo } from "react";
-import { Calculator, Wrench, Banknote, Gift, Package, Briefcase, Landmark, UserSquare2, FileText, Star, AlertTriangle, TrendingUp, RefreshCw } from "lucide-react";
+import { Calculator, Wrench, Banknote, Gift, Package, Briefcase, Landmark, UserSquare2, FileText, AlertTriangle, TrendingUp, RefreshCw, HelpCircle } from "lucide-react";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import type { CustoEstoqueDetalhado } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { useInventory } from "@/lib/store/inventory";
 import { usePrecoSimulado } from "@/lib/store/simulador-preco";
-import { normalizarPlaca } from "@/lib/utils/placa";
+import { decomporCustoEstoque, type ChaveGanho, type ChaveGasto } from "@/lib/veiculos/demonstrativo-lucro";
 import { cn, formatBRLCents } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 export function DemonstrativoLucro({ veiculo }: { veiculo: VeiculoParsed }) {
-  const { custosEstoquePorPlaca, custosEstoqueMeta } = useInventory();
-  const custoEstoque = veiculo.placa
-    ? custosEstoquePorPlaca[normalizarPlaca(veiculo.placa)] ?? null
-    : null;
+  const { meta } = useInventory();
 
   // Preço efetivo: simulação em curso (se Simulador mexeu) ou preço do NBS.
   const precoSimulado = usePrecoSimulado(veiculo.chassi);
@@ -43,54 +42,53 @@ export function DemonstrativoLucro({ veiculo }: { veiculo: VeiculoParsed }) {
   return (
     <DemonstrativoView
       veiculo={veiculo}
+      custoTotal={veiculo.custo_total}
       precoEfetivo={precoEfetivo}
       precoSendoSimulado={precoSimulado != null && precoSimulado !== veiculo.preco_venda}
-      custoEstoque={custoEstoque}
-      ultimaImportacao={custosEstoqueMeta?.data_impressao ?? null}
+      atualizadoEm={meta?.data_geracao ?? null}
     />
   );
 }
 
+type Linha = { label: string; icon: React.ReactNode; valor: number };
+
+const ROTULO_GASTO: Record<ChaveGasto, Omit<Linha, "valor">> = {
+  revisoes: { label: "Revisões", icon: <Wrench className="h-3.5 w-3.5" /> },
+  forplan: { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" /> },
+  acessorios: { label: "Acessórios", icon: <Package className="h-3.5 w-3.5" /> },
+  adm: { label: "ADM", icon: <Briefcase className="h-3.5 w-3.5" /> },
+  impostos: { label: "Impostos", icon: <Landmark className="h-3.5 w-3.5" /> },
+  comissoes: { label: "Comissões", icon: <UserSquare2 className="h-3.5 w-3.5" /> },
+  desp_gerais: { label: "Despesas Gerais", icon: <FileText className="h-3.5 w-3.5" /> },
+};
+
+const ROTULO_GANHO: Record<ChaveGanho, Omit<Linha, "valor">> = {
+  valoriza: { label: "Valoriza (Ganhos Indiretos)", icon: <Gift className="h-3.5 w-3.5" /> },
+  holdback: { label: "HoldBack", icon: <Gift className="h-3.5 w-3.5" /> },
+};
+
 function DemonstrativoView({
   veiculo,
+  custoTotal,
   precoEfetivo,
   precoSendoSimulado,
-  custoEstoque,
-  ultimaImportacao,
+  atualizadoEm,
 }: {
   veiculo: VeiculoParsed;
+  custoTotal: number;
   precoEfetivo: number;
   precoSendoSimulado: boolean;
-  custoEstoque: CustoEstoqueDetalhado | null;
-  ultimaImportacao: Date | null;
+  atualizadoEm: Date | null;
 }) {
-  // Aquisição: prefere o valor do PDF de custos (detalhado), fallback pro XLSX.
-  const aquisicao = custoEstoque?.nota_fabrica ?? veiculo.valor_aquisicao ?? 0;
-  const custoTotal = veiculo.custo_total ?? 0;
-
-  // GASTOS OPERACIONAIS (não-aquisição, não-ganhos) — só ≠ 0.
-  const gastosOperacionais = useMemo(() => {
-    if (!custoEstoque) return [];
-    const out: { label: string; icon: React.ReactNode; valor: number }[] = [];
-    if (custoEstoque.revisoes !== 0) out.push({ label: "Revisões", icon: <Wrench className="h-3.5 w-3.5" />, valor: custoEstoque.revisoes });
-    if (custoEstoque.forplan !== 0) out.push({ label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" />, valor: custoEstoque.forplan });
-    if (custoEstoque.acessorios !== 0) out.push({ label: "Acessórios", icon: <Package className="h-3.5 w-3.5" />, valor: custoEstoque.acessorios });
-    if (custoEstoque.adm !== 0) out.push({ label: "ADM", icon: <Briefcase className="h-3.5 w-3.5" />, valor: custoEstoque.adm });
-    if (custoEstoque.impostos !== 0) out.push({ label: "Impostos", icon: <Landmark className="h-3.5 w-3.5" />, valor: custoEstoque.impostos });
-    if (custoEstoque.comissoes !== 0) out.push({ label: "Comissões", icon: <UserSquare2 className="h-3.5 w-3.5" />, valor: custoEstoque.comissoes });
-    if (custoEstoque.desp_gerais !== 0) out.push({ label: "Despesas Gerais", icon: <FileText className="h-3.5 w-3.5" />, valor: custoEstoque.desp_gerais });
-    return out;
-  }, [custoEstoque]);
-
-  // GANHOS DA FÁBRICA (abatimentos) — só ≠ 0.
-  const ganhosFabrica = useMemo(() => {
-    if (!custoEstoque) return [];
-    const out: { label: string; icon: React.ReactNode; valor: number }[] = [];
-    if (custoEstoque.holdback !== 0) out.push({ label: "HoldBack", icon: <Gift className="h-3.5 w-3.5" />, valor: custoEstoque.holdback });
-    if (custoEstoque.bonus !== 0) out.push({ label: "Bônus de Fábrica", icon: <Star className="h-3.5 w-3.5" />, valor: custoEstoque.bonus });
-    if (custoEstoque.ganhos_indiretos !== 0) out.push({ label: "Ganhos Indiretos", icon: <Gift className="h-3.5 w-3.5" />, valor: custoEstoque.ganhos_indiretos });
-    return out;
-  }, [custoEstoque]);
+  // Decomposição em centavos inteiros (ver lib/veiculos/demonstrativo-lucro.ts).
+  const dec = useMemo(() => decomporCustoEstoque(veiculo, custoTotal), [veiculo, custoTotal]);
+  const aquisicao = dec.aquisicaoCentavos / 100;
+  const gastosOperacionais: Linha[] = dec.gastos.map((l) => ({ ...ROTULO_GASTO[l.chave], valor: l.centavos / 100 }));
+  const ganhosFabrica: Linha[] = dec.ganhos.map((l) => ({ ...ROTULO_GANHO[l.chave], valor: l.centavos / 100 }));
+  // Diferença entre o custo total oficial e a soma das linhas (0 em 1125/1125
+  // em 07/12/2026). Se aparecer — mesmo R$ 0,01 — mostra em vez de esconder.
+  const naoDetalhado = dec.naoDetalhadoCentavos / 100;
+  const temNaoDetalhado = dec.naoDetalhadoCentavos !== 0;
 
   // LUCRO BRUTO = Preço − Aquisição (margem crua, antes dos custos operacionais)
   const lucroBruto = precoEfetivo - aquisicao;
@@ -100,15 +98,9 @@ function DemonstrativoView({
   const lucroLiquido = precoEfetivo - custoTotal;
   const margemLiquidaPct = precoEfetivo > 0 ? (lucroLiquido / precoEfetivo) * 100 : 0;
 
-  // Divergência centavo-perfect entre XLSX e PDF — alerta se ≥ R$ 0,01.
-  const divergenciaCusto = custoEstoque != null
-    ? Math.abs(custoEstoque.custo_total - custoTotal)
-    : 0;
-  const temDivergencia = divergenciaCusto >= 0.01;
-
-  // Carro ainda em estoque (não vendeu): impostos + comissões zerados.
-  const semImpostos = custoEstoque ? custoEstoque.impostos === 0 : false;
-  const semComissoes = custoEstoque ? custoEstoque.comissoes === 0 : false;
+  // Carro ainda em estoque: impostos/comissões podem não ter sido lançados.
+  const semImpostos = veiculo.custo_impostos === 0;
+  const semComissoes = veiculo.custo_comissoes === 0;
   const podeAumentarCustosNaVenda = semImpostos || semComissoes;
 
   return (
@@ -116,28 +108,21 @@ function DemonstrativoView({
       <header className="flex flex-wrap items-center gap-2 border-b border-[var(--border-soft)] px-5 py-3">
         <Calculator className="h-4 w-4 text-[var(--text-muted)]" />
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Demonstrativo do Lucro</h3>
-        <span className="text-xs text-[var(--text-muted)]">— só valores reais do NBS</span>
+        <span className="text-xs text-[var(--text-muted)]">— só valores reais do NBS (sync automático)</span>
         {precoSendoSimulado && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-100)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
             🧮 simulação ativa
           </span>
         )}
-        {ultimaImportacao && (
-          <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]" title="Atualize importando um relatório mais recente em /upload">
-            <RefreshCw className="h-3 w-3" />
-            Atualizado em {ultimaImportacao.toLocaleDateString("pt-BR")}
+        {atualizadoEm && (
+          <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]" title="Estoque sincronizado do NBS a cada 2h">
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+            Sync NBS de {atualizadoEm.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
           </span>
         )}
       </header>
 
       <div className="space-y-3 p-5">
-        {temDivergencia && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-            ⚠️ Custo divergente entre XLSX e PDF de Custos em Estoque ({formatBRLCents(divergenciaCusto)} de diferença).
-            Vale reimportar pra alinhar.
-          </div>
-        )}
-
         {/* Preço de Venda */}
         <div className="flex items-baseline justify-between gap-2 border-b border-[var(--border-soft)] pb-2">
           <span className="text-sm font-semibold text-[var(--text-strong)]">Preço de Venda</span>
@@ -205,13 +190,23 @@ function DemonstrativoView({
           </div>
         )}
 
+        {temNaoDetalhado && (
+          <LinhaConta
+            icon={<HelpCircle className="h-3.5 w-3.5" />}
+            label="Diferença não detalhada pelo NBS"
+            valor={naoDetalhado}
+            sinal="-"
+            tom="neutro"
+          />
+        )}
+
         {/* LUCRO LÍQUIDO — preço − custo total */}
         <KpiLucro
           titulo="Lucro Líquido"
           subtitulo="Lucro Bruto − gastos + ganhos da fábrica"
           valor={lucroLiquido}
           margemPct={margemLiquidaPct}
-          tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera todos os custos REAIS lançados (Floor Plan, ADM, Impostos, Comissões, Despesas) e abatimentos (HoldBack, Bônus, Ganhos Indiretos). NÃO inclui IR/CSLL sobre o lucro."
+          tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera todos os custos REAIS lançados (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos (Valoriza/Ganhos Indiretos e HoldBack). NÃO inclui IR/CSLL sobre o lucro."
           destaque="forte"
         />
 
@@ -226,7 +221,7 @@ function DemonstrativoView({
               {semImpostos && semComissoes && "Impostos e Comissões ainda não foram lançados — "}
               {semImpostos && !semComissoes && "Impostos ainda não foram lançados — "}
               {!semImpostos && semComissoes && "Comissões ainda não foram lançadas — "}
-              quando a venda for registrada no NBS, esses valores entram e o Lucro Líquido vai cair. Importe um novo relatório depois pra ver o número real.
+              quando a venda for registrada no NBS, esses valores entram e o Lucro Líquido vai cair. O sync do NBS atualiza sozinho a cada 2h.
             </p>
           </div>
         )}

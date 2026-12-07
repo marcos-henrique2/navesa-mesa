@@ -1,7 +1,39 @@
 "use client";
 
-import type { Snapshot } from "@/lib/storage/snapshots";
-import { getSupabase, selectAll } from "./supabase";
+import { getSupabase } from "./supabase";
+
+/**
+ * Foto diária dos KPIs (tabela `kpi_snapshots`). A tela /historico foi removida
+ * em 07/12/2026 (sem uso desde 11/08); só sobra a escrita usada pela migração
+ * localStorage → Supabase (`migracao.ts`). A tabela NÃO foi dropada.
+ */
+export type Snapshot = {
+  /** ID = data YYYY-MM-DD (dedup por dia). */
+  id: string;
+  capturadoEm: string; // ISO completo
+  vendas: {
+    qt: number;
+    faturamento: number;
+    custo: number;
+    margem: number;
+    margemPct: number;
+    ganhosIndiretos: number;
+    margemSemBonus: number;
+    periodoInicio: string | null;
+    periodoFim: string | null;
+  } | null;
+  estoque: {
+    totalCarros: number;
+    custoTotal: number;
+    disponivelQt: number;
+    disponivelCusto: number;
+    preparacaoQt: number;
+    preparacaoCusto: number;
+    parados180Qt: number;
+    parados180Custo: number;
+  } | null;
+};
+
 
 type SnapshotRow = {
   id: string;
@@ -24,40 +56,6 @@ type SnapshotRow = {
   estoque_parados180_qt: number | null;
   estoque_parados180_custo: number | null;
 };
-
-function fromRow(r: SnapshotRow): Snapshot {
-  return {
-    id: r.id,
-    capturadoEm: r.capturado_em,
-    vendas:
-      r.vendas_qt == null
-        ? null
-        : {
-            qt: r.vendas_qt,
-            faturamento: Number(r.vendas_faturamento ?? 0),
-            custo: Number(r.vendas_custo ?? 0),
-            margem: Number(r.vendas_margem ?? 0),
-            margemPct: Number(r.vendas_margem_pct ?? 0),
-            ganhosIndiretos: Number(r.vendas_ganhos_indiretos ?? 0),
-            margemSemBonus: Number(r.vendas_margem_sem_bonus ?? 0),
-            periodoInicio: r.vendas_periodo_inicio,
-            periodoFim: r.vendas_periodo_fim,
-          },
-    estoque:
-      r.estoque_total_carros == null
-        ? null
-        : {
-            totalCarros: r.estoque_total_carros,
-            custoTotal: Number(r.estoque_custo_total ?? 0),
-            disponivelQt: r.estoque_disponivel_qt ?? 0,
-            disponivelCusto: Number(r.estoque_disponivel_custo ?? 0),
-            preparacaoQt: r.estoque_preparacao_qt ?? 0,
-            preparacaoCusto: Number(r.estoque_preparacao_custo ?? 0),
-            parados180Qt: r.estoque_parados180_qt ?? 0,
-            parados180Custo: Number(r.estoque_parados180_custo ?? 0),
-          },
-  };
-}
 
 function toRow(s: Snapshot): SnapshotRow {
   return {
@@ -83,22 +81,10 @@ function toRow(s: Snapshot): SnapshotRow {
   };
 }
 
-export async function listKpiSnapshots(): Promise<Snapshot[]> {
-  const sb = getSupabase();
-  const rows = await selectAll<SnapshotRow>(sb, "kpi_snapshots", { orderBy: "id" });
-  return rows.map(fromRow).sort((a, b) => a.id.localeCompare(b.id));
-}
-
 export async function upsertKpiSnapshot(snap: Snapshot): Promise<void> {
   const sb = getSupabase();
   const { error } = await sb.from("kpi_snapshots").upsert(toRow(snap), { onConflict: "id" });
   if (error) throw new Error(`upsertKpiSnapshot: ${error.message}`);
-}
-
-export async function deleteKpiSnapshot(id: string): Promise<void> {
-  const sb = getSupabase();
-  const { error } = await sb.from("kpi_snapshots").delete().eq("id", id);
-  if (error) throw new Error(`deleteKpiSnapshot: ${error.message}`);
 }
 
 export async function contarKpiSnapshots(): Promise<number> {

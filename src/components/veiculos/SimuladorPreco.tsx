@@ -25,12 +25,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Calculator, ClipboardCopy, RotateCcw, AlertTriangle, TrendingUp, TrendingDown, Sparkles, Info, Plus, Minus, SlidersHorizontal } from "lucide-react";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import type { CustoEstoqueDetalhado } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { precoFipeConfiavel } from "@/lib/fipe/batch";
-import { useInventory } from "@/lib/store/inventory";
 import { setPrecoSimulado } from "@/lib/store/simulador-preco";
-import { normalizarPlaca } from "@/lib/utils/placa";
 import { cn, formatBRL, formatBRLCents } from "@/lib/utils";
 import { showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -48,11 +45,7 @@ type Composicao = {
 
 export function SimuladorPreco({ veiculo }: { veiculo: VeiculoParsed }) {
   const fipeBatch = useFipeBatch();
-  const { custosEstoquePorPlaca } = useInventory();
   const precoFipe = precoFipeConfiavel(fipeBatch, veiculo.chassi);
-  const custoEstoque = veiculo.placa
-    ? custosEstoquePorPlaca[normalizarPlaca(veiculo.placa)] ?? null
-    : null;
 
   // Sem custo total → não dá pra simular, mas explica em vez de sumir silenciosamente.
   if (veiculo.custo_total == null) {
@@ -62,26 +55,24 @@ export function SimuladorPreco({ veiculo }: { veiculo: VeiculoParsed }) {
           <Calculator className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-subtle)]" />
           <p>
             <span className="font-semibold text-[var(--text-body)]">Simulador de preço indisponível.</span>{" "}
-            Custo total ainda não foi importado pra esse veículo. Faça upload do relatório <em>&quot;Custos de Veículos em Estoque&quot;</em> do NBS pra habilitar a simulação.
+            Custo total desse veículo ainda não chegou do NBS. Ele aparece sozinho no próximo sync (a cada 2h).
           </p>
         </div>
       </section>
     );
   }
 
-  return <SimuladorView veiculo={veiculo} precoFipe={precoFipe} custoTotal={veiculo.custo_total} custoEstoque={custoEstoque} />;
+  return <SimuladorView veiculo={veiculo} precoFipe={precoFipe} custoTotal={veiculo.custo_total} />;
 }
 
 function SimuladorView({
   veiculo,
   precoFipe,
   custoTotal,
-  custoEstoque,
 }: {
   veiculo: VeiculoParsed;
   precoFipe: number | null;
   custoTotal: number;
-  custoEstoque: CustoEstoqueDetalhado | null;
 }) {
   const precoAtual = veiculo.preco_venda;
   const [modoDecomposto, setModoDecomposto] = useState(false);
@@ -152,12 +143,9 @@ function SimuladorView({
   //
   // Se a classificação contábil real da Navesa for diferente (ex: tratar
   // comissões variáveis como parte do custo fixo), revisitar aqui.
-  const custoFixo = useMemo(() => {
-    if (!custoEstoque) return null;
-    return custoEstoque.adm + custoEstoque.desp_gerais;
-  }, [custoEstoque]);
-
-  const custoVariavel = custoFixo != null ? custoTotal - custoFixo : null;
+  // Fonte: colunas do sync NBS (veiculos.custo_adm / custo_despesas_gerais).
+  const custoFixo = (veiculo.custo_adm ?? 0) + veiculo.custo_despesas_gerais;
+  const custoVariavel: number | null = custoTotal - custoFixo;
 
   const calc = useMemo(() => {
     if (precoSim == null || precoSim <= 0) return null;
@@ -174,7 +162,6 @@ function SimuladorView({
     const desvioFipePct = precoFipe != null && precoFipe > 0 ? ((precoSim - precoFipe) / precoFipe) * 100 : null;
 
     // Margem de contribuição: (preço − custo variável) ÷ preço.
-    // Só calcula se temos o detalhe da composição (CustoEstoqueDetalhado).
     const margemContribRs = custoVariavel != null ? precoSim - custoVariavel : null;
     const margemContribPct = custoVariavel != null && precoSim > 0
       ? ((precoSim - custoVariavel) / precoSim) * 100
@@ -336,7 +323,7 @@ function SimuladorView({
             label="Lucro Líquido"
             value={calc ? formatBRLCents(calc.lucroBruto) : "—"}
             tone={calc?.status === "lucro" ? "good" : calc?.status === "atencao" ? "warn" : calc?.status === "prejuizo" ? "bad" : "neutral"}
-            tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera TODOS os gastos do carro (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos da fábrica (HoldBack, Bônus, Ganhos Indiretos). Veja a decomposição completa no Demonstrativo do Lucro abaixo."
+            tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera TODOS os gastos do carro (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos da fábrica (Valoriza/Ganhos Indiretos). Vem do sync do NBS (a cada 2h). Veja a decomposição completa no Demonstrativo do Lucro abaixo."
           />
           <MetricCard
             label="Margem Líquida"
@@ -348,8 +335,8 @@ function SimuladorView({
             label="Margem de Contribuição"
             value={calc?.margemContribPct != null
               ? `${calc.margemContribPct >= 0 ? "+" : ""}${calc.margemContribPct.toFixed(1)}%`
-              : custoEstoque == null ? "—" : "—"}
-            sub={calc?.margemContribRs != null ? formatBRLCents(calc.margemContribRs) : (custoEstoque == null ? "importe markup pra calcular" : undefined)}
+              : "—"}
+            sub={calc?.margemContribRs != null ? formatBRLCents(calc.margemContribRs) : undefined}
             tone={
               calc?.margemContribPct == null ? "neutral"
                 : calc.margemContribPct >= 10 ? "good"
@@ -384,9 +371,9 @@ function SimuladorView({
           <MetricCard
             label="Custo total NBS"
             value={formatBRLCents(custoTotal)}
-            sub={custoFixo != null ? `Fixo ${formatBRLCents(custoFixo)} · Var ${formatBRLCents(custoTotal - custoFixo)}` : undefined}
+            sub={`Fixo ${formatBRLCents(custoFixo)} · Var ${formatBRLCents(custoTotal - custoFixo)}`}
             tone="neutral"
-            tooltip="Custo total final do veículo conforme NBS DMS. Quando há detalhe importado, mostra também a quebra: 'Fixo' = ADM + Despesas Gerais; 'Var' = todo o resto."
+            tooltip="Custo total final do veículo conforme NBS DMS (sync a cada 2h). A quebra: 'Fixo' = ADM + Despesas Gerais; 'Var' = todo o resto."
           />
         </div>
       </div>

@@ -14,14 +14,13 @@ import { dirname, join, resolve } from "node:path";
 import type { VendaParsed, VendasSnapshotMeta } from "@/lib/parsers/nbs-vendas-xlsx";
 import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
 import type { CustoDetalhado, CustosMeta } from "@/lib/parsers/nbs-custos-xls";
-import type { CustoEstoqueDetalhado, CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
+import type { CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { LOJAS_IGNORADAS, isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
 import { normalizarPlaca, normalizarIdentificador } from "@/lib/utils/placa";
 import { calcMargemVenda, agregarMargem } from "@/lib/analytics/margem";
 import { montarBundle } from "@/lib/analytics/insights";
 import { montarCustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
 import { COLUNAS_ESTOQUE } from "@/lib/export/colunas-estoque";
-import { resolverCustoImpostosComPrioridadeManual } from "@/lib/export/custo-estoque-fallback";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { mapearLinha, contarComprasPorClienteNoAno } from "@/lib/export/vendas-matriz/coletar-dados";
 import { calcularDerivadosLinha } from "@/lib/export/vendas-matriz/tipos";
@@ -43,7 +42,6 @@ import {
 } from "@/lib/data/mappers/vendas";
 import { veiculoFromRow, snapshotMetaFromRow, type VeiculoRow } from "@/lib/data/mappers/veiculos";
 import { custoFromRow, type CustoRow } from "@/lib/data/mappers/custos";
-import { montarCustosEstoque, type CustoEstoqueRow } from "@/lib/data/mappers/custos-estoque";
 import { montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 import { montarCautelares, CAUTELAR_COLUNAS_CEREBRO } from "@/lib/data/mappers/cautelar";
 import { VEICULOS_FLAGS_COLUNAS_CEREBRO } from "@/lib/data/mappers/veiculos-flags";
@@ -149,15 +147,6 @@ function legadoCopia<T>(row: object, datas: string[], descartar: string[]): T {
   return out as T;
 }
 
-function legadoListCustosEstoque(rows: CustoEstoqueRow[]) {
-  const codEmpresaPorPlaca: Record<string, number> = {};
-  const itens = rows.map((r) => {
-    if (r.cod_empresa != null) codEmpresaPorPlaca[r.placa] = r.cod_empresa;
-    return legadoCopia<CustoEstoqueDetalhado>(r, [], ["cod_empresa"]);
-  });
-  return { itens, codEmpresaPorPlaca };
-}
-
 // ───── Pipeline legado (cópia literal do inventoryStore.load() no main d41c9d2) ─────
 
 function legadoDerivarVendedores(vendas: VendaParsed[]): Record<string, VendedorInfo> {
@@ -208,7 +197,7 @@ function pipelineLegado(
   vendasDb: VendaParsed[],
   veiculosDb: VeiculoParsed[],
   custosDb: CustoDetalhado[],
-  custosEstoqueDb: { itens: CustoEstoqueDetalhado[]; codEmpresaPorPlaca: Record<string, number> },
+  custosEstoqueQt: number,
   metaDb: SnapshotMeta | null,
   currentLojas: Record<number, LojaInfo>,
 ): DatasetsPreparados {
@@ -219,16 +208,8 @@ function pipelineLegado(
     if (isLojaIgnorada(v.cod_empresa) && v.placa) placasIgnoradas.add(v.placa);
   }
   const custosFiltrados = custosDb.filter((c) => !placasIgnoradas.has(c.placa));
-  const custosEstoqueFiltrados = custosEstoqueDb.itens.filter((c) => {
-    const cod = custosEstoqueDb.codEmpresaPorPlaca[c.placa];
-    return !isLojaIgnorada(cod);
-  });
   const cMap: Record<string, CustoDetalhado> = {};
   for (const c of custosFiltrados) if (c.placa) cMap[c.placa] = c;
-  const ceMap: Record<string, CustoEstoqueDetalhado> = {};
-  for (const c of custosEstoqueFiltrados) {
-    if (c.placa) ceMap[normalizarPlaca(c.placa)] = c;
-  }
   const nextLojas = { ...currentLojas };
   for (const v of vendasFiltradas) {
     if (v.empresa_nome && !nextLojas[v.cod_empresa]?.nome) {
@@ -253,8 +234,8 @@ function pipelineLegado(
     vendedores: legadoDerivarVendedores(vendasFiltradas),
     custosPorPlaca: cMap,
     custosMeta: legadoCustosMeta(custosFiltrados.length),
-    custosEstoquePorPlaca: ceMap,
-    custosEstoqueMeta: legadoCustosEstoqueMeta(custosEstoqueFiltrados.length),
+    // PDF de markup: só a contagem (o conteúdo deixou de ser carregado)
+    custosEstoqueMeta: legadoCustosEstoqueMeta(custosEstoqueQt),
     veiculos: veiculosFiltrados,
     meta: metaDb,
     lojas: nextLojas,
@@ -262,7 +243,7 @@ function pipelineLegado(
 }
 
 /** Caminho antigo completo: fromRow legados + pipeline legado do store. */
-function caminhoAntigo(l: LinhasBrutas, lojas: Record<number, LojaInfo>): DatasetsPreparados {
+function caminhoAntigo(l: LinhasBrutas, lojas: Record<number, LojaInfo>, custosEstoqueQt = 0): DatasetsPreparados {
   const meta = l.meta
     ? {
         arquivo_nome: l.meta.arquivo_nome,
@@ -275,7 +256,7 @@ function caminhoAntigo(l: LinhasBrutas, lojas: Record<number, LojaInfo>): Datase
     l.vendas.map(legadoVendaFromRow),
     l.veiculos.map(legadoVeiculoFromRow),
     l.custos.map((r) => legadoCopia<CustoDetalhado>(r, ["data_fatura", "data_venda"], [])),
-    legadoListCustosEstoque(l.custosEstoque),
+    custosEstoqueQt,
     meta,
     lojas,
   );
@@ -308,30 +289,6 @@ function custoRow(over: Partial<CustoDetalhado> = {}): CustoRow {
 function veiculoRow(over: Partial<VeiculoParsed> = {}): VeiculoRow {
   const v = veiculo(over);
   return { ...v, snapshot_id: 7, data_entrada: v.data_entrada?.toISOString() ?? null };
-}
-
-function custoEstoqueRow(placa: string, cod: number | null, over: Partial<CustoEstoqueDetalhado> = {}): CustoEstoqueRow {
-  return {
-    placa,
-    cod_empresa: cod,
-    modelo: "RANGER XLS 2.2",
-    dias_patio: 34,
-    nota_fabrica: 76543.21,
-    revisoes: 350.25,
-    forplan: 1234.56,
-    holdback: 0,
-    acessorios: 0,
-    adm: 0,
-    impostos: 0,
-    comissoes: 0,
-    desp_gerais: 0,
-    custo_total: 78128.02,
-    tabela: 89990,
-    lucro_bruto: 89990 - 78128.02,
-    bonus: 0,
-    ganhos_indiretos: 0,
-    ...over,
-  };
 }
 
 function linhasFixture(): LinhasBrutas {
@@ -392,13 +349,6 @@ function linhasFixture(): LinhasBrutas {
       custoRow({ placa: "EEE5E55", valor_vendido: 70000, custo_total: 60000 }),
       custoRow({ placa: "ZZZ9Z99", valor_vendido: 10000.1, custo_total: 9999.99, data_venda: null }),
     ],
-    custosEstoque: [
-      // Placa com hífen no PDF manual → chave normalizada
-      custoEstoqueRow("AAA-1A11", 2, { holdback: 812.34, impostos: 2740.8 }),
-      custoEstoqueRow("FFF6F66", 8, { custo_total: 42000.42, tabela: 47990, lucro_bruto: 5989.58 }),
-      custoEstoqueRow("GGG7G77", IGNORADA),
-      custoEstoqueRow("HHH8H88", null, { custo_total: 42000.42 }),
-    ],
     meta: { arquivo_nome: "sync-oracle", data_geracao: "2026-10-30T08:00:00.000Z", total_veiculos: null, total_lojas: 3 },
     fipe: [
       {
@@ -428,12 +378,12 @@ const LOJAS_ATUAIS: Record<number, LojaInfo> = {
 };
 
 /** Caminho do browser: list*() aplicam os mappers e o store chama prepararDatasets. */
-function dadosDoBrowser(l: LinhasBrutas): DadosCarregados {
+function dadosDoBrowser(l: LinhasBrutas, custosEstoqueQt?: number): DadosCarregados {
   return {
     vendas: l.vendas.map(vendaFromRow),
     veiculos: l.veiculos.map(veiculoFromRow),
     custos: l.custos.map(custoFromRow),
-    custosEstoque: montarCustosEstoque(l.custosEstoque),
+    custosEstoqueQt,
     meta: l.meta ? snapshotMetaFromRow(l.meta) : null,
   };
 }
@@ -462,7 +412,6 @@ test("mappers: idênticos aos fromRow legados (incl. fallbacks valoriza/consigna
   for (const r of l.custos) {
     assert.deepEqual(custoFromRow(r), legadoCopia<CustoDetalhado>(r, ["data_fatura", "data_venda"], []));
   }
-  assert.deepEqual(montarCustosEstoque(l.custosEstoque), legadoListCustosEstoque(l.custosEstoque));
 
   const c4 = vendaFromRow(l.vendas[3]);
   assert.equal(c4.valoriza, 0);
@@ -471,15 +420,12 @@ test("mappers: idênticos aos fromRow legados (incl. fallbacks valoriza/consigna
   assert.equal(v2.valoriza, 0);
   assert.equal(v2.custo_despesas_gerais, 0);
   assert.equal(v2.custo_adm, null); // não apurado nunca vira 0
-  const ce = montarCustosEstoque(l.custosEstoque);
-  assert.deepEqual(ce.codEmpresaPorPlaca, { "AAA-1A11": 2, FFF6F66: 8, GGG7G77: IGNORADA });
-  assert.ok(ce.itens.every((i) => !("cod_empresa" in i)));
 });
 
 test("prepararDatasets: mesma saída do pipeline legado do inventoryStore", () => {
   const l = linhasFixture();
-  const novo = prepararDatasets(dadosDoBrowser(l), LOJAS_ATUAIS);
-  const antigo = caminhoAntigo(l, LOJAS_ATUAIS);
+  const novo = prepararDatasets(dadosDoBrowser(l, 3), LOJAS_ATUAIS);
+  const antigo = caminhoAntigo(l, LOJAS_ATUAIS, 3);
   assert.deepEqual(novo, antigo);
   // ordem das chaves de lojas também (vai pro localStorage via JSON.stringify)
   assert.equal(JSON.stringify(novo.lojas), JSON.stringify(antigo.lojas));
@@ -496,6 +442,8 @@ test("prepararDatasetsDeLinhas (caminho do cérebro) == caminho do browser", () 
   const browser = prepararDatasets(dadosDoBrowser(l), LOJAS_ATUAIS);
   const { fipe, cautelares, ...resto } = cerebro;
   assert.deepEqual(resto, browser);
+  // cérebro não lê o PDF de markup → sem contagem, meta nula
+  assert.equal(cerebro.custosEstoqueMeta, null);
   assert.deepEqual(cautelares, { V1: "aprovado", V2: "reprovado" });
   assert.ok(fipe);
   assert.equal(fipe.totalVeiculos, 2);
@@ -517,13 +465,12 @@ test("montarBundle: mesmo resultado sobre datasets do caminho antigo e do novo",
   );
 });
 
-test("filtros: loja ignorada sai de vendas, veículos, custos e custos de estoque", () => {
-  const ds = prepararDatasets(dadosDoBrowser(linhasFixture()), LOJAS_ATUAIS);
+test("filtros: loja ignorada sai de vendas, veículos e custos; PDF de markup só vira contagem", () => {
+  const ds = prepararDatasets(dadosDoBrowser(linhasFixture(), 3), LOJAS_ATUAIS);
   assert.deepEqual(ds.vendas.map((v) => v.chassi), ["9BFZH55L0P8000001", "C2", "C3", "C4"]);
   assert.deepEqual(ds.veiculos.map((v) => v.chassi), ["V1", "V2"]);
   assert.deepEqual(Object.keys(ds.custosPorPlaca).sort(), ["AAA1A11", "ZZZ9Z99"]);
-  // placa normalizada; cod_empresa null não é ignorado
-  assert.deepEqual(Object.keys(ds.custosEstoquePorPlaca).sort(), ["AAA1A11", "FFF6F66", "HHH8H88"]);
+  assert.ok(!("custosEstoquePorPlaca" in ds), "conteúdo de custos_estoque_detalhado não é montado");
   assert.equal(ds.custosMeta?.total_vendas, 2);
   assert.equal(ds.custosEstoqueMeta?.total_veiculos, 3);
   assert.deepEqual(Object.keys(ds.lojas).map(Number).sort((a, b) => a - b), [2, 5, 8]);
@@ -563,41 +510,35 @@ test("margem: centavo-perfect e idêntica entre caminho antigo e novo", () => {
   assert.equal(porChassi.C4.margemPct, 0);
 });
 
-test("estoque: markup oficial NBS + fallback manual (HoldBack/Impostos) idênticos e centavo-perfect", () => {
+test("estoque: markup oficial NBS (só sync, sem PDF manual) idêntico e centavo-perfect", () => {
   const l = linhasFixture();
   const novo = prepararDatasets(dadosDoBrowser(l), LOJAS_ATUAIS);
   const antigo = caminhoAntigo(l, LOJAS_ATUAIS);
-  const manualDe = (ds: DatasetsPreparados, v: VeiculoParsed) => ds.custosEstoquePorPlaca[normalizarPlaca(v.placa)] ?? null;
 
   for (let i = 0; i < novo.veiculos.length; i++) {
     const vn = novo.veiculos[i], va = antigo.veiculos[i];
-    assert.deepEqual(montarCustoEstoqueView(vn, manualDe(novo, vn)), montarCustoEstoqueView(va, manualDe(antigo, va)));
-    // Catálogo inteiro do Relatório de Estoque Customizado (custo real, fallbacks, totais)
-    const exN = { ...vn, custoEstoqueManual: manualDe(novo, vn) };
-    const exA = { ...va, custoEstoqueManual: manualDe(antigo, va) };
-    for (const col of COLUNAS_ESTOQUE) assert.deepEqual(col.getValor(exN), col.getValor(exA), `coluna ${col.key}`);
+    assert.deepEqual(montarCustoEstoqueView(vn), montarCustoEstoqueView(va));
+    // Catálogo inteiro do Relatório de Estoque Customizado (custo real, totais)
+    for (const col of COLUNAS_ESTOQUE) assert.deepEqual(col.getValor(vn), col.getValor(va), `coluna ${col.key}`);
   }
 
   const [v1, v2] = novo.veiculos;
-  const view1 = montarCustoEstoqueView(v1, manualDe(novo, v1));
+  const view1 = montarCustoEstoqueView(v1);
   assert.ok(view1);
-  assert.equal(view1.fonte, "automatico");
   assert.equal(centavos(view1.custo_total), 8100001);
   assert.equal(centavos(view1.lucro_bruto), 898999); // 89.990,00 − 81.000,01
-  assert.equal(centavos(view1.holdback), 81234); // automático 0 → PDF manual
-  assert.equal(view1.adm, 0); // automático null (não apurado) e manual 0
-  assert.equal(centavos(view1.impostos), 160000); // card usa o automático
-  // Impostos com prioridade manual (relatório nativo NBS): 2.740,80 vence 1.600,00
-  assert.equal(centavos(resolverCustoImpostosComPrioridadeManual(v1.custo_impostos, manualDe(novo, v1)?.impostos)), 274080);
+  // O PDF manual tem HoldBack 812,34 e Impostos 2.740,80 pra essa placa — NÃO podem vazar.
+  assert.equal(view1.holdback, 0);
+  assert.equal(view1.adm, 0); // automático null (não apurado) → 0 no card
+  assert.equal(centavos(view1.impostos), 160000);
+  const porKey = (k: string) => COLUNAS_ESTOQUE.find((c) => c.key === k);
+  assert.equal(porKey("custo_holdback")?.getValor(v1), 0);
+  assert.equal(porKey("custo_impostos")?.getValor(v1), 1600);
   // Custo real = Entrada − Valoriza: 76.543,21 − 1.500,50 = 75.042,71
   assert.equal(centavos(calcularCustoReal(v1.valor_aquisicao, v1.valoriza)), 7504271);
 
-  // Sem markup automático (custo_total null) → PDF manual completo
-  const view2 = montarCustoEstoqueView(v2, manualDe(novo, v2));
-  assert.ok(view2);
-  assert.equal(view2.fonte, "manual");
-  assert.equal(centavos(view2.custo_total), 4200042);
-  assert.equal(centavos(view2.lucro_bruto), 598958);
+  // Sem markup automático (custo_total null) → sem card (nada de PDF de outubro)
+  assert.equal(montarCustoEstoqueView(v2), null);
 });
 
 test("Vendas Matriz: financiado/consignado/valoriza e custo real idênticos e centavo-perfect", () => {
@@ -750,7 +691,7 @@ test("clientesRecorrentes com PII (app web): idêntico ao legado, inclusive vend
 });
 
 test("entradas vazias: datasets vazios, metas nulas, sem FIPE", () => {
-  const ds = prepararDatasetsDeLinhas({ vendas: [], veiculos: [], custos: [], custosEstoque: [], meta: null });
+  const ds = prepararDatasetsDeLinhas({ vendas: [], veiculos: [], custos: [], meta: null });
   assert.deepEqual(ds.vendas, []);
   assert.equal(ds.vendasMeta, null);
   assert.equal(ds.custosMeta, null);

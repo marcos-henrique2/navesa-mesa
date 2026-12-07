@@ -7,7 +7,7 @@
  *     (`VENDAS_COLUNAS_CEREBRO`, `CAUTELAR_COLUNAS_CEREBRO`). `select *` falha
  *     nelas: a role só tem GRANT por coluna.
  *   - `sync_log`: só as 8 colunas liberadas (sem `erro_mensagem`).
- *   - `veiculos_atual`, `estoque_snapshots`, `custos_*`, `fipe_batch`, `lojas`:
+ *   - `veiculos_atual`, `estoque_snapshots`, `custos_detalhados`, `fipe_batch`, `lojas`:
  *     GRANT de tabela inteira (sem PII), `select *` igual ao `selectAll` do app.
  *
  * Todas as queries são estáticas (sem parâmetros): funcionam no modo transação
@@ -17,7 +17,6 @@ import { VENDAS_COLUNAS_CEREBRO, type VendaRow } from "@/lib/data/mappers/vendas
 import { CAUTELAR_COLUNAS_CEREBRO, type CautelarRow } from "@/lib/data/mappers/cautelar";
 import type { VeiculoRow, EstoqueSnapshotRow } from "@/lib/data/mappers/veiculos";
 import type { CustoRow } from "@/lib/data/mappers/custos";
-import type { CustoEstoqueRow } from "@/lib/data/mappers/custos-estoque";
 import type { FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 import {
   prepararDatasetsDeLinhas,
@@ -48,7 +47,6 @@ export const SQL = {
   veiculos: `select * from public.veiculos_atual order by id asc`,
   meta: `select * from public.estoque_snapshots order by id desc limit 1`,
   custos: `select * from public.custos_detalhados order by placa asc`,
-  custosEstoque: `select * from public.custos_estoque_detalhado order by placa asc`,
   fipe: `select * from public.fipe_batch order by chassi asc`,
   cautelar: `select ${cols(CAUTELAR_COLUNAS_CEREBRO)} from public.cautelar`,
   lojas: `select "cod_empresa", "nome", "cidade", "ativo" from public.lojas order by cod_empresa`,
@@ -65,7 +63,6 @@ export const SQL = {
     (select max(id) from public.estoque_snapshots),
     (select count(*) from public.vendas), (select max(atualizado_em) from public.vendas),
     (select count(*) from public.custos_detalhados), (select max(atualizado_em) from public.custos_detalhados),
-    (select count(*) from public.custos_estoque_detalhado), (select max(atualizado_em) from public.custos_estoque_detalhado),
     (select count(*) from public.fipe_batch), (select max(atualizado_em) from public.fipe_batch),
     (select count(*) from public.cautelar), (select max(atualizado_em) from public.cautelar),
     (select max(id) from public.sync_log)
@@ -110,7 +107,6 @@ export async function carregarSnapshot(q: Consulta, agora: () => Date = () => ne
   const veiculos = (await q(SQL.veiculos)).rows as unknown as VeiculoRow[];
   const metaRows = (await q(SQL.meta)).rows;
   const custos = (await q(SQL.custos)).rows as unknown as CustoRow[];
-  const custosEstoque = (await q(SQL.custosEstoque)).rows as unknown as CustoEstoqueRow[];
   const fipe = (await q(SQL.fipe)).rows as unknown as FipeBatchRow[];
   const cautelares = (await q(SQL.cautelar)).rows as unknown as CautelarRow[];
   const lojasRows = (await q(SQL.lojas)).rows;
@@ -130,7 +126,7 @@ export async function carregarSnapshot(q: Consulta, agora: () => Date = () => ne
 
   const metaRow = metaRows[0] as (EstoqueSnapshotRow & { id?: unknown }) | undefined;
   const datasets = prepararDatasetsDeLinhas(
-    { vendas, veiculos, custos, custosEstoque, meta: metaRow ?? null, fipe, cautelares },
+    { vendas, veiculos, custos, meta: metaRow ?? null, fipe, cautelares },
     lojasAtuais,
   );
 

@@ -1,0 +1,127 @@
+/**
+ * Modelo do menu lateral + atalhos do Ctrl+K (puro, sem React — testável).
+ *
+ * Menu enxuto (decisão do Marcos, 07/12/2026): Visão geral, Estoque, Vendas ▾,
+ * Repasses ▾, Leads; depois Chat IA (se ligado) e Configurações. Insights,
+ * Análise, Importação manual e Lojas saem da barra lateral mas continuam
+ * acessíveis pelo Ctrl+K e pela página Configurações.
+ *
+ * Ícones ficam no AppShell/CommandPalette (mapa `IconeMenu` → componente).
+ */
+
+export type IconeMenu =
+  | "visao-geral"
+  | "estoque"
+  | "vendas"
+  | "painel-matriz"
+  | "todas-lojas"
+  | "repasses"
+  | "conferencia"
+  | "leads"
+  | "chat"
+  | "configuracoes"
+  | "upload"
+  | "lojas"
+  | "insights"
+  | "analise";
+
+export type LinkMenu = {
+  tipo: "link";
+  href: string;
+  label: string;
+  icone: IconeMenu;
+  /** Rota acende o item? Default: `path === href || path.startsWith(href + "/")`. */
+  match?: (path: string) => boolean;
+};
+
+export type GrupoMenu = {
+  tipo: "grupo";
+  id: string;
+  label: string;
+  icone: IconeMenu;
+  filhos: LinkMenu[];
+};
+
+export type ItemMenu = LinkMenu | GrupoMenu;
+
+/** `/vendas` NÃO pode acender em `/vendas-usados-matriz` (por isso nada de startsWith puro). */
+function prefixo(href: string): (path: string) => boolean {
+  return (path) => path === href || path.startsWith(`${href}/`);
+}
+
+export const MENU_PRINCIPAL: ItemMenu[] = [
+  { tipo: "link", href: "/", label: "Visão geral", icone: "visao-geral", match: (p) => p === "/" },
+  { tipo: "link", href: "/veiculos", label: "Estoque", icone: "estoque" },
+  {
+    tipo: "grupo",
+    id: "vendas",
+    label: "Vendas",
+    icone: "vendas",
+    filhos: [
+      { tipo: "link", href: "/vendas-usados-matriz", label: "Painel Matriz", icone: "painel-matriz" },
+      { tipo: "link", href: "/vendas", label: "Todas as lojas", icone: "todas-lojas" },
+    ],
+  },
+  {
+    tipo: "grupo",
+    id: "repasses",
+    label: "Repasses",
+    icone: "repasses",
+    filhos: [
+      { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
+      { tipo: "link", href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icone: "conferencia" },
+    ],
+  },
+  { tipo: "link", href: "/leads", label: "Leads", icone: "leads" },
+];
+
+/** Rotas que vivem "dentro" de Configurações (acendem o item Configurações no menu). */
+export const LINKS_CONFIGURACOES: LinkMenu[] = [
+  { tipo: "link", href: "/upload", label: "Importação manual", icone: "upload" },
+  { tipo: "link", href: "/lojas", label: "Lojas", icone: "lojas" },
+  { tipo: "link", href: "/insights", label: "Insights (legado)", icone: "insights" },
+  { tipo: "link", href: "/analise", label: "Análise (legado)", icone: "analise" },
+];
+
+const ROTA_CHAT = "/chat";
+
+export function menuSecundario(chatHabilitado: boolean): LinkMenu[] {
+  const itens: LinkMenu[] = [];
+  if (chatHabilitado) itens.push({ tipo: "link", href: ROTA_CHAT, label: "Chat IA", icone: "chat" });
+  itens.push({
+    tipo: "link",
+    href: "/configuracoes",
+    label: "Configurações",
+    icone: "configuracoes",
+    match: (p) => prefixo("/configuracoes")(p) || LINKS_CONFIGURACOES.some((l) => linkAtivo(l, p)),
+  });
+  return itens;
+}
+
+export function linkAtivo(link: LinkMenu, path: string): boolean {
+  return (link.match ?? prefixo(link.href))(path);
+}
+
+export function grupoAtivo(grupo: GrupoMenu, path: string): boolean {
+  return grupo.filhos.some((f) => linkAtivo(f, path));
+}
+
+export type AtalhoPalette = { rota: string; label: string; icone: IconeMenu };
+
+/**
+ * Atalhos do Ctrl+K: TODAS as rotas do menu (inclusive as que saíram da barra
+ * lateral). Rótulo de filho leva o grupo ("Vendas · Painel Matriz") pra busca
+ * por "vendas" achar os dois.
+ */
+export function atalhosPalette(chatHabilitado: boolean): AtalhoPalette[] {
+  const out: AtalhoPalette[] = [];
+  for (const item of MENU_PRINCIPAL) {
+    if (item.tipo === "link") out.push({ rota: item.href, label: item.label, icone: item.icone });
+    else
+      for (const f of item.filhos)
+        out.push({ rota: f.href, label: f.label === item.label ? f.label : `${item.label} · ${f.label}`, icone: f.icone });
+  }
+  for (const l of menuSecundario(chatHabilitado)) out.push({ rota: l.href, label: l.label, icone: l.icone });
+  for (const l of LINKS_CONFIGURACOES) out.push({ rota: l.href, label: l.label, icone: l.icone });
+  return out;
+}

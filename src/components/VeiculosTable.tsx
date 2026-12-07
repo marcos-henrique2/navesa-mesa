@@ -10,16 +10,19 @@ import {
   flexRender,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, X, ClipboardCheck, BarChart3, Repeat, BadgeAlert, FileSpreadsheet } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, X, ClipboardCheck, BarChart3, Repeat, BadgeAlert, Download, MoreHorizontal, ChevronRight, FilterX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { classificarPatio } from "@/lib/inventory/status";
-import { normalizarIdentificador, normalizarPlaca } from "@/lib/utils/placa";
+import { normalizarIdentificador } from "@/lib/utils/placa";
 import { estaReservado } from "@/lib/inventory/reservado";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
-import { FipeBatchRunner } from "./FipeBatchRunner";
-import { CautelarBatchActions } from "./CautelarBatchActions";
+import { PageHeader } from "./AppShell";
+import { SaudeDadosChips } from "./veiculos/SaudeDadosChips";
+import { useFipeBatchAcoes } from "./veiculos/useFipeBatchAcoes";
+import { useCautelarAcoes } from "./veiculos/useCautelarAcoes";
+import { useExcelConsolidado } from "./veiculos/useExcelConsolidado";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { ExportDropdown } from "./ui/ExportDropdown";
 import { useVeiculosTable, type FiltrosPrioridade } from "./veiculos/useVeiculosTable";
@@ -38,11 +41,19 @@ export type { FiltrosPrioridade };
 
 export type VeiculosTableProps = {
   filtrosPrioridade?: FiltrosPrioridade | null;
+  /** Chip "Ford: N subprecificados" → "Ver lista filtrada". */
+  onAtivarPrioridadeFord?: (codsLoja: number[]) => void;
 };
 
-export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
+const TITULO = "Estoque de veículos";
+const SUBTITULO = "Estoque atual sincronizado do NBS";
+
+export function VeiculosTable({ filtrosPrioridade, onAtivarPrioridadeFord }: VeiculosTableProps = {}) {
   const router = useRouter();
   const vState = useVeiculosTable({ filtrosPrioridade });
+  const fipeAcoes = useFipeBatchAcoes();
+  const cautelarAcoes = useCautelarAcoes();
+  const excel = useExcelConsolidado();
   const [bulkVeiculos, setBulkVeiculos] = useState<VeiculoParsed[] | null>(null);
   const [relatorioCustomOpen, setRelatorioCustomOpen] = useState(false);
 
@@ -78,7 +89,6 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     idadeMin, setIdadeMin, idadeMax, setIdadeMax,
     margemMin, setMargemMin, margemMax, setMargemMax,
     fipeBatch,
-    custosEstoquePorPlaca,
     chassisEmRepasse, marcarChassiEmRepasse,
     modoPrioridade, fecharModoPrioridade,
     filtered,
@@ -246,68 +256,109 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     showSuccessToast("Filtros limpos");
   };
 
-  if (!isHydrated) return <p className="text-sm text-[var(--text-muted)]">Carregando…</p>;
-
-  if (veiculos.length === 0) {
+  if (!isHydrated) {
     return (
-      <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
-        <p className="text-[var(--text-muted)]">Nenhum relatório carregado nessa sessão.</p>
-        <a href="/upload" className="mt-3 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">📤 Subir o XLSX do NBS</a>
-      </div>
+      <>
+        <PageHeader title={TITULO} subtitle={SUBTITULO} />
+        <p className="px-4 py-6 text-sm text-[var(--text-muted)]">Carregando…</p>
+      </>
     );
   }
 
+  if (veiculos.length === 0) {
+    return (
+      <>
+        <PageHeader title={TITULO} subtitle={SUBTITULO} />
+        <div className="px-4 py-6">
+          <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
+            <p className="text-[var(--text-muted)]">Nenhum carro no estoque ainda.</p>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">O estoque chega sozinho pelo sync com o NBS, a cada 2h.</p>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const semResultado = filtered.length === 0;
+  const acoesHeader = (
+    <div className="flex items-center gap-2">
+      <ExportDropdown
+        disabled={exportandoConf || exportandoGerencial || excel.gerando}
+        buttonClassName="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
+        trigger={
+          <>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exportandoConf || exportandoGerencial || excel.gerando ? "Gerando…" : "Exportar"}
+          </>
+        }
+        items={[
+          { label: "Imprimir conferência (PDF)", disabled: semResultado, description: "Pronto para imprimir", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("pdf") },
+          { label: "Conferência (XLSX)", disabled: semResultado, description: "Planilha editável", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("xlsx") },
+          { label: "Relatório gerencial (XLSX)", disabled: semResultado, description: "Planilha com totalizadores", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("xlsx") },
+          { label: "Relatório gerencial (PDF)", disabled: semResultado, description: "Versão com bloco resumo", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("pdf") },
+          { label: "Relatório customizado…", disabled: semResultado, description: "Você escolhe as colunas", icon: <Download className="h-4 w-4" />, onSelect: () => setRelatorioCustomOpen(true) },
+          {
+            label: "Excel consolidado (contabilidade)",
+            description: "1 arquivo com Resumo, Estoque, Vendas e Custos — todo o estoque, ignora filtros",
+            icon: <Download className="h-4 w-4" />,
+            disabled: !excel.disponivel,
+            onSelect: () => excel.gerar(),
+          },
+        ]}
+      />
+      <ExportDropdown
+        hideChevron
+        ariaLabel="Mais ações do estoque"
+        title="Mais ações"
+        buttonClassName="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] p-2 text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
+        trigger={<MoreHorizontal className="h-4 w-4" aria-hidden="true" />}
+        items={[
+          {
+            label: cautelarAcoes.importando ? "Importando cautelar…" : "Importar planilha de cautelar",
+            description: "XLSX com placa e status do laudo",
+            disabled: cautelarAcoes.importando,
+            onSelect: cautelarAcoes.escolherPlanilha,
+          },
+          {
+            label: "Marcar todos sem cautelar como Aprovado",
+            description: `${formatInt(cautelarAcoes.semCautelar)} carro${cautelarAcoes.semCautelar === 1 ? "" : "s"} sem definição — pede confirmação`,
+            onSelect: cautelarAcoes.aprovarTodos,
+          },
+          {
+            label: fipeAcoes.rodando ? "FIPE buscando…" : fipeAcoes.batch ? "Atualizar FIPE" : "Buscar FIPE",
+            description: "Compara o estoque com a FIPE atual (~2 min)",
+            disabled: fipeAcoes.rodando,
+            onSelect: () => fipeAcoes.rodar(),
+          },
+          {
+            label: "FIPE: forçar re-busca",
+            description: "Descarta o cache e busca tudo de novo — pede confirmação",
+            disabled: fipeAcoes.rodando,
+            onSelect: fipeAcoes.forcarRebusca,
+          },
+        ]}
+      />
+      <input
+        ref={cautelarAcoes.fileInputRef}
+        type="file"
+        accept=".xlsx,.xls"
+        onChange={cautelarAcoes.onFile}
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <FipeBatchRunner />
-      <CautelarBatchActions />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-1">
-          <SegBtn active={statusFiltro === "all"} onClick={() => setStatusFiltro("all")}>Tudo <span className="ml-1 text-xs opacity-70">({formatInt(kpis.totalQt)})</span></SegBtn>
-          <SegBtn active={statusFiltro === "real"} onClick={() => setStatusFiltro("real")} accent="green">Só estoque real <span className="ml-1 text-xs opacity-70">({formatInt(kpis.realQt)})</span></SegBtn>
-          <SegBtn active={statusFiltro === "prep"} onClick={() => setStatusFiltro("prep")} accent="amber">Só preparação <span className="ml-1 text-xs opacity-70">({formatInt(kpis.prepQt)})</span></SegBtn>
-        </div>
-
-        {modoPrioridade && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
-            <AlertTriangle className="h-3 w-3" /> Prioridade Ford ativa
-            <button onClick={fecharModoPrioridade} className="ml-0.5 rounded p-0.5 hover:bg-red-200/60 dark:hover:bg-red-900/40" aria-label="Remover filtro de prioridade Ford"><X className="h-3 w-3" /></button>
-          </span>
-        )}
-
-        <div className="ml-auto flex items-center gap-3">
-          <ExportDropdown
-            disabled={exportandoConf || filtered.length === 0}
-            trigger={<><ClipboardCheck className="h-4 w-4" /> {exportandoConf ? "Gerando…" : "Imprimir conferência"}</>}
-            items={[
-              { label: "XLSX", description: "Planilha editável", onSelect: () => handleExportarConferencia("xlsx") },
-              { label: "PDF", description: "Pronto para imprimir", onSelect: () => handleExportarConferencia("pdf") },
-            ]}
-          />
-          <ExportDropdown
-            disabled={exportandoGerencial || filtered.length === 0}
-            trigger={<><BarChart3 className="h-4 w-4" /> {exportandoGerencial ? "Gerando…" : "Relatório gerencial"}</>}
-            items={[
-              { label: "XLSX", description: "Planilha com totalizadores", onSelect: () => handleExportarGerencial("xlsx") },
-              { label: "PDF", description: "Versão com bloco resumo", onSelect: () => handleExportarGerencial("pdf") },
-            ]}
-          />
-          <button
-            type="button"
-            onClick={() => setRelatorioCustomOpen(true)}
-            disabled={filtered.length === 0}
-            className="inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
-          >
-            <FileSpreadsheet className="h-4 w-4" /> Relatório customizado
-          </button>
-        </div>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        <Kpi tone="green" title="Estoque REAL (custo)" value={formatBRL(kpis.realRs)} subtitle={`${formatInt(kpis.realQt)} carros`} active={statusFiltro === "real"} />
-        <Kpi tone="amber" title="Em PREPARAÇÃO (custo)" value={formatBRL(kpis.prepRs)} subtitle={`${formatInt(kpis.prepQt)} fantasmas`} active={statusFiltro === "prep"} />
-        <Kpi tone="zinc" title="TOTAL (custo de fábrica)" value={formatBRL(kpis.totalRs)} subtitle={`${formatInt(kpis.totalQt)} carros`} active={statusFiltro === "all"} />
+    <>
+    <PageHeader title={TITULO} subtitle={SUBTITULO} action={acoesHeader} />
+    <div className="w-full space-y-4 px-4 py-6">
+      {/* Cards = filtro de status (substituem as abas Tudo/Real/Preparação) */}
+      <div className="grid gap-3 md:grid-cols-3" role="group" aria-label="Filtrar por status do estoque">
+        <KpiFiltro tone="green" title="Estoque REAL" value={formatBRL(kpis.realRs)} subtitle={`${formatInt(kpis.realQt)} carros · custo`} active={statusFiltro === "real"} onClick={() => setStatusFiltro(statusFiltro === "real" ? "all" : "real")} />
+        <KpiFiltro tone="amber" title="Em PREPARAÇÃO" value={formatBRL(kpis.prepRs)} subtitle={`${formatInt(kpis.prepQt)} carros · custo`} active={statusFiltro === "prep"} onClick={() => setStatusFiltro(statusFiltro === "prep" ? "all" : "prep")} />
+        <KpiFiltro tone="zinc" title="TOTAL" value={formatBRL(kpis.totalRs)} subtitle={`${formatInt(kpis.totalQt)} carros · custo de fábrica`} active={statusFiltro === "all"} onClick={() => setStatusFiltro("all")} />
       </div>
 
       <FiltrosVeiculos
@@ -333,6 +384,16 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         diasMin={diasMin} setDiasMin={setDiasMin} diasMax={diasMax} setDiasMax={setDiasMax}
         filtrosAtivos={filtrosAtivos} onLimparFiltros={handleLimparFiltros}
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <SaudeDadosChips fipe={fipeAcoes} cautelar={cautelarAcoes} onVerFordFiltrado={(cods) => onAtivarPrioridadeFord?.(cods)} />
+        {modoPrioridade && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Filtro Prioridade Ford ativo
+            <button onClick={fecharModoPrioridade} className="ml-0.5 rounded p-0.5 hover:bg-red-200/60 dark:hover:bg-red-900/40" aria-label="Remover filtro de prioridade Ford"><X className="h-3 w-3" /></button>
+          </span>
+        )}
+      </div>
 
       {selecionados.length > 0 && (
         <div className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-lg border-2 border-[var(--brand-500)] bg-[var(--brand-50)] px-4 py-2.5 text-sm shadow-md dark:bg-[var(--brand-900)]/30">
@@ -385,9 +446,27 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         </div>
       )}
 
+      {semResultado ? (
+        <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-10 text-center">
+          <p className="font-medium text-[var(--text-strong)]">Nenhum carro com esses filtros</p>
+          <button
+            type="button"
+            onClick={() => {
+              limparFiltros();
+              setStatusFiltro("all");
+              if (modoPrioridade) fecharModoPrioridade();
+              showSuccessToast("Filtros limpos");
+            }}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
+          >
+            <FilterX className="h-4 w-4" aria-hidden="true" /> Limpar filtros
+          </button>
+        </div>
+      ) : (
+      <>
       <p className="text-sm text-[var(--text-body)]">
-        {filtrosAtivos > 0 ? (
-          filtered.length === 0 ? <>Sem resultados para estes filtros</> : <>Mostrando <strong>{formatInt(filtered.length)}</strong> de <strong>{formatInt(veiculos.length)}</strong> veículos</>
+        {filtered.length < veiculos.length ? (
+          <>Mostrando <strong>{formatInt(filtered.length)}</strong> de <strong>{formatInt(veiculos.length)}</strong> veículos</>
         ) : (
           <><strong>{formatInt(veiculos.length)}</strong> veículos no total</>
         )}
@@ -479,7 +558,20 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           </div>
         </div>
       </div>
-      <ResumoPorDimensao veiculos={filtered} lojas={lojas} />
+
+      {/* Resumo agregado: recolhido por padrão (era um bloco sempre aberto embaixo da tabela) */}
+      <details className="group rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-[var(--text-strong)] [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="h-4 w-4 text-[var(--text-subtle)] transition-transform group-open:rotate-90" aria-hidden="true" />
+          Resumo agregado
+          <span className="text-xs font-normal text-[var(--text-muted)]">por marca, loja, pátio…</span>
+        </summary>
+        <div className="border-t border-[var(--border-soft)] p-4">
+          <ResumoPorDimensao veiculos={filtered} lojas={lojas} />
+        </div>
+      </details>
+      </>
+      )}
 
       {bulkVeiculos && (
         <BulkMarcarRepasseModal
@@ -510,12 +602,6 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           ...v,
           empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
           fipe: fipePorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
-          // Fallback manual (HoldBack/Acessórios/Comissões/ADM/Despesas
-          // Gerais/Impostos — ver colunas-estoque.ts): registro do upload do PDF
-          // "Custos de Veículos em Estoque" (/upload), já carregado no
-          // store global (mesmo dataset que VeiculoDetalhe/SimuladorPreco
-          // usam), buscado por placa normalizada.
-          custoEstoqueManual: custosEstoquePorPlaca[normalizarPlaca(v.placa)] ?? null,
         }))}
         filtroLoja={
           filtroLoja === "all"
@@ -524,30 +610,11 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         }
       />
     </div>
+    </>
   );
 }
 
-function SegBtn({ active, onClick, children, accent }: { active: boolean; onClick: () => void; children: React.ReactNode; accent?: "green" | "amber" }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "rounded-md px-3 py-1 text-xs font-medium transition",
-        active
-          ? accent === "green"
-            ? "bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300"
-            : accent === "amber"
-              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-              : "bg-[var(--bg-muted)] text-[var(--text-strong)]"
-          : "text-[var(--text-subtle)] hover:text-[var(--text-body)]",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Kpi({ tone, title, value, subtitle, active }: { tone: "green" | "amber" | "zinc"; title: string; value: string; subtitle: string; active?: boolean }) {
+function KpiFiltro({ tone, title, value, subtitle, active, onClick }: { tone: "green" | "amber" | "zinc"; title: string; value: string; subtitle: string; active: boolean; onClick: () => void }) {
   const tones = {
     green: { bg: "from-green-50 to-[var(--bg-surface)] dark:from-green-950/20", bar: "bg-green-500", text: "text-green-700 dark:text-green-400" },
     amber: { bg: "from-amber-50 to-[var(--bg-surface)] dark:from-amber-950/20", bar: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
@@ -555,11 +622,23 @@ function Kpi({ tone, title, value, subtitle, active }: { tone: "green" | "amber"
   };
   const t = tones[tone];
   return (
-    <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)] transition", t.bg, active && "ring-1 ring-[var(--brand-500)] shadow-md")}>
-      <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
-      <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
-      <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "relative overflow-hidden rounded-xl border bg-gradient-to-br p-4 text-left shadow-[var(--shadow-sm)] transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-500)]",
+        t.bg,
+        active ? "border-[var(--brand-500)] ring-1 ring-[var(--brand-500)]" : "border-[var(--border-soft)]",
+      )}
+    >
+      <span className={cn("absolute left-0 top-0 h-full w-1", t.bar)} aria-hidden="true" />
+      <span className={cn("flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider", t.text)}>
+        {title}
+        {active && tone !== "zinc" && <span className="rounded-full bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9px] normal-case tracking-normal text-[var(--text-body)]">✓ filtrando</span>}
+      </span>
+      <span className="mt-1 block text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</span>
+      <span className="block text-[11px] text-[var(--text-muted)]">{subtitle}</span>
+    </button>
   );
 }
