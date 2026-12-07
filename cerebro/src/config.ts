@@ -1,7 +1,9 @@
 /**
- * Configuração do cérebro lida do ambiente (cerebro/.env via env_file do compose).
+ * Configuração do cérebro lida do ambiente: cerebro/.env (Docker, env_file do compose) ou
+ * C:\ProgramData\NavesaCerebro\segredos\cerebro.env (serviço Windows, `node --env-file`).
  * Nenhum segredo tem default. Nada aqui é logado.
  */
+import { join } from "node:path";
 import { z } from "zod";
 import type { Perfil } from "@cerebro/perfis";
 
@@ -40,20 +42,56 @@ export function parseTokens(raw: string | undefined): TokenPerfil[] {
 const inteiro = (def: number, min: number, max: number) =>
   z.coerce.number().int().min(min).max(max).default(def);
 
+/** String opcional: vazia ("CHAVE=" no .env) conta como ausente. */
+const opcional = () => z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined));
+
+/** Tamanho mínimo do segredo que assina o cookie de sessão da UI. */
+export const SEGREDO_SESSAO_MIN_CHARS = 32;
+
 const EnvSchema = z.object({
   CEREBRO_PORT: inteiro(8787, 1, 65535),
-  /** Loopback por padrão; a imagem Docker define 0.0.0.0 via ENV (porta publicada só no 127.0.0.1 do host). */
+  /**
+   * Loopback por padrão; a imagem Docker define 0.0.0.0 via ENV (porta publicada só no 127.0.0.1 do host).
+   * No servidor Windows o cerebro.env define o IP da LAN (172.16.0.92), nunca 0.0.0.0.
+   */
   CEREBRO_HOST: z.string().default("127.0.0.1"),
+  /** Health HTTP local (só 127.0.0.1) quando o principal está em HTTPS: usado pelo atualizar.ps1. */
+  CEREBRO_HEALTH_PORT: inteiro(8788, 1, 65535),
   CEREBRO_MAX_CONC: inteiro(2, 1, 8),
   CEREBRO_FILA_MAX: inteiro(4, 0, 32),
   CEREBRO_FILA_ESPERA_MS: inteiro(15_000, 0, 120_000),
+  /** Orçamento do /v1/chat (legado, site na Vercel). */
   CEREBRO_TIMEOUT_MS: inteiro(110_000, 5_000, 300_000),
+  /** Orçamento por pergunta na UI própria, por modo (doc cerebro-servidor §2.4). */
+  CEREBRO_TIMEOUT_RAPIDO_MS: inteiro(120_000, 5_000, 900_000),
+  CEREBRO_TIMEOUT_AVANCADO_MS: inteiro(300_000, 5_000, 900_000),
   CEREBRO_CACHE_TTL_MS: inteiro(5 * 60_000, 0, 60 * 60_000),
+  /** maxTurns do modo Rápido (e do /v1/chat). */
   CEREBRO_MAX_TURNS: inteiro(12, 1, 50),
+  CEREBRO_MAX_TURNS_AVANCADO: inteiro(25, 1, 60),
   CEREBRO_MODELO_RAPIDO: z.string().min(1).default("claude-haiku-5-5"),
   CEREBRO_MODELO_AVANCADO: z.string().min(1).default("claude-sonnet-5-5"),
-  /** Diretório vazio usado como cwd do CLI (read-only na imagem). */
-  CEREBRO_CWD: z.string().min(1).default("/srv/cerebro/empty"),
+  /** Limite opcional de perguntas por dia na UI (0 = sem limite). */
+  CEREBRO_MAX_PERGUNTAS_DIA: inteiro(0, 0, 10_000),
+  /**
+   * Diretório vazio usado como cwd do CLI (read-only). Sem valor: `<CEREBRO_DADOS_DIR>\vazio`
+   * quando há pasta de dados, senão o caminho da imagem Docker.
+   */
+  CEREBRO_CWD: opcional(),
+  /**
+   * Raiz dos dados do cérebro no servidor (C:\ProgramData\NavesaCerebro): conversas, relatórios,
+   * uso diário. Sem ela a UI própria e a exportação ficam desligadas (o /v1/chat continua).
+   */
+  CEREBRO_DADOS_DIR: opcional(),
+  /** Certificado HTTPS (PFX) e a senha dele. Sem PFX o servidor sobe em HTTP (só desenvolvimento). */
+  CEREBRO_TLS_PFX: opcional(),
+  CEREBRO_TLS_PFX_SENHA: opcional(),
+  /** Hash scrypt da senha da UI (gerar-senha.mjs). Nunca a senha em claro. */
+  CEREBRO_SENHA_HASH: opcional(),
+  /** Segredo que assina o cookie de sessão (32+ caracteres aleatórios). */
+  CEREBRO_SESSAO_SEGREDO: opcional(),
+  /** Executável do Claude Code. Sem valor: o binário nativo que vem com o Agent SDK (versão pinada). */
+  CEREBRO_CLAUDE_BIN: opcional(),
   SUPABASE_DB_URL: z.string().min(1).optional(),
   /**
    * CA do Supabase (PEM). A imagem já define /srv/cerebro/certs/supabase-prod-ca-2021.crt.
@@ -64,7 +102,13 @@ const EnvSchema = z.object({
   SUPABASE_DB_TLS_INSEGURO: z.string().optional().transform((v) => v === "1" || v?.toLowerCase() === "true"),
 });
 
-export type Config = z.infer<typeof EnvSchema> & { tokens: TokenPerfil[] };
+export type Config = Omit<z.infer<typeof EnvSchema>, "CEREBRO_CWD"> & {
+  CEREBRO_CWD: string;
+  /** Tokens do /v1/* (Bearer). Vazio = /v1 sempre 401 (a UI própria não usa). */
+  tokens: TokenPerfil[];
+};
+
+const CWD_DOCKER = "/srv/cerebro/empty";
 
 export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = EnvSchema.safeParse(env);
@@ -72,5 +116,16 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     const campos = parsed.error.issues.map((i) => i.path.join(".")).join(", ");
     throw new Error(`Configuração inválida: ${campos}`);
   }
-  return { ...parsed.data, tokens: parseTokens(env.CEREBRO_TOKENS) };
+  const d = parsed.data;
+  if (d.CEREBRO_SESSAO_SEGREDO && d.CEREBRO_SESSAO_SEGREDO.length < SEGREDO_SESSAO_MIN_CHARS) {
+    throw new Error(`Configuração inválida: CEREBRO_SESSAO_SEGREDO tem menos de ${SEGREDO_SESSAO_MIN_CHARS} caracteres`);
+  }
+  const cwd = d.CEREBRO_CWD ?? (d.CEREBRO_DADOS_DIR ? join(d.CEREBRO_DADOS_DIR, "vazio") : CWD_DOCKER);
+  const tokens = env.CEREBRO_TOKENS?.trim() ? parseTokens(env.CEREBRO_TOKENS) : [];
+  return { ...d, CEREBRO_CWD: cwd, tokens };
+}
+
+/** A UI própria só liga com pasta de dados, hash da senha e segredo de sessão. */
+export function uiHabilitada(c: Config): boolean {
+  return !!(c.CEREBRO_DADOS_DIR && c.CEREBRO_SENHA_HASH && c.CEREBRO_SESSAO_SEGREDO);
 }

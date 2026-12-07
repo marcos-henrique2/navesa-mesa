@@ -90,6 +90,9 @@ export function criarPool(opts: {
   caFile?: string;
   tlsInseguro?: boolean;
   onErro: (err: Error) => void;
+  /** Conexões do pool (loader: 3; consulta_sql: 2, pool separado). A role aceita 5 no total. */
+  max?: number;
+  nomeApp?: string;
 }): pg.Pool {
   const ssl = opcoesTls({
     caPem: opts.caFile && !opts.tlsInseguro ? readFileSync(opts.caFile, "utf8") : undefined,
@@ -98,10 +101,10 @@ export function criarPool(opts: {
   const pool = new pg.Pool({
     connectionString: urlSemSslParams(opts.url),
     ssl,
-    max: 3,
+    max: opts.max ?? 3,
     idleTimeoutMillis: 60_000,
     connectionTimeoutMillis: 10_000,
-    application_name: "navesa-cerebro",
+    application_name: opts.nomeApp ?? "navesa-cerebro",
     types: tiposPostgrest,
   });
   // Conexão ociosa derrubada pelo servidor/pooler emite 'error' no pool; sem
