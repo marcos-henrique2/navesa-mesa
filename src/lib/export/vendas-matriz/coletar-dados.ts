@@ -128,9 +128,9 @@ export function mapearLinha(
     diasEstoque: v.dias_estoque,
 
     nfEntrada: custo?.nota_fabrica_taxa_icms ?? (v.total_nota_fabrica ?? null),
-    // Valor real do sync Oracle (NBS.VEICULOS_CUSTOS_ESPECIFICOS, CODIGO_CUSTO
-    // 620/462 — ver scripts/sync-nbs/valoriza.ts), não a aproximação antiga via
-    // "Ganhos Indiretos" (custo?.ganhos_indiretos, 27% de erro validado).
+    // Valor do sync Oracle (NBS.VEICULOS_CUSTOS_ESPECIFICOS, todos os códigos
+    // CUSTOS_ESPECIFICOS.TIPO = 11 — mesma regra da coluna "Ganhos Indiretos"
+    // do relatório NBS de estoque; ver scripts/sync-nbs/valoriza.ts).
     valoriza: v.valoriza,
 
     valorFipe: fipe?.confirmado ? fipe.precoFipe : null,

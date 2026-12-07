@@ -1,31 +1,85 @@
 /**
- * Testes de valoriza/bônus (campo "Valoriza"/"Bonus" do NBS) no sync Oracle
- * -> Supabase.
+ * Testes de valoriza / Ganhos Indiretos no sync Oracle -> Supabase.
  *
- * Por que existe:
- *   O relatório "Vendas Usados Matriz" usava uma APROXIMAÇÃO ruim pro campo
- *   "Valoriza" (custo?.ganhos_indiretos, campo "Ganhos Indiretos" do NBS —
- *   27% de erro validado pelo Marcos). O valor CERTO vem de
- *   NBS.VEICULOS_CUSTOS_ESPECIFICOS (55,9 milhões de linhas), somado por
- *   chassi_resumido+loja atual pros CODIGO_CUSTO 620 ("Ford Valoriza") e 462
- *   ("Bonus CVP") — os únicos dois códigos usados pelo "programa de
- *   bônus/valoriza", que varia por loja. Validado com match exato: placa
- *   SCR3B78 (Bronco Sport Wildtrak, loja 2) = R$ 30.000, batendo com o
- *   "Bonus" do relatório oficial NBS pra esse carro. Ver scripts/sync-nbs/
- *   valoriza.ts (construirMapaValoriza/buscarValoriza são funções puras,
- *   testáveis sem Oracle — a query em si, sem JOIN por design de
- *   performance, só é exercitada contra o Oracle real em
- *   scripts/sync-nbs/index.ts).
+ * Regra (decisão Marcos, 07/12/2026): valoriza = coluna "Ganhos Indiretos"
+ * do relatório NBS "Custos de Veículos em Estoque" = SUM(VALOR_FINAL) de
+ * NBS.VEICULOS_CUSTOS_ESPECIFICOS pra TODOS os CODIGO_CUSTO com
+ * NBS.CUSTOS_ESPECIFICOS.TIPO = 11, por chassi_resumido+loja atual.
+ * Validado 297/297 ao centavo contra o PDF (a regra antiga 620+462 batia
+ * 294/297). Ver scripts/sync-nbs/valoriza.ts — construirMapaValoriza/
+ * buscarValoriza são puras; a query (agregada no Oracle, sem JOIN) é
+ * verificada aqui só como texto e exercitada contra o Oracle real em
+ * scripts/sync-nbs/index.ts.
  */
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { construirMapaValoriza, buscarValoriza, chaveValoriza } from "../scripts/sync-nbs/valoriza";
+import {
+  construirMapaValoriza,
+  buscarValoriza,
+  chaveValoriza,
+  SQL_SELECT_CUSTOS_VALORIZA,
+  TIPO_CUSTO_GANHOS_INDIRETOS,
+} from "../scripts/sync-nbs/valoriza";
 import { mapearVeiculo } from "../scripts/sync-nbs/mapear-veiculo";
 import { mapearVenda } from "../scripts/sync-nbs/mapear-venda";
 
+/** Normaliza espaços pra comparar o SQL sem depender da indentação. */
+function sqlNormalizado(sql: string): string {
+  return sql.replace(/\s+/g, " ").trim().toUpperCase();
+}
+
+describe("SQL_SELECT_CUSTOS_VALORIZA — regra TIPO = 11 agregada no Oracle", () => {
+  const sql = sqlNormalizado(SQL_SELECT_CUSTOS_VALORIZA);
+
+  it("TIPO_CUSTO_GANHOS_INDIRETOS é 11", () => {
+    assert.equal(TIPO_CUSTO_GANHOS_INDIRETOS, 11);
+  });
+
+  it("filtra por subquery de classificação TIPO = 11 em NBS.CUSTOS_ESPECIFICOS (não lista fixa)", () => {
+    assert.ok(
+      sql.includes("WHERE CODIGO_CUSTO IN ( SELECT CODIGO_CUSTO FROM NBS.CUSTOS_ESPECIFICOS WHERE TIPO = 11 )"),
+      sql,
+    );
+  });
+
+  it("não tem mais a lista hardcoded 620/462", () => {
+    assert.ok(!/\b620\b/.test(sql));
+    assert.ok(!/\b462\b/.test(sql));
+  });
+
+  it("agrega no Oracle: SUM(VALOR_FINAL) AS VALOR_FINAL + GROUP BY CHASSI_RESUMIDO, COD_EMPRESA", () => {
+    assert.ok(sql.includes("SELECT CHASSI_RESUMIDO, COD_EMPRESA, SUM(VALOR_FINAL) AS VALOR_FINAL"), sql);
+    assert.ok(sql.endsWith("GROUP BY CHASSI_RESUMIDO, COD_EMPRESA"), sql);
+  });
+
+  it("descarta linhas zeradas (VALOR_FINAL <> 0) pra reduzir volume", () => {
+    assert.ok(sql.includes("AND VALOR_FINAL <> 0"), sql);
+  });
+
+  it("não faz JOIN com NBS.VEICULOS (60-150s medido)", () => {
+    assert.ok(!sql.includes("JOIN"));
+    assert.ok(!sql.includes("NBS.VEICULOS "));
+  });
+});
+
+describe("construirMapaValoriza — casos validados contra o PDF de estoque (07/12/2026)", () => {
+  it("SDL6D60: vários códigos TIPO=11 somam 37.266,76 (regra antiga 620+462 dava 30.000)", () => {
+    const mapa = construirMapaValoriza([{ chassiResumido: "SDL6D60", codEmpresa: 2, valorFinal: 37266.76 }]);
+    assert.equal(buscarValoriza(mapa, "SDL6D60", 2), 37266.76);
+  });
+
+  it("valores negativos de ajuste (estorno) entram na soma", () => {
+    const mapa = construirMapaValoriza([
+      { chassiResumido: "ABC123", codEmpresa: 2, valorFinal: 3500 },
+      { chassiResumido: "ABC123", codEmpresa: 2, valorFinal: -500 },
+    ]);
+    assert.equal(mapa.get(chaveValoriza("ABC123", 2)), 3000);
+  });
+});
+
 describe("construirMapaValoriza — agregação por chassi_resumido+cod_empresa", () => {
-  it("soma múltiplas linhas do MESMO chassi+empresa (um código 620 + um 462 aplicáveis)", () => {
+  it("soma múltiplas linhas do MESMO chassi+empresa (ex.: 620 Ford Valoriza + 600 Venda+Ganhe)", () => {
     const mapa = construirMapaValoriza([
       { chassiResumido: "ABC123", codEmpresa: 2, valorFinal: 20000 },
       { chassiResumido: "ABC123", codEmpresa: 2, valorFinal: 10000 },
