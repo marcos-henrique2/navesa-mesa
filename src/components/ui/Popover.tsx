@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Popover simples ancorado num botão: clique abre/fecha, clique fora ou ESC
- * fecha (ESC devolve o foco ao gatilho). Conteúdo é um painel `role="dialog"`
- * não-modal. Mesmo padrão de fechamento do `ExportDropdown`.
+ * Popover simples ancorado num botão: clique abre/fecha; clique fora, ESC ou
+ * foco saindo do componente (Tab) fecham. ESC e `fechar()` devolvem o foco ao
+ * gatilho. Conteúdo é um painel `role="dialog"` não-modal. Mesmo padrão de
+ * fechamento do `ExportDropdown`.
  */
 export function Popover({
   trigger,
@@ -29,6 +30,7 @@ export function Popover({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const id = useId();
+  const triggerId = `${id}-gatilho`;
 
   useEffect(() => {
     if (!aberto) return;
@@ -49,12 +51,24 @@ export function Popover({
     };
   }, [aberto]);
 
-  const fechar = () => setAberto(false);
+  // Pelo id (não pelo ref): `fechar` é entregue ao render de `children`.
+  const fechar = useCallback(() => {
+    setAberto(false);
+    document.getElementById(triggerId)?.focus();
+  }, [triggerId]);
+
+  // Foco saiu pra fora (Tab). relatedTarget null = clique em área não focável:
+  // fica com o handler de mousedown (clique dentro do painel não fecha).
+  const onBlur = (ev: FocusEvent<HTMLDivElement>) => {
+    const destino = ev.relatedTarget as Node | null;
+    if (destino && !rootRef.current?.contains(destino)) setAberto(false);
+  };
 
   return (
-    <div ref={rootRef} className="relative inline-block">
+    <div ref={rootRef} className="relative inline-block" onBlur={aberto ? onBlur : undefined}>
       <button
         ref={triggerRef}
+        id={triggerId}
         type="button"
         onClick={() => setAberto((a) => !a)}
         aria-expanded={aberto}
