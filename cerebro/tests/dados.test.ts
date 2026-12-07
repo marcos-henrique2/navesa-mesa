@@ -38,7 +38,7 @@ test("loader: monta datasets pelo pipeline puro, filtra loja ignorada, lê sync 
   assert.equal(s.datasets.vendas.length, 9);
   assert.equal(s.datasets.veiculos.length, 10);
   assert.equal(s.datasets.custosPorPlaca.IGN9I99, undefined);
-  assert.ok(s.datasets.custosEstoquePorPlaca.EST0001, "chave de custo de estoque normalizada");
+  assert.ok(!("custosEstoquePorPlaca" in s.datasets), "PDF de markup (custos_estoque_detalhado) não é carregado");
   assert.ok(s.datasets.vendas.every((v) => v.cliente_pii_ausente === true && v.cliente_nome === "(sem nome)"));
   assert.equal(s.snapshotId, 77);
   assert.equal(s.assinatura, "a1");

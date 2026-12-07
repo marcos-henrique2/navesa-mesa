@@ -21,19 +21,13 @@
 import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
 import type { VendaParsed, VendasSnapshotMeta } from "@/lib/parsers/nbs-vendas-xlsx";
 import type { CustoDetalhado, CustosMeta } from "@/lib/parsers/nbs-custos-xls";
-import type { CustoEstoqueDetalhado, CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
+import type { CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import type { BatchResult } from "@/lib/fipe/batch-tipos";
 import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 import { LOJAS_IGNORADAS, isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
-import { normalizarPlaca } from "@/lib/utils/placa";
 import { vendaFromRow, type VendaRow } from "@/lib/data/mappers/vendas";
 import { veiculoFromRow, snapshotMetaFromRow, type VeiculoRow, type EstoqueSnapshotRow } from "@/lib/data/mappers/veiculos";
 import { custoFromRow, type CustoRow } from "@/lib/data/mappers/custos";
-import {
-  montarCustosEstoque,
-  type CustoEstoqueRow,
-  type CustosEstoqueCarregados,
-} from "@/lib/data/mappers/custos-estoque";
 import { montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 import { montarCautelares, type CautelarRow } from "@/lib/data/mappers/cautelar";
 
@@ -54,7 +48,12 @@ export type DadosCarregados = {
   vendas: VendaParsed[];
   veiculos: VeiculoParsed[];
   custos: CustoDetalhado[];
-  custosEstoque: CustosEstoqueCarregados;
+  /**
+   * Quantas linhas existem em `custos_estoque_detalhado` (PDF de markup). Só a
+   * contagem — o conteúdo não é mais usado pra carro em estoque (fonte = sync NBS);
+   * serve só pro status da tela Importação manual. Ausente = 0.
+   */
+  custosEstoqueQt?: number;
   meta: SnapshotMeta | null;
 };
 
@@ -64,7 +63,6 @@ export type DatasetsPreparados = {
   vendedores: Record<string, VendedorInfo>;
   custosPorPlaca: Record<string, CustoDetalhado>;
   custosMeta: CustosMeta | null;
-  custosEstoquePorPlaca: Record<string, CustoEstoqueDetalhado>;
   custosEstoqueMeta: CustosEstoquePdfMeta | null;
   veiculos: VeiculoParsed[];
   meta: SnapshotMeta | null;
@@ -80,7 +78,6 @@ export type LinhasBrutas = {
   vendas: VendaRow[];
   veiculos: VeiculoRow[];
   custos: CustoRow[];
-  custosEstoque: CustoEstoqueRow[];
   meta: EstoqueSnapshotRow | null;
   fipe?: FipeBatchRow[];
   cautelares?: CautelarRow[];
@@ -192,7 +189,7 @@ export function prepararDatasets(
   dados: DadosCarregados,
   lojasAtuais: Record<number, LojaInfo> = {},
 ): DatasetsPreparados {
-  const { vendas, veiculos, custos, custosEstoque, meta } = dados;
+  const { vendas, veiculos, custos, custosEstoqueQt = 0, meta } = dados;
 
   // Filtra lojas ignoradas (config central — ver src/lib/config/lojas-ignoradas.ts)
   const vendasFiltradas = vendas.filter((v) => !isLojaIgnorada(v.cod_empresa));
@@ -204,22 +201,9 @@ export function prepararDatasets(
   }
   const custosFiltrados = custos.filter((c) => !placasIgnoradas.has(c.placa));
 
-  // Custos de estoque: filtra por cod_empresa (vem direto na linha)
-  const custosEstoqueFiltrados = custosEstoque.itens.filter((c) => {
-    const cod = custosEstoque.codEmpresaPorPlaca[c.placa];
-    return !isLojaIgnorada(cod);
-  });
-
   // Processa custos
   const cMap: Record<string, CustoDetalhado> = {};
   for (const c of custosFiltrados) if (c.placa) cMap[c.placa] = c;
-
-  // Processa custos de estoque — chaves normalizadas (sem hífen/espaço, maiúsculas)
-  // pra bater com placas do estoque vindas em formato "ABC-1234" ou "ABC1234"
-  const ceMap: Record<string, CustoEstoqueDetalhado> = {};
-  for (const c of custosEstoqueFiltrados) {
-    if (c.placa) ceMap[normalizarPlaca(c.placa)] = c;
-  }
 
   return {
     vendas: vendasFiltradas,
@@ -227,8 +211,7 @@ export function prepararDatasets(
     vendedores: derivarVendedores(vendasFiltradas),
     custosPorPlaca: cMap,
     custosMeta: derivarCustosMeta(custosFiltrados.length),
-    custosEstoquePorPlaca: ceMap,
-    custosEstoqueMeta: derivarCustosEstoqueMeta(custosEstoqueFiltrados.length),
+    custosEstoqueMeta: derivarCustosEstoqueMeta(custosEstoqueQt),
     veiculos: veiculosFiltrados,
     meta,
     lojas: derivarLojas(lojasAtuais, vendasFiltradas, veiculosFiltrados),
@@ -245,7 +228,6 @@ export function prepararDatasetsDeLinhas(
       vendas: linhas.vendas.map(vendaFromRow),
       veiculos: linhas.veiculos.map(veiculoFromRow),
       custos: linhas.custos.map(custoFromRow),
-      custosEstoque: montarCustosEstoque(linhas.custosEstoque),
       meta: linhas.meta ? snapshotMetaFromRow(linhas.meta) : null,
     },
     lojasAtuais,

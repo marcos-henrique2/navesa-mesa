@@ -29,7 +29,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 function pipelineTela() {
   const t = tabelasPadrao();
   return prepararDatasetsDeLinhas({
-    vendas: t.vendas, veiculos: t.veiculos, custos: t.custos, custosEstoque: t.custosEstoque,
+    vendas: t.vendas, veiculos: t.veiculos, custos: t.custos,
     meta: t.meta[0], fipe: t.fipe, cautelares: t.cautelar,
   } as unknown as LinhasBrutas);
 }

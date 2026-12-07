@@ -4,19 +4,18 @@ import { create } from "zustand";
 import type { ParseResult, VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
 import type { VendasParseResult, VendaParsed, VendasSnapshotMeta } from "@/lib/parsers/nbs-vendas-xlsx";
 import type { CustosParseResult, CustoDetalhado, CustosMeta } from "@/lib/parsers/nbs-custos-xls";
-import type { CustosEstoquePdfResult, CustoEstoqueDetalhado, CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
+import type { CustosEstoquePdfResult, CustosEstoquePdfMeta } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { mergeVendas, mergeCustos, type MergeResultVendas, type MergeResultCustos } from "./merge";
 import { listVendas, upsertVendas, clearVendas as sbClearVendas } from "@/lib/data/vendas";
 import { listCustos, upsertCustos, clearCustos as sbClearCustos } from "@/lib/data/custos";
 import {
-  listCustosEstoque,
+  contarCustosEstoque,
   upsertCustosEstoque,
   clearCustosEstoque as sbClearCustosEstoque,
 } from "@/lib/data/custos-estoque";
 import { listVeiculosAtual, getMetaAtual, inserirEstoqueSnapshot, clearEstoque } from "@/lib/data/veiculos";
 import { getSupabase } from "@/lib/data/supabase";
 import { LOJAS_IGNORADAS, isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
-import { normalizarPlaca } from "@/lib/utils/placa";
 import {
   prepararDatasets,
   derivarVendedores,
@@ -41,7 +40,6 @@ export type InventoryStoreState = {
   custosPorPlaca: Record<string, CustoDetalhado>;
   custosWarnings: string[];
   custosEstoqueMeta: CustosEstoquePdfMeta | null;
-  custosEstoquePorPlaca: Record<string, CustoEstoqueDetalhado>;
   custosEstoqueWarnings: string[];
   isHydrated: boolean;
   loadingState: LoadingState;
@@ -94,7 +92,6 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   custosPorPlaca: {},
   custosWarnings: [],
   custosEstoqueMeta: null,
-  custosEstoquePorPlaca: {},
   custosEstoqueWarnings: [],
   isHydrated: false,
   loadingState: "loading",
@@ -119,35 +116,31 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
       }
 
       // 2. Carga inicial
-      const [vendasInicial, custosInicial, custosEstoqueInicial, veiculosDb, metaDb] = await Promise.all([
+      // custos_estoque_detalhado (PDF de markup): só a contagem, pro status da
+      // Importação manual — carro em estoque usa o sync NBS, nunca o PDF.
+      const [vendasInicial, custosInicial, custosEstoqueQt, veiculosDb, metaDb] = await Promise.all([
         listVendas(),
         listCustos(),
-        listCustosEstoque(),
+        contarCustosEstoque(),
         listVeiculosAtual(),
         getMetaAtual(),
       ]);
 
       let vendasDb = vendasInicial;
       let custosDb = custosInicial;
-      let custosEstoqueDb = custosEstoqueInicial;
 
       // 3. Detecta "carga falsa" (RLS race condition) e faz retry único após 1s
       const isSuspiciousResult =
         vendasDb.length === 0 && custosDb.length === 0 && veiculosDb.length > 0;
       if (isSuspiciousResult) {
         await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-        const [vendasRetry, custosRetry, custosEstoqueRetry] = await Promise.all([
-          listVendas(),
-          listCustos(),
-          listCustosEstoque(),
-        ]);
-        if (vendasRetry.length > 0 || custosRetry.length > 0 || custosEstoqueRetry.itens.length > 0) {
+        const [vendasRetry, custosRetry] = await Promise.all([listVendas(), listCustos()]);
+        if (vendasRetry.length > 0 || custosRetry.length > 0) {
           console.warn(
             "[inventoryStore] Sessão race detectado — retry recuperou dados de vendas/custos",
           );
           vendasDb = vendasRetry;
           custosDb = custosRetry;
-          custosEstoqueDb = custosEstoqueRetry;
         }
       }
 
@@ -157,7 +150,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
           vendas: vendasDb,
           veiculos: veiculosDb,
           custos: custosDb,
-          custosEstoque: custosEstoqueDb,
+          custosEstoqueQt,
           meta: metaDb,
         },
         get().lojas,
@@ -174,7 +167,6 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
         custosPorPlaca: ds.custosPorPlaca,
         custosMeta: ds.custosMeta,
         custosWarnings: [],
-        custosEstoquePorPlaca: ds.custosEstoquePorPlaca,
         custosEstoqueMeta: ds.custosEstoqueMeta,
         custosEstoqueWarnings: [],
         veiculos: ds.veiculos,
@@ -276,28 +268,19 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   setCustosEstoqueFromParse: async (result: CustosEstoquePdfResult) => {
     // Se a loja do PDF é ignorada, descarta tudo silenciosamente.
     if (isLojaIgnorada(result.meta.cod_empresa)) {
-      return { novos: 0, substituidos: 0, mantidos: Object.keys(get().custosEstoquePorPlaca).length };
+      return { novos: 0, substituidos: 0, mantidos: get().custosEstoqueMeta?.total_veiculos ?? 0 };
     }
 
-    const itensFiltrados = result.itens; // PDF cobre 1 loja só — sem necessidade de filtrar por placa
-    const existentes = get().custosEstoquePorPlaca;
-    const merged: Record<string, CustoEstoqueDetalhado> = { ...existentes };
-    let novos = 0;
-    let substituidos = 0;
-    for (const c of itensFiltrados) {
-      if (!c.placa) continue;
-      const chave = normalizarPlaca(c.placa);
-      if (merged[chave]) substituidos++;
-      else novos++;
-      merged[chave] = c;
-    }
-    const mantidos = Math.max(0, Object.keys(existentes).length - substituidos);
-
-    // Persiste no Supabase (upsert por placa) — só do lote novo
-    await upsertCustosEstoque(itensFiltrados, result.meta.cod_empresa);
+    // O conteúdo da tabela não é mais carregado no browser (carro em estoque usa
+    // o sync NBS) — o delta sai da contagem antes/depois do upsert por placa.
+    const antes = await contarCustosEstoque();
+    const { total } = await upsertCustosEstoque(result.itens, result.meta.cod_empresa);
+    const depois = await contarCustosEstoque();
+    const novos = Math.max(0, depois - antes);
+    const substituidos = Math.max(0, total - novos);
+    const mantidos = Math.max(0, antes - substituidos);
 
     set({
-      custosEstoquePorPlaca: merged,
       custosEstoqueMeta: result.meta,
       custosEstoqueWarnings: result.warnings,
     });
@@ -363,6 +346,6 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
 
   clearCustosEstoque: async () => {
     await sbClearCustosEstoque();
-    set({ custosEstoqueMeta: null, custosEstoquePorPlaca: {}, custosEstoqueWarnings: [] });
+    set({ custosEstoqueMeta: null, custosEstoqueWarnings: [] });
   },
 }));
