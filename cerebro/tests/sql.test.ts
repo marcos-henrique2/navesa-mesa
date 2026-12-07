@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ErroSql, SQL_MAX_BYTES, SQL_MAX_LINHAS, executarConsultaSegura, relacoesDoPlano, sqlEmbrulhado, validarFormaSql,
+  ErroSql, SQL_MAX_BYTES, SQL_MAX_LINHAS, executarConsultaSegura, relacoesDoPlano, sqlColunas, sqlEmbrulhado, validarFormaSql,
   type ClienteSql, type DepsSql,
 } from "@cerebro/data/sql-seguro";
 import { CATALOGO, relacoesPermitidas } from "@cerebro/tools/catalogo-dados";
@@ -46,11 +46,14 @@ const embrulhadas = (linhas: Record<string, unknown>[]) =>
   linhas.map((l) => { const j = JSON.stringify(l); return { j, n: String(Buffer.byteLength(j)), cortada: false }; });
 
 const EMBRULHO = "select j, n, cortada from (";
+const SONDA = "select * from (";
+const campos = (nomes: string[]) => ({ rows: [], fields: nomes.map((name) => ({ name })) });
 
 function padrao(planoRels: string[], linhas: Record<string, unknown>[] = [{ n: 1 }]) {
   return (sql: string) => {
     if (sql.startsWith("EXPLAIN (VERBOSE, FORMAT JSON) ")) return { rows: [{ "QUERY PLAN": plano(...planoRels) }] };
     if (sql.startsWith(EMBRULHO)) return { rows: embrulhadas(linhas) };
+    if (sql.startsWith(SONDA)) return campos(Object.keys(linhas[0] ?? { n: 1 }));
     return { rows: [] };
   };
 }
@@ -126,6 +129,7 @@ test("sql: sequência BEGIN READ ONLY → SET LOCAL timeouts → EXPLAIN → SEL
     "SET LOCAL statement_timeout = '8s'",
     "SET LOCAL lock_timeout = '1s'",
     "EXPLAIN (VERBOSE, FORMAT JSON) select placa, count(*) as qt from vendas group by placa",
+    sqlColunas("select placa, count(*) as qt from vendas group by placa"),
     sqlEmbrulhado("select placa, count(*) as qt from vendas group by placa", SQL_MAX_LINHAS, SQL_MAX_BYTES),
     "ROLLBACK",
   ]);
@@ -250,6 +254,31 @@ test("sql: linha cortada no banco (célula gigante) → para com limite_bytes, m
   assert.deepEqual(r.linhas, [{ a: 1 }]);
   assert.equal(r.truncado, true);
   assert.equal(r.motivo_truncado, "limite_bytes");
+});
+
+test("sql: colunas com o mesmo nome recusadas pedindo alias; o SELECT de dados não roda", async () => {
+  const f = clienteFalso((sql) => {
+    if (sql.startsWith("EXPLAIN")) return { rows: [{ "QUERY PLAN": plano("vendas") }] };
+    if (sql.startsWith(SONDA)) return campos(["placa", "valor", "placa"]);
+    return { rows: [] };
+  });
+  const e = await recusa(executarConsultaSegura(f.deps, "select v.placa, v.valor_venda as valor, w.placa from vendas v join vendas w on true"));
+  assert.equal(e.codigo, "colunas_duplicadas");
+  assert.match(e.message, /placa/);
+  assert.match(e.message, /alias/);
+  assert.ok(!f.log.some((s) => s.startsWith(EMBRULHO)));
+  assert.equal(f.log.at(-1), "ROLLBACK");
+});
+
+test("sql: resultado vazio ainda devolve os nomes das colunas", async () => {
+  const f = clienteFalso((sql) => {
+    if (sql.startsWith("EXPLAIN")) return { rows: [{ "QUERY PLAN": plano("vendas") }] };
+    if (sql.startsWith(SONDA)) return campos(["placa", "qt"]);
+    return { rows: [] };
+  });
+  const r = await executarConsultaSegura(f.deps, "select placa, 1 as qt from vendas where false");
+  assert.deepEqual(r.colunas, ["placa", "qt"]);
+  assert.equal(r.qt_linhas, 0);
 });
 
 test("tool consulta_sql: payload bruto não é arredondado (1.23456 continua 1.23456)", async () => {

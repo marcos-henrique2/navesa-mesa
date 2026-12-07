@@ -410,6 +410,8 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
        CEREBRO_SSO_EMAILS=<seu e-mail do login do site>,<outro e-mail liberado>
        ```
        Salve e rode `Restart-Service NavesaCerebro`. Sem essas duas linhas a entrada pelo site fica desligada e só a senha funciona.
+
+       **Até a fatia 3, `CEREBRO_SSO_EMAILS` deve ter só o e-mail do Marcos.** A UI ainda não separa usuários: toda sessão (por senha ou por SSO) vê as mesmas conversas, os mesmos arquivos gerados e o mesmo limite diário. Liberar outro e-mail hoje = dar a essa pessoa acesso ao histórico do Marcos. Sessão por usuário (AD) entra na fatia 3; só depois disso a lista cresce.
     3. Na **Vercel** (o Gage configura; produção e preview): `CEREBRO_SSO_SEGREDO` = o mesmo segredo do passo 13.1 (variável só de servidor, **nunca** com `NEXT_PUBLIC_`) e `NEXT_PUBLIC_CEREBRO_LAN_URL=https://172.16.0.92:8787`. Precisa de um deploy novo para o menu mudar.
     4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre uma aba nova já dentro do cérebro. Fora da rede da Navesa a aba não carrega (esperado: o item diz "Disponível na rede da Navesa"). Cada PC que for usar precisa do certificado do passo 9.
     5. **Trocar o segredo** (se vazar ou alguém sair): repita 13.1 a 13.3; o segredo antigo para de valer na hora em que os dois lados forem trocados.

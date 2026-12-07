@@ -44,6 +44,7 @@ export type CodigoErroSql =
   | "sem_permissao"
   | "consulta_lenta"
   | "sql_invalido"
+  | "colunas_duplicadas"
   | "sql_indisponivel";
 
 export class ErroSql extends Error {
@@ -221,6 +222,25 @@ export function sqlEmbrulhado(sql: string, maxLinhas: number, maxBytes: number):
   ].join("\n");
 }
 
+/** Só os nomes/tipos das colunas (`fields`), sem trazer linha: vale mesmo para resultado vazio. */
+export function sqlColunas(sql: string): string {
+  return `select * from (${sql}\n) as consulta limit 0`;
+}
+
+/**
+ * Nomes repetidos (ex.: `select v.placa, f.placa`) sumiriam no JSON da linha (a última
+ * ganharia). Recusa com pedido de alias em vez de devolver dado errado.
+ */
+export function conferirColunas(nomes: string[]): void {
+  const vistos = new Set<string>();
+  const repetidos = new Set<string>();
+  for (const n of nomes) (vistos.has(n) ? repetidos : vistos).add(n);
+  if (repetidos.size) {
+    const lista = [...repetidos].join(", ");
+    throw new ErroSql("colunas_duplicadas", `A consulta devolve mais de uma coluna com o nome ${lista}. Dê um alias diferente a cada uma (ex.: v.placa as placa_venda, f.placa as placa_fipe).`);
+  }
+}
+
 export function hashSql(sql: string): string {
   return createHash("sha256").update(sql, "utf8").digest("hex").slice(0, 12);
 }
@@ -265,7 +285,14 @@ export async function executarConsultaSegura(deps: DepsSql, sqlBruto: string, li
       throw new ErroSql("tabela_nao_permitida", `Tabela não liberada para consulta: ${nomes.join(", ")}. Veja descrever_dados.`);
     }
 
+    let colunas: string[];
     let r: Awaited<ReturnType<ClienteSql["query"]>>;
+    try {
+      colunas = ((await cli.query(sqlColunas(sql))).fields ?? []).map((c) => c.name);
+    } catch (err) {
+      throw erroDoBanco(err);
+    }
+    conferirColunas(colunas);
     try {
       r = await cli.query(sqlEmbrulhado(sql, maxLinhas, maxBytes));
     } catch (err) {
@@ -284,7 +311,6 @@ export async function executarConsultaSegura(deps: DepsSql, sqlBruto: string, li
       bytes += tam + 1;
       linhas.push(JSON.parse(json) as Record<string, unknown>);
     }
-    const colunas = Object.keys(linhas[0] ?? {});
     deps.log?.("consulta_sql", { sqlHash: hashSql(sql), sqlChars: sql.length, ms: Date.now() - t0, linhas: linhas.length, truncado: motivo });
     return { origem: "sql_bruto", colunas, linhas, qt_linhas: linhas.length, truncado: motivo !== null, motivo_truncado: motivo };
   } catch (err) {
