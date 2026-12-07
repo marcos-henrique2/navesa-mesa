@@ -12,7 +12,7 @@
  *   1. Preço de venda (ou o simulado no Simulador)
  *   2. LUCRO BRUTO = Preço − Aquisição (nota fábrica)
  *   3. Gastos operacionais do carro (Floor Plan, ADM, Despesas, etc.) — só ≠ 0
- *   4. Ganhos da fábrica (Valoriza = Ganhos Indiretos) — só ≠ 0
+ *   4. Ganhos da fábrica (Valoriza = Ganhos Indiretos, HoldBack) — só ≠ 0
  *   5. LUCRO LÍQUIDO = Preço − Custo Total NBS
  *
  * Reconciliação (07/12/2026, 1125/1125 carros ao centavo): custo_total =
@@ -25,6 +25,7 @@ import { Calculator, Wrench, Banknote, Gift, Package, Briefcase, Landmark, UserS
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useInventory } from "@/lib/store/inventory";
 import { usePrecoSimulado } from "@/lib/store/simulador-preco";
+import { decomporCustoEstoque, type ChaveGanho, type ChaveGasto } from "@/lib/veiculos/demonstrativo-lucro";
 import { cn, formatBRLCents } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
 
@@ -51,6 +52,21 @@ export function DemonstrativoLucro({ veiculo }: { veiculo: VeiculoParsed }) {
 
 type Linha = { label: string; icon: React.ReactNode; valor: number };
 
+const ROTULO_GASTO: Record<ChaveGasto, Omit<Linha, "valor">> = {
+  revisoes: { label: "Revisões", icon: <Wrench className="h-3.5 w-3.5" /> },
+  forplan: { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" /> },
+  acessorios: { label: "Acessórios", icon: <Package className="h-3.5 w-3.5" /> },
+  adm: { label: "ADM", icon: <Briefcase className="h-3.5 w-3.5" /> },
+  impostos: { label: "Impostos", icon: <Landmark className="h-3.5 w-3.5" /> },
+  comissoes: { label: "Comissões", icon: <UserSquare2 className="h-3.5 w-3.5" /> },
+  desp_gerais: { label: "Despesas Gerais", icon: <FileText className="h-3.5 w-3.5" /> },
+};
+
+const ROTULO_GANHO: Record<ChaveGanho, Omit<Linha, "valor">> = {
+  valoriza: { label: "Valoriza (Ganhos Indiretos)", icon: <Gift className="h-3.5 w-3.5" /> },
+  holdback: { label: "HoldBack", icon: <Gift className="h-3.5 w-3.5" /> },
+};
+
 function DemonstrativoView({
   veiculo,
   custoTotal,
@@ -64,36 +80,15 @@ function DemonstrativoView({
   precoSendoSimulado: boolean;
   atualizadoEm: Date | null;
 }) {
-  const aquisicao = veiculo.valor_aquisicao ?? 0;
-
-  // GASTOS OPERACIONAIS (não-aquisição, não-ganhos) — só ≠ 0.
-  const gastosOperacionais = useMemo(() => {
-    const todas: Linha[] = [
-      { label: "Revisões", icon: <Wrench className="h-3.5 w-3.5" />, valor: veiculo.custo_revisoes },
-      { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" />, valor: veiculo.custo_forplan },
-      { label: "Acessórios", icon: <Package className="h-3.5 w-3.5" />, valor: veiculo.custo_acessorios },
-      { label: "ADM", icon: <Briefcase className="h-3.5 w-3.5" />, valor: veiculo.custo_adm ?? 0 },
-      { label: "Impostos", icon: <Landmark className="h-3.5 w-3.5" />, valor: veiculo.custo_impostos },
-      { label: "Comissões", icon: <UserSquare2 className="h-3.5 w-3.5" />, valor: veiculo.custo_comissoes },
-      { label: "Despesas Gerais", icon: <FileText className="h-3.5 w-3.5" />, valor: veiculo.custo_despesas_gerais },
-    ];
-    return todas.filter((l) => l.valor !== 0);
-  }, [veiculo]);
-
-  // GANHOS DA FÁBRICA (abatimentos) — só ≠ 0. Valoriza = Ganhos Indiretos (TIPO 11).
-  const ganhosFabrica = useMemo<Linha[]>(
-    () => (veiculo.valoriza !== 0
-      ? [{ label: "Valoriza (Ganhos Indiretos)", icon: <Gift className="h-3.5 w-3.5" />, valor: veiculo.valoriza }]
-      : []),
-    [veiculo.valoriza],
-  );
-
-  // Diferença entre o custo total oficial e a soma das linhas (não deveria
-  // existir — 0 em 1125/1125 hoje). Se aparecer, mostra em vez de esconder.
-  const somaGastos = gastosOperacionais.reduce((s, l) => s + l.valor, 0);
-  const somaGanhos = ganhosFabrica.reduce((s, l) => s + l.valor, 0);
-  const naoDetalhado = custoTotal - (aquisicao + somaGastos - somaGanhos);
-  const temNaoDetalhado = Math.abs(naoDetalhado) >= 0.01;
+  // Decomposição em centavos inteiros (ver lib/veiculos/demonstrativo-lucro.ts).
+  const dec = useMemo(() => decomporCustoEstoque(veiculo, custoTotal), [veiculo, custoTotal]);
+  const aquisicao = dec.aquisicaoCentavos / 100;
+  const gastosOperacionais: Linha[] = dec.gastos.map((l) => ({ ...ROTULO_GASTO[l.chave], valor: l.centavos / 100 }));
+  const ganhosFabrica: Linha[] = dec.ganhos.map((l) => ({ ...ROTULO_GANHO[l.chave], valor: l.centavos / 100 }));
+  // Diferença entre o custo total oficial e a soma das linhas (0 em 1125/1125
+  // em 07/12/2026). Se aparecer — mesmo R$ 0,01 — mostra em vez de esconder.
+  const naoDetalhado = dec.naoDetalhadoCentavos / 100;
+  const temNaoDetalhado = dec.naoDetalhadoCentavos !== 0;
 
   // LUCRO BRUTO = Preço − Aquisição (margem crua, antes dos custos operacionais)
   const lucroBruto = precoEfetivo - aquisicao;
@@ -211,7 +206,7 @@ function DemonstrativoView({
           subtitulo="Lucro Bruto − gastos + ganhos da fábrica"
           valor={lucroLiquido}
           margemPct={margemLiquidaPct}
-          tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera todos os custos REAIS lançados (Floor Plan, ADM, Impostos, Comissões, Despesas) e o abatimento do Valoriza (Ganhos Indiretos). NÃO inclui IR/CSLL sobre o lucro."
+          tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera todos os custos REAIS lançados (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos (Valoriza/Ganhos Indiretos e HoldBack). NÃO inclui IR/CSLL sobre o lucro."
           destaque="forte"
         />
 
