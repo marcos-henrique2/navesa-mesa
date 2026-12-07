@@ -50,8 +50,8 @@ function situacaoDe(v: VeiculoParsed): StatusVeiculo {
   return classificarPatio(v.patio);
 }
 
-/** Linha de veículo compartilhada por carros_parados e buscar_veiculo. */
-function linhaVeiculo(v: VeiculoParsed, ctx: ContextoTool, nomes: Record<number, string>, contagem: Map<string, number>) {
+/** Linha de veículo compartilhada por carros_parados, buscar_veiculo e exportar_planilha. */
+export function linhaVeiculo(v: VeiculoParsed, ctx: ContextoTool, nomes: Record<number, string>, contagem: Map<string, number>) {
   const d = ctx.snapshot.datasets;
   const fipe = itemFipeConfiavel(d.fipe, v.chassi);
   const desvio = calcularDesvioFipe(v.preco_venda, fipe?.precoFipe ?? null);
@@ -133,41 +133,60 @@ export const resumoEstoque = definirTool({
   },
 });
 
+export const ENTRADA_CARROS_PARADOS = {
+  dias_min: z.number().int().min(0).max(3650).default(60).describe("Parados há mais de N dias (default 60)."),
+  loja: zLoja,
+  marca: zTextoFiltro.optional(),
+  modelo: zTextoFiltro.optional().describe("Parte do modelo (contém)."),
+  ordenar: z.enum(["dias", "custo"]).default("dias"),
+};
+
+type ArgsParados = z.output<z.ZodObject<typeof ENTRADA_CARROS_PARADOS>>;
+
+/**
+ * Lista COMPLETA (sem limite) de carros parados, ordenada, com os totais do filtro.
+ * Usada pela tool (que corta em `limite`) e pelo exportar_planilha (que exporta tudo).
+ */
+export function listarParados(args: ArgsParados, ctx: ContextoTool) {
+  const d = ctx.snapshot.datasets;
+  const fl = filtroLoja(ctx.snapshot, args.loja);
+  if (ehErroLoja(fl)) return fl;
+  const vs = filtrarVeiculos(d.veiculos, { cod: fl.cod, marca: args.marca, modelo: args.modelo })
+    .filter((v) => v.dias_patio != null && v.dias_patio > args.dias_min);
+  const ordenados = [...vs].sort((a, b) =>
+    args.ordenar === "custo"
+      ? capital(b) - capital(a)
+      : (b.dias_patio as number) - (a.dias_patio as number),
+  );
+  const nomes = mapaNomesLoja(ctx.snapshot);
+  const contagem = contarPorModelo(d.veiculos);
+  return {
+    filtros: { dias_min: args.dias_min, loja: fl.loja, marca: args.marca ?? null, modelo: args.modelo ?? null },
+    ordenados,
+    capital_travado_total: soma(vs, capital),
+    preco_venda_total: soma(vs, (v) => v.preco_venda ?? 0),
+    linha: (v: VeiculoParsed) => linhaVeiculo(v, ctx, nomes, contagem),
+  };
+}
+
 export const carrosParados = definirTool({
   nome: "carros_parados",
   descricao:
     "Lista carros parados no pátio há MAIS de `dias_min` dias (dias_patio > dias_min, mesmo critério do relatório " +
     "gerencial). Traz custo, preço, FIPE confiável e desvio, classificação show room/repasse, cautelar e reserva, " +
     "mais o total e o capital travado de TODO o filtro (não só das linhas devolvidas).",
-  entrada: {
-    dias_min: z.number().int().min(0).max(3650).default(60).describe("Parados há mais de N dias (default 60)."),
-    loja: zLoja,
-    marca: zTextoFiltro.optional(),
-    modelo: zTextoFiltro.optional().describe("Parte do modelo (contém)."),
-    ordenar: z.enum(["dias", "custo"]).default("dias"),
-    limite: zLimite,
-  },
+  entrada: { ...ENTRADA_CARROS_PARADOS, limite: zLimite },
   executar(args, ctx) {
-    const d = ctx.snapshot.datasets;
-    const fl = filtroLoja(ctx.snapshot, args.loja);
-    if (ehErroLoja(fl)) return fl;
-    const vs = filtrarVeiculos(d.veiculos, { cod: fl.cod, marca: args.marca, modelo: args.modelo })
-      .filter((v) => v.dias_patio != null && v.dias_patio > args.dias_min);
-    const ordenados = [...vs].sort((a, b) =>
-      args.ordenar === "custo"
-        ? capital(b) - capital(a)
-        : (b.dias_patio as number) - (a.dias_patio as number),
-    );
-    const nomes = mapaNomesLoja(ctx.snapshot);
-    const contagem = contarPorModelo(d.veiculos);
-    const { itens, total, truncado } = limitar(ordenados, args.limite);
+    const r = listarParados(args, ctx);
+    if (ehErroLoja(r)) return r;
+    const { itens, total, truncado } = limitar(r.ordenados, args.limite);
     return {
-      filtros: { dias_min: args.dias_min, loja: fl.loja, marca: args.marca ?? null, modelo: args.modelo ?? null },
+      filtros: r.filtros,
       total,
       truncado,
-      capital_travado_total: soma(vs, capital),
-      preco_venda_total: soma(vs, (v) => v.preco_venda ?? 0),
-      itens: itens.map((v) => linhaVeiculo(v, ctx, nomes, contagem)),
+      capital_travado_total: r.capital_travado_total,
+      preco_venda_total: r.preco_venda_total,
+      itens: itens.map(r.linha),
       dados: frescorDados(ctx),
     };
   },

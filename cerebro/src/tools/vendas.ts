@@ -25,6 +25,8 @@ import {
   zLoja,
   zTextoFiltro,
   type ContextoTool,
+  type ErroLoja,
+  type LojaResumo,
 } from "@cerebro/tools/comum";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -78,67 +80,94 @@ const ORDEM = {
   faturamento: (r: { faturamento: number }) => r.faturamento,
 } as const;
 
+export const ENTRADA_VENDAS_PERIODO = {
+  inicio: zData.optional(),
+  fim: zData.optional(),
+  agrupar_por: z.enum(AGRUPAMENTOS).default("nenhum"),
+  loja: zLoja,
+  marca: zTextoFiltro.optional().describe("Marca exata, sem caixa."),
+  modelo: zTextoFiltro.optional().describe("Parte do modelo (contém)."),
+  vendedor: zTextoFiltro.optional().describe("Parte do nome do vendedor ou código exato."),
+  ordenar: z.enum(["margem", "margem_pct", "qtd", "faturamento"]).default("margem")
+    .describe("Ordem dos grupos (decrescente). Com agrupar_por=mes a ordem é cronológica."),
+};
+
+type ArgsVendas = z.output<z.ZodObject<typeof ENTRADA_VENDAS_PERIODO>>;
+
+export type ErroPeriodo = { ok: false; erro: "periodo_invalido"; mensagem: string };
+
+/** Filtro de vendas comum (período da tela + loja/marca/modelo/vendedor). */
+export function filtrarVendas(
+  args: Pick<ArgsVendas, "inicio" | "fim" | "loja" | "marca" | "modelo" | "vendedor">,
+  ctx: ContextoTool,
+): ErroLoja | ErroPeriodo | { ok: true; fl: { cod: number | null; loja: LojaResumo | null }; vs: VendaParsed[] } {
+  const fl = filtroLoja(ctx.snapshot, args.loja);
+  if (ehErroLoja(fl)) return fl;
+  if (args.inicio && args.fim && args.inicio > args.fim) {
+    return { ok: false, erro: "periodo_invalido", mensagem: "inicio é depois de fim" };
+  }
+  const vs = filtrarPorPeriodo(ctx.snapshot.datasets.vendas, args).filter((v) => {
+    if (fl.cod !== null && v.cod_empresa !== fl.cod) return false;
+    if (args.marca && normalizarTexto(v.marca) !== normalizarTexto(args.marca)) return false;
+    if (args.modelo && !contem(v.modelo, args.modelo)) return false;
+    if (args.vendedor && !(contem(v.vendedor_nome, args.vendedor) || v.vendedor_codigo === args.vendedor)) return false;
+    return true;
+  });
+  return { ok: true, fl, vs };
+}
+
+/** Resultado completo (todos os grupos, sem limite): tool e exportar_planilha. */
+export function calcularVendasPeriodo(args: ArgsVendas, ctx: ContextoTool) {
+  const f = filtrarVendas(args, ctx);
+  if (!f.ok) return f;
+  const { fl, vs } = f;
+  const grupos = new Map<string, VendaParsed[]>();
+  for (const v of vs) {
+    const k = chaveGrupo(v, args.agrupar_por);
+    if (k === null) continue;
+    const arr = grupos.get(k);
+    if (arr) arr.push(v);
+    else grupos.set(k, [v]);
+  }
+  const entradas = [...grupos.entries()];
+  if (args.agrupar_por === "mes") entradas.sort(([a], [b]) => a.localeCompare(b)); // cronológico, "YYYY-MM"
+  const linhas = entradas.map(([grupo, g]) => {
+    const rotulo = args.agrupar_por === "mes"
+      ? `${MESES[Number(grupo.slice(5)) - 1]}/${grupo.slice(0, 4)}`
+      : grupo;
+    return { grupo: rotulo, ...resumir(g, ctx) };
+  });
+  if (args.agrupar_por !== "mes") {
+    const ord = ORDEM[args.ordenar];
+    linhas.sort((a, b) => ord(b) - ord(a));
+  }
+  return {
+    ok: true as const,
+    periodo: { inicio: args.inicio ?? null, fim: args.fim ?? null, ...extremosDatas(vs) },
+    filtros: {
+      loja: fl.loja, marca: args.marca ?? null, modelo: args.modelo ?? null, vendedor: args.vendedor ?? null,
+    },
+    vs,
+    sumario: resumir(vs, ctx),
+    linhas,
+  };
+}
+
 export const vendasPeriodo = definirTool({
   nome: "vendas_periodo",
   descricao:
     "Vendas realizadas com margem REAL (fórmula canônica NBS, igual às telas): faturamento, custo, margem R$ e %, " +
     "ganhos indiretos (bônus), margem sem bônus, dias médios de estoque e % com troca. Agrupa por loja, vendedor, " +
     "modelo, marca ou mês. Sem inicio/fim usa todo o período carregado. Datas YYYY-MM-DD (fim inclusivo).",
-  entrada: {
-    inicio: zData.optional(),
-    fim: zData.optional(),
-    agrupar_por: z.enum(AGRUPAMENTOS).default("nenhum"),
-    loja: zLoja,
-    marca: zTextoFiltro.optional().describe("Marca exata, sem caixa."),
-    modelo: zTextoFiltro.optional().describe("Parte do modelo (contém)."),
-    vendedor: zTextoFiltro.optional().describe("Parte do nome do vendedor ou código exato."),
-    ordenar: z.enum(["margem", "margem_pct", "qtd", "faturamento"]).default("margem")
-      .describe("Ordem dos grupos (decrescente). Com agrupar_por=mes a ordem é cronológica."),
-    limite: zLimite,
-  },
+  entrada: { ...ENTRADA_VENDAS_PERIODO, limite: zLimite },
   executar(args, ctx) {
-    const d = ctx.snapshot.datasets;
-    const fl = filtroLoja(ctx.snapshot, args.loja);
-    if (ehErroLoja(fl)) return fl;
-    if (args.inicio && args.fim && args.inicio > args.fim) {
-      return { erro: "periodo_invalido", mensagem: "inicio é depois de fim" };
-    }
-    const vs = filtrarPorPeriodo(d.vendas, args).filter((v) => {
-      if (fl.cod !== null && v.cod_empresa !== fl.cod) return false;
-      if (args.marca && normalizarTexto(v.marca) !== normalizarTexto(args.marca)) return false;
-      if (args.modelo && !contem(v.modelo, args.modelo)) return false;
-      if (args.vendedor && !(contem(v.vendedor_nome, args.vendedor) || v.vendedor_codigo === args.vendedor)) return false;
-      return true;
-    });
-
-    const grupos = new Map<string, VendaParsed[]>();
-    for (const v of vs) {
-      const k = chaveGrupo(v, args.agrupar_por);
-      if (k === null) continue;
-      const arr = grupos.get(k);
-      if (arr) arr.push(v);
-      else grupos.set(k, [v]);
-    }
-    const entradas = [...grupos.entries()];
-    if (args.agrupar_por === "mes") entradas.sort(([a], [b]) => a.localeCompare(b)); // cronológico, "YYYY-MM"
-    const linhas = entradas.map(([grupo, g]) => {
-      const rotulo = args.agrupar_por === "mes"
-        ? `${MESES[Number(grupo.slice(5)) - 1]}/${grupo.slice(0, 4)}`
-        : grupo;
-      return { grupo: rotulo, ...resumir(g, ctx) };
-    });
-    if (args.agrupar_por !== "mes") {
-      const f = ORDEM[args.ordenar];
-      linhas.sort((a, b) => f(b) - f(a));
-    }
-    const lim = limitar(linhas, args.limite);
-
+    const r = calcularVendasPeriodo(args, ctx);
+    if (!r.ok) return r;
+    const lim = limitar(r.linhas, args.limite);
     return {
-      periodo: { inicio: args.inicio ?? null, fim: args.fim ?? null, ...extremosDatas(vs) },
-      filtros: {
-        loja: fl.loja, marca: args.marca ?? null, modelo: args.modelo ?? null, vendedor: args.vendedor ?? null,
-      },
-      sumario: resumir(vs, ctx),
+      periodo: r.periodo,
+      filtros: r.filtros,
+      sumario: r.sumario,
       agrupar_por: args.agrupar_por,
       total_grupos: lim.total,
       truncado: lim.truncado,

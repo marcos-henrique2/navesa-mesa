@@ -13,6 +13,11 @@ export const TOOLS_FATIA_1 = [
   "comparar_fipe",
   "resumo_executivo",
   "listar_lojas",
+  // Fatia 1c (doc cerebro-servidor §3)
+  "descrever_dados",
+  "consulta_sql",
+  "carros_prejuizo",
+  "exportar_planilha",
 ] as const;
 
 export type NomeTool = (typeof TOOLS_FATIA_1)[number];
