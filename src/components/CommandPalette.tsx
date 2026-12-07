@@ -11,10 +11,10 @@ import { ICONE_MENU } from "./icones-menu";
 type ResultItem =
   | { tipo: "veiculo"; chassi: string; placa: string; modelo: string; marca: string; loja: string }
   | { tipo: "venda"; chassi: string; placa: string; modelo: string; cliente: string; valor: number; data: string }
-  | { tipo: "atalho"; rota: string; label: string; icone: ReactNode };
+  | { tipo: "atalho"; rota: string; label: string; icone: ReactNode; externo?: boolean };
 
 
-export function CommandPalette({ chatHabilitado }: { chatHabilitado: boolean }) {
+export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabilitado: boolean; chatLan?: boolean }) {
   const router = useRouter();
   const { veiculos, vendas } = useInventory();
   const [open, setOpen] = useState(false);
@@ -25,11 +25,11 @@ export function CommandPalette({ chatHabilitado }: { chatHabilitado: boolean }) 
   // da barra lateral). "Chat IA" só com o cérebro ligado — ver `atalhosPalette`.
   const atalhos = useMemo<ResultItem[]>(
     () =>
-      atalhosPalette(chatHabilitado).map((a) => {
+      atalhosPalette(chatHabilitado, chatLan).map((a) => {
         const Icone = ICONE_MENU[a.icone];
-        return { tipo: "atalho", rota: a.rota, label: a.label, icone: <Icone className="h-4 w-4" /> };
+        return { tipo: "atalho", rota: a.rota, label: a.label, icone: <Icone className="h-4 w-4" />, externo: a.externo };
       }),
-    [chatHabilitado],
+    [chatHabilitado, chatLan],
   );
 
   // Abre com Ctrl+K / Cmd+K + escuta CustomEvent disparado pelo botão do header
@@ -130,6 +130,9 @@ export function CommandPalette({ chatHabilitado }: { chatHabilitado: boolean }) 
       router.push(`/veiculos/${r.chassi}`);
     } else if (r.tipo === "venda") {
       router.push(`/vendas/${r.chassi}`);
+    } else if (r.externo) {
+      // Chat IA na LAN: rota de servidor que redireciona para o cérebro; nova aba, sem opener.
+      window.open(r.rota, "_blank", "noopener,noreferrer");
     } else {
       router.push(r.rota);
     }

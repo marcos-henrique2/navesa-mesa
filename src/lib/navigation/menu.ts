@@ -32,6 +32,10 @@ export type LinkMenu = {
   icone: IconeMenu;
   /** Rota acende o item? Default: `path === href || path.startsWith(href + "/")`. */
   match?: (path: string) => boolean;
+  /** Abre em nova aba com navegação completa (não é página do app). */
+  externo?: boolean;
+  /** Dica (tooltip/title) mostrada no item. */
+  dica?: string;
 };
 
 export type GrupoMenu = {
@@ -84,10 +88,22 @@ export const LINKS_CONFIGURACOES: LinkMenu[] = [
 ];
 
 const ROTA_CHAT = "/chat";
+/** Rota do site que confere a sessão e manda, com token de 60 s, para o cérebro na LAN. */
+export const ROTA_CHAT_LAN = "/api/cerebro/sso";
+export const DICA_CHAT_LAN = "Disponível na rede da Navesa";
 
-export function menuSecundario(chatHabilitado: boolean): LinkMenu[] {
+/**
+ * Itens depois do menu principal. Com o cérebro na LAN (`chatLan`, NEXT_PUBLIC_CEREBRO_LAN_URL
+ * definida) o "Chat IA" abre a UI própria do cérebro em nova aba, entrando sem segunda senha;
+ * substitui o /chat antigo do site.
+ */
+export function menuSecundario(chatHabilitado: boolean, chatLan = false): LinkMenu[] {
   const itens: LinkMenu[] = [];
-  if (chatHabilitado) itens.push({ tipo: "link", href: ROTA_CHAT, label: "Chat IA", icone: "chat" });
+  if (chatLan) {
+    itens.push({ tipo: "link", href: ROTA_CHAT_LAN, label: "Chat IA", icone: "chat", externo: true, dica: DICA_CHAT_LAN, match: () => false });
+  } else if (chatHabilitado) {
+    itens.push({ tipo: "link", href: ROTA_CHAT, label: "Chat IA", icone: "chat" });
+  }
   itens.push({
     tipo: "link",
     href: "/configuracoes",
@@ -106,14 +122,14 @@ export function grupoAtivo(grupo: GrupoMenu, path: string): boolean {
   return grupo.filhos.some((f) => linkAtivo(f, path));
 }
 
-export type AtalhoPalette = { rota: string; label: string; icone: IconeMenu };
+export type AtalhoPalette = { rota: string; label: string; icone: IconeMenu; externo?: boolean };
 
 /**
  * Atalhos do Ctrl+K: TODAS as rotas do menu (inclusive as que saíram da barra
  * lateral). Rótulo de filho leva o grupo ("Vendas · Painel Matriz") pra busca
  * por "vendas" achar os dois.
  */
-export function atalhosPalette(chatHabilitado: boolean): AtalhoPalette[] {
+export function atalhosPalette(chatHabilitado: boolean, chatLan = false): AtalhoPalette[] {
   const out: AtalhoPalette[] = [];
   for (const item of MENU_PRINCIPAL) {
     if (item.tipo === "link") out.push({ rota: item.href, label: item.label, icone: item.icone });
@@ -121,7 +137,9 @@ export function atalhosPalette(chatHabilitado: boolean): AtalhoPalette[] {
       for (const f of item.filhos)
         out.push({ rota: f.href, label: f.label === item.label ? f.label : `${item.label} · ${f.label}`, icone: f.icone });
   }
-  for (const l of menuSecundario(chatHabilitado)) out.push({ rota: l.href, label: l.label, icone: l.icone });
+  for (const l of menuSecundario(chatHabilitado, chatLan)) {
+    out.push({ rota: l.href, label: l.label, icone: l.icone, ...(l.externo ? { externo: true } : {}) });
+  }
   for (const l of LINKS_CONFIGURACOES) out.push({ rota: l.href, label: l.label, icone: l.icone });
   return out;
 }

@@ -399,6 +399,21 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
 
 12. **Quando a UI mostrar "Claude sem login"** (o token dura cerca de 1 ano): repita o passo 5 e rode `.\trocar-token.ps1` (cola o token novo e reinicia o serviço). Coloque um lembrete no calendário para daqui a 11 meses.
 
+13. **Entrar pelo site, sem segunda senha (SSO do menu "Chat IA").** O site confere seu login e manda para o cérebro um passe que vale 60 s e uma vez só. A senha da tela continua valendo como alternativa.
+    1. No **seu PC**, gere o segredo compartilhado (sai uma linha só; não mande por WhatsApp/e-mail, cole direto):
+       ```powershell
+       node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+       ```
+    2. No **servidor**, abra `notepad C:\ProgramData\NavesaCerebro\segredos\cerebro.env` e acrescente (ou preencha) as linhas:
+       ```
+       CEREBRO_SSO_SEGREDO=<o segredo do passo 13.1>
+       CEREBRO_SSO_EMAILS=<seu e-mail do login do site>,<outro e-mail liberado>
+       ```
+       Salve e rode `Restart-Service NavesaCerebro`. Sem essas duas linhas a entrada pelo site fica desligada e só a senha funciona.
+    3. Na **Vercel** (o Gage configura; produção e preview): `CEREBRO_SSO_SEGREDO` = o mesmo segredo do passo 13.1 (variável só de servidor, **nunca** com `NEXT_PUBLIC_`) e `NEXT_PUBLIC_CEREBRO_LAN_URL=https://172.16.0.92:8787`. Precisa de um deploy novo para o menu mudar.
+    4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre uma aba nova já dentro do cérebro. Fora da rede da Navesa a aba não carrega (esperado: o item diz "Disponível na rede da Navesa"). Cada PC que for usar precisa do certificado do passo 9.
+    5. **Trocar o segredo** (se vazar ou alguém sair): repita 13.1 a 13.3; o segredo antigo para de valer na hora em que os dois lados forem trocados.
+
 Comandos úteis: `Get-Service NavesaCerebro` (está rodando?), `Restart-Service NavesaCerebro` (reiniciar), logs em `C:\ProgramData\NavesaCerebro\logs\`.
 
 ---
