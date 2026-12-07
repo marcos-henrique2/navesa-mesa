@@ -212,57 +212,19 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   // validado ao centavo contra o relatório nativo em produção — confiança/
   // fallback manual removidos.
   { key: "custo_forplan", label: "Forplan", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", getValor: (v) => v.custo_forplan },
-  // custo_holdback: fonte corrigida em 05/10/2026 pra NBS.VEICULOS.HOLD_BACK_FINAL
-  // (coluna direta, mesmo padrão de custo_forplan) — mas sem exemplo
-  // não-zero no PDF de hoje pra confirmar valor (os ~283 veículos testados
-  // vieram todos R$0,00 tanto no PDF quanto no Oracle). Confiança continua
-  // "baixa" até aparecer um veículo com HoldBack real pra validar.
-  //
-  // FALLBACK MANUAL (06/10/2026): investigação confirmou que HoldBack/
-  // Acessórios/Comissões/ADM não têm fonte automática confiável via Oracle
-  // (ver migration 047) — quando o automático vem SEM DADO (0 pras 3
-  // primeiras, null pra ADM), usa o registro manual de
-  // `custos_estoque_detalhado` (upload do PDF em /upload) como alternativa.
-  // Automático prevalece quando tem valor não-zero (mais fresco — sync a
-  // cada 2h — vs. manual, que só atualiza quando alguém sobe o PDF de novo).
-  //
-  // ATUALIZADO 07/10/2026 (migration 048): Despesas Gerais SAIU do grupo
-  // "sem fonte automática" — agora tem fonte real (SUM(VALOR_FINAL) de
-  // NBS.VEICULOS_CUSTOS_ESPECIFICOS cujo CODIGO_CUSTO tem TIPO=9, validado
-  // 99,3%/426 de 429 veículos reais) e usa o MESMO padrão de fallback manual
-  // das demais acima (automático vence quando ≠0, manual cobre o resíduo).
-  // ATUALIZADO 07/12/2026: fallback manual REMOVIDO de HoldBack/Acessórios/ADM
-  // (e do total abaixo). O PDF de 21/10/2026 nunca mais será atualizado; agora
-  // vale só o sync. Confiança "baixa" continua: o sync tem fonte mapeada mas
-  // sempre 0 hoje (ADM: o PDF de outubro tinha valor em 71 carros do estoque).
+  // HoldBack / Acessórios / ADM: leem SÓ o sync (cálculo oficial NBS). O
+  // fallback pro PDF manual "Custos de Veículos em Estoque" foi removido em
+  // 07/12/2026 (último upload 21/10/2026, nunca mais atualizado — exportava
+  // números de outubro). Confiança "baixa": fonte mapeada, mas sempre 0 no
+  // sync hoje (HoldBack sem evidência nenhuma; ADM tinha valor no PDF de
+  // outubro em 71 carros do estoque e vem 0 no sync — fonte não confirmada).
   { key: "custo_holdback", label: "HoldBack", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", getValor: (v) => v.custo_holdback },
   { key: "custo_acessorios", label: "Acessórios", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", confianca: "baixa", getValor: (v) => v.custo_acessorios },
-  // custo_impostos: confianca "diverge_relatorio" ADICIONADA em 05/10/2026 (migration
-  // 046) — a soma dos 20 CODIGO_CUSTO (ICMS/PIS/COFINS lançados na aquisição) é um dado
-  // REAL, mas confirmado que NUNCA bate com a coluna "Impostos" do relatório nativo NBS
-  // (que é calculada pelo motor do relatório, fora das tabelas que o sync Oracle
-  // consegue ler — ver migration 046, caso definitivo: chassi com ZERO lançamentos mas
-  // Impostos=R$499,50 no relatório nativo). Era "sem indicador" até aqui por engano
-  // (migration 040 validou só magnitude plausível, nunca o valor exato contra o PDF).
-  //
-  // FALLBACK MANUAL (06/10/2026, prioridade INVERTIDA em 07/10/2026): decisão
-  // do Marcos — Impostos NÃO segue a regra padrão (automático vence se ≠0).
-  // Auditoria de 628 carros (PDF nativo × Supabase, 07/10/2026) achou 14
-  // casos (2,2%) onde o automático vem ≠0 mas ainda ERRADO vs. o PDF real
-  // (ex. placa RBV7G98: automático=R$1.600, PDF real=R$2.740,80) — porque o
-  // automático mede outra coisa (soma de CODIGO_CUSTO), não o valor calculado
-  // pelo motor do relatório nativo (ver "diverge_relatorio" acima). Por isso
-  // Impostos usa `resolverCustoImpostosComPrioridadeManual`: o manual (upload
-  // do PDF) vence sempre que existir, mesmo quando o automático também tiver
-  // valor ≠0. `confianca: "diverge_relatorio"` CONTINUA — ainda é verdade
-  // quando não há manual (automático≠0, dado real porém DIFERENTE do
-  // relatório nativo); deixa de ser imprecisa quando o manual entra em ação
-  // (nesse caso o valor É o do relatório nativo, já que vem do PDF dele — ver
-  // texto ajustado em ConfigurarRelatorioEstoqueModal).
-  // ATUALIZADO 22/10/2026: fonte agora é o cálculo oficial NBS
-  // (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE, ver docs/sync-custos-markup-acesso.md),
-  // validado ao centavo contra o relatório nativo em produção — confiança/
-  // fallback manual removidos.
+  // custo_impostos: até 22/10/2026 o automático divergia do relatório nativo
+  // e o PDF manual tinha prioridade (migrations 046/048). Desde então a fonte é
+  // o cálculo oficial NBS (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE, ver
+  // docs/sync-custos-markup-acesso.md), validado ao centavo — lê direto, sem
+  // confiança nem fallback manual.
   { key: "custo_impostos", label: "Impostos", formato: "moeda", agregacao: "soma", grupo: "custos_detalhados", getValor: (v) => v.custo_impostos },
   // ATUALIZADO 22/10/2026: fonte agora é o cálculo oficial NBS
   // (PKG_MARKUP_VEIC.CALCULAR_MARKUP_ESTOQUE, ver docs/sync-custos-markup-acesso.md),
@@ -284,30 +246,11 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   // custo_detalhado_total: soma das OUTRAS 7 categorias (exclui Forplan —
   // esclarecido pelo Marcos em 05/10/2026: Forplan é custo FINANCEIRO (floor
   // plan), conceitualmente diferente do "custo que o carro teve"; continua
-  // tendo sua própria coluna, só não entra nesta soma). Trata null de ADM
-  // como 0 (NÃO propagar null — se propagasse, a coluna ficaria "—" pra
-  // quase todo carro, já que ADM é "não apurado" na maioria). Despesas
-  // Gerais não precisa mais desse tratamento desde 07/10/2026 (migration
-  // 048): virou `number` obrigatório, nunca null.
-  //
-  // Revisões/HoldBack/Acessórios/Impostos/Comissões/ADM/Despesas Gerais
-  // entram aqui JÁ com o fallback manual resolvido (mesma chamada usada nas
-  // colunas individuais acima — Impostos usa a variante de prioridade
-  // invertida, as outras a padrão) — senão o total divergiria da soma do que
-  // o Marcos vê nas colunas quando o fallback entra em ação.
-  //
-  // NOTA 07/10/2026: Revisões passou a ter fallback manual (ver comentário na
-  // coluna acima) — antes entrava direto (`v.custo_revisoes`), agora entra
-  // resolvido como as outras 6, pra não divergir da coluna individual quando
-  // o manual entra em ação. Impostos passou a usar a variante de prioridade
-  // invertida (`resolverCustoImpostosComPrioridadeManual`) pelo mesmo motivo.
-  //
-  // ATUALIZADO 22/10/2026: Revisões/Impostos/Comissões/Despesas Gerais agora
-  // leem direto (`v.custo_X`, sem fallback manual — ver colunas individuais
-  // acima). HoldBack/Acessórios/ADM continuam sem confirmação de valor
-  // não-zero no cálculo oficial, então continuam usando
-  // `resolverCustoComFallbackManual`. Confiança continua "parcial": mistura
-  // categorias agora confirmadas com 3 que ainda não têm exemplo não-zero.
+  // tendo sua própria coluna, só não entra nesta soma). ADM null conta como 0
+  // (senão a coluna ficaria "—" pra quase todo carro). Todas as parcelas vêm
+  // direto do sync (07/12/2026: sem fallback manual), então o total sempre
+  // bate com a soma das colunas individuais. Confiança "parcial": mistura
+  // categorias confirmadas com HoldBack/Acessórios/ADM (confiança baixa).
   {
     key: "custo_detalhado_total",
     label: "Custos detalhados (total, sem Forplan)",

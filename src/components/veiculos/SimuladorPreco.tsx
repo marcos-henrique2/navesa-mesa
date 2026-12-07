@@ -323,7 +323,7 @@ function SimuladorView({
             label="Lucro Líquido"
             value={calc ? formatBRLCents(calc.lucroBruto) : "—"}
             tone={calc?.status === "lucro" ? "good" : calc?.status === "atencao" ? "warn" : calc?.status === "prejuizo" ? "bad" : "neutral"}
-            tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera TODOS os gastos do carro (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos da fábrica (HoldBack, Bônus, Ganhos Indiretos). Veja a decomposição completa no Demonstrativo do Lucro abaixo."
+            tooltip="Lucro Líquido = Preço de Venda − Custo Total NBS. Considera TODOS os gastos do carro (Floor Plan, ADM, Impostos, Comissões, Despesas) e os abatimentos da fábrica (Valoriza/Ganhos Indiretos). Vem do sync do NBS (a cada 2h). Veja a decomposição completa no Demonstrativo do Lucro abaixo."
           />
           <MetricCard
             label="Margem Líquida"
@@ -371,9 +371,9 @@ function SimuladorView({
           <MetricCard
             label="Custo total NBS"
             value={formatBRLCents(custoTotal)}
-            sub={custoFixo != null ? `Fixo ${formatBRLCents(custoFixo)} · Var ${formatBRLCents(custoTotal - custoFixo)}` : undefined}
+            sub={`Fixo ${formatBRLCents(custoFixo)} · Var ${formatBRLCents(custoTotal - custoFixo)}`}
             tone="neutral"
-            tooltip="Custo total final do veículo conforme NBS DMS. Quando há detalhe importado, mostra também a quebra: 'Fixo' = ADM + Despesas Gerais; 'Var' = todo o resto."
+            tooltip="Custo total final do veículo conforme NBS DMS (sync a cada 2h). A quebra: 'Fixo' = ADM + Despesas Gerais; 'Var' = todo o resto."
           />
         </div>
       </div>
