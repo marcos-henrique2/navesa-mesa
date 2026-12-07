@@ -31,6 +31,11 @@ import {
 import type { IndicadorSync } from "@/lib/sync/status-sync";
 
 const COLLAPSED_KEY = "navesa-mesa:sidebar-collapsed";
+/**
+ * Cérebro na LAN (UI própria): com a URL definida, "Chat IA" abre em nova aba via
+ * /api/cerebro/sso (entra sem segunda senha). Só a URL é pública; o segredo do SSO é server-only.
+ */
+const CHAT_LAN = !!process.env.NEXT_PUBLIC_CEREBRO_LAN_URL;
 
 
 // Precificar (/precificar) segue fora do menu e do Ctrl+K a pedido do Marcos
@@ -96,7 +101,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
           collapsed ? "w-16" : "w-64",
         )}
       >
-        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} indicadorSync={indicadorSync} />
+        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} indicadorSync={indicadorSync} />
       </aside>
 
       {/* Sidebar mobile (drawer) — sempre full no mobile, sem toggle */}
@@ -105,7 +110,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
           <div className="absolute inset-0 bg-black/50" />
           <aside className="absolute inset-y-0 left-0 flex w-64 flex-col overflow-y-auto bg-[var(--bg-surface)] shadow-lg" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setOpen(false)} aria-label="Fechar menu" className="absolute right-3 top-3 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"><X className="h-5 w-5" /></button>
-            <SidebarContent pathname={pathname} collapsed={false} onItemClick={() => setOpen(false)} chatHabilitado={chatHabilitado} indicadorSync={indicadorSync} />
+            <SidebarContent pathname={pathname} collapsed={false} onItemClick={() => setOpen(false)} chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} indicadorSync={indicadorSync} />
           </aside>
         </div>
       )}
@@ -135,7 +140,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
       {/* Toasts globais — montado 1x no shell, fora do <main> pra não afetar layout/scroll */}
       <ToastContainer />
       {/* Command palette global — Ctrl+K em qualquer página, montado fora do DataGate */}
-      <CommandPalette chatHabilitado={chatHabilitado} />
+      <CommandPalette chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} />
     </div>
   );
 }
@@ -214,6 +219,7 @@ function SidebarContent({
   onItemClick,
   onToggle,
   chatHabilitado,
+  chatLan,
   indicadorSync,
 }: {
   pathname: string;
@@ -221,28 +227,25 @@ function SidebarContent({
   onItemClick?: () => void;
   onToggle?: () => void;
   chatHabilitado: boolean;
+  chatLan: boolean;
   indicadorSync: IndicadorSync;
 }) {
   // Grupo aberto: escolha manual do usuário; sem escolha, abre se um filho está ativo.
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
-  const secundario = menuSecundario(chatHabilitado);
+  const secundario = menuSecundario(chatHabilitado, chatLan);
 
   const renderLink = (item: LinkMenu, opts: { aninhado?: boolean } = {}) => {
     const ativo = linkAtivo(item, pathname);
     const Icone = ICONE_MENU[item.icone];
-    const link = (
-      <Link
-        href={item.href}
-        onClick={onItemClick}
-        aria-current={ativo ? "page" : undefined}
-        className={cn(
-          "flex items-center rounded-lg text-sm font-medium transition",
-          collapsed ? "justify-center px-2 py-2" : opts.aninhado ? "gap-2.5 py-1.5 pl-9 pr-3" : "gap-2.5 px-3 py-2",
-          ativo
-            ? "bg-gradient-to-r from-[var(--brand-50)] to-transparent text-[var(--brand-900)] shadow-sm dark:from-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
-            : "text-[var(--text-body)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]",
-        )}
-      >
+    const classe = cn(
+      "flex items-center rounded-lg text-sm font-medium transition",
+      collapsed ? "justify-center px-2 py-2" : opts.aninhado ? "gap-2.5 py-1.5 pl-9 pr-3" : "gap-2.5 px-3 py-2",
+      ativo
+        ? "bg-gradient-to-r from-[var(--brand-50)] to-transparent text-[var(--brand-900)] shadow-sm dark:from-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
+        : "text-[var(--text-body)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]",
+    );
+    const conteudo = (
+      <>
         {/* No modo aninhado o ícone do filho some (o grupo já tem ícone) — menu mais limpo. */}
         {(collapsed || !opts.aninhado) && (
           <Icone className={cn("h-4 w-4 shrink-0", ativo ? "text-[var(--brand-700)] dark:text-[var(--brand-300)]" : "text-[var(--text-subtle)]")} aria-hidden="true" />
@@ -253,12 +256,22 @@ function SidebarContent({
             {ativo && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-600)]" aria-hidden="true" />}
           </>
         )}
+      </>
+    );
+    // Externo (Chat IA do cérebro na LAN): navegação completa em nova aba, não rota do app.
+    const link = item.externo ? (
+      <a href={item.href} target="_blank" rel="noopener noreferrer" onClick={onItemClick} title={item.dica} className={classe}>
+        {conteudo}
+      </a>
+    ) : (
+      <Link href={item.href} onClick={onItemClick} aria-current={ativo ? "page" : undefined} className={classe}>
+        {conteudo}
       </Link>
     );
     return (
       <li key={item.href}>
         {collapsed ? (
-          <Tooltip content={item.label} side="right" focavel={false}>
+          <Tooltip content={item.dica ? `${item.label} · ${item.dica}` : item.label} side="right" focavel={false}>
             {link}
           </Tooltip>
         ) : (

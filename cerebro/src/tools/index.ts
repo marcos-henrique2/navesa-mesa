@@ -4,6 +4,9 @@ import { buscarVeiculo, carrosParados, resumoEstoque } from "@cerebro/tools/esto
 import { vendasPeriodo } from "@cerebro/tools/vendas";
 import { compararFipe } from "@cerebro/tools/fipe";
 import { listarLojas, resumoExecutivo } from "@cerebro/tools/diagnostico";
+import { consultaSql, descreverDados } from "@cerebro/tools/dados";
+import { carrosPrejuizo } from "@cerebro/tools/prejuizo";
+import { exportarPlanilha } from "@cerebro/tools/exportar";
 
 export const TOOLS: Record<NomeTool, ToolNavesa> = {
   resumo_estoque: resumoEstoque,
@@ -13,6 +16,10 @@ export const TOOLS: Record<NomeTool, ToolNavesa> = {
   comparar_fipe: compararFipe,
   resumo_executivo: resumoExecutivo,
   listar_lojas: listarLojas,
+  descrever_dados: descreverDados,
+  consulta_sql: consultaSql,
+  carros_prejuizo: carrosPrejuizo,
+  exportar_planilha: exportarPlanilha,
 };
 
 export type { ToolNavesa };

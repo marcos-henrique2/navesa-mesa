@@ -1,0 +1,38 @@
+<!--
+  Modelo do serviço Windows do cérebro (WinSW v2.12.0). NÃO tem segredo: os segredos ficam em
+  C:\ProgramData\NavesaCerebro\segredos\cerebro.env, lido pelo próprio Node (--env-file).
+  O instalar.ps1 troca os marcadores __X__ e grava a cópia ao lado do NavesaCerebro.exe
+  (C:\Projetos\navesa-cerebro-app\servico\). A conta do serviço (svc-cerebro) é definida pelo
+  instalar.ps1 depois do install, para a senha da conta nunca ficar em arquivo.
+-->
+<service>
+  <id>NavesaCerebro</id>
+  <name>Navesa Cerebro</name>
+  <description>Chat de IA da Navesa na rede interna (cerebro). Doc: docs/arquitetura/cerebro-servidor.md</description>
+
+  <executable>__NODE__</executable>
+  <!-- "atual" é uma junction para a versão em uso (releases\AAAAMMDD-HHMMSS), trocada pelo atualizar.ps1. -->
+  <!-- Teto de heap: um bug/consulta gigante derruba (e o WinSW reinicia) em vez de comer a RAM do servidor. -->
+  <arguments>--max-old-space-size=1024 --env-file="__ENV__" "__APP__\atual\dist\server.js"</arguments>
+  <workingdirectory>__APP__\atual</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <!-- Início atrasado: a rede e o DNS sobem antes do cérebro. -->
+  <delayedAutoStart/>
+  <!-- WinSW manda Ctrl+C (o Node trata como SIGINT e fecha os pools); depois disso, mata. -->
+  <stoptimeout>15 sec</stoptimeout>
+
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+
+  <logpath>__DADOS__\logs</logpath>
+  <log mode="roll-by-size">
+    <!-- KB: 10 MB × 10 arquivos -->
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+
+  <env name="NODE_ENV" value="production"/>
+</service>

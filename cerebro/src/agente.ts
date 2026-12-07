@@ -33,7 +33,7 @@ import { ErroCerebro } from "@cerebro/erros";
 import { criarServidorMcp } from "@cerebro/mcp/sdk-server";
 import { PERFIS, PREFIXO_MCP, SERVIDOR_MCP, nomeMcp, type Perfil } from "@cerebro/perfis";
 import { SYSTEM_PROMPT, montarPrompt } from "@cerebro/prompt";
-import { isoDia } from "@cerebro/tools/comum";
+import { isoDia, type ServicosTool } from "@cerebro/tools/comum";
 import { resumoErro, type Log } from "@cerebro/log";
 
 export type FuncaoQuery = (params: { prompt: string; options?: Options }) => Query | AsyncIterable<SDKMessage>;
@@ -51,18 +51,33 @@ export const BUILTINS_NEGADAS = [
   "ClaudeDesign", "Projects", "ReportFindings", "OfferChromeSetup", "ShowOnboardingRolePicker", "ToolSearch",
 ] as const;
 
-/** Variáveis repassadas ao CLI. Qualquer outra (inclusive segredos do cérebro) fica de fora. */
-const ENV_REPASSADAS = [
+/**
+ * Variáveis repassadas ao CLI. Qualquer outra (inclusive segredos do cérebro: SUPABASE_DB_URL,
+ * CEREBRO_*, ANTHROPIC_API_KEY) fica de fora.
+ *
+ * Windows (serviço como svc-cerebro): sem SystemRoot/windir, USERPROFILE, APPDATA, LOCALAPPDATA,
+ * TEMP/TMP, PATHEXT e ComSpec o processo filho falha de forma obscura (até o winsock). Git Bash:
+ * o Claude Code no Windows pode exigir CLAUDE_CODE_GIT_BASH_PATH mesmo sem a tool Bash.
+ */
+export const ENV_REPASSADAS = [
   "PATH", "HOME", "TZ", "LANG", "LC_ALL", "TMPDIR",
   "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN",
   "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
+  // Windows
+  "SystemRoot", "windir", "SystemDrive", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+  "TEMP", "TMP", "PATHEXT", "ComSpec", "CLAUDE_CODE_GIT_BASH_PATH",
 ] as const;
 
 export function envDoCli(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};
+  // No Windows o process.env não diferencia caixa (PATH = Path): repassa cada nome uma vez só,
+  // para o bloco de ambiente do filho não ter a mesma variável duplicada.
+  const vistas = new Set<string>();
   for (const k of ENV_REPASSADAS) {
     const v = env[k];
-    if (v) out[k] = v;
+    if (!v || vistas.has(k.toLowerCase())) continue;
+    vistas.add(k.toLowerCase());
+    out[k] = v;
   }
   return {
     ...out,
@@ -103,16 +118,26 @@ export const hookPreToolUse: HookCallback = async (input) => {
   };
 };
 
+export type ModoChat = "rapido" | "avancado";
+
 export function opcoesAgente(args: {
-  config: Pick<Config, "CEREBRO_MAX_TURNS" | "CEREBRO_CWD">;
+  config: Pick<Config, "CEREBRO_MAX_TURNS" | "CEREBRO_CWD"> & Partial<Pick<Config, "CEREBRO_MAX_TURNS_AVANCADO">>;
   perfil: Perfil;
   modelo: string;
+  /** Rápido (padrão) usa CEREBRO_MAX_TURNS; Avançado, CEREBRO_MAX_TURNS_AVANCADO. */
+  modo?: ModoChat;
   abortController: AbortController;
   mcpServer: ReturnType<typeof criarServidorMcp>;
   env?: NodeJS.ProcessEnv;
+  /** Executável do CLI (ver cli-claude.ts). Sem valor, o SDK resolve o binário nativo dele. */
+  claudeBin?: string;
   stderr?: (s: string) => void;
 }): Options {
+  const maxTurns = args.modo === "avancado"
+    ? args.config.CEREBRO_MAX_TURNS_AVANCADO ?? args.config.CEREBRO_MAX_TURNS
+    : args.config.CEREBRO_MAX_TURNS;
   return {
+    ...(args.claudeBin ? { pathToClaudeCodeExecutable: args.claudeBin } : {}),
     model: args.modelo,
     systemPrompt: SYSTEM_PROMPT,
     tools: [],
@@ -130,7 +155,7 @@ export function opcoesAgente(args: {
     verbatimPrompts: true,
     persistSession: false,
     includePartialMessages: true,
-    maxTurns: args.config.CEREBRO_MAX_TURNS,
+    maxTurns,
     cwd: args.config.CEREBRO_CWD,
     abortController: args.abortController,
     env: envDoCli(args.env),
@@ -159,7 +184,7 @@ export function erroDeLimite(resetsAt?: number, agoraMs: number = Date.now()): E
 export function classificarTextoErro(texto: string): ErroCerebro {
   const t = texto.toLowerCase();
   if (/(not logged in|\/login|please run|invalid api key|oauth|authenticat|credential|token (has )?expired)/.test(t)) {
-    return new ErroCerebro("claude_nao_logado", "Claude sem login válido no cérebro. Refaça o /login no container.");
+    return new ErroCerebro("claude_nao_logado", "Claude sem login válido no cérebro (token vencido ou inválido).");
   }
   if (/(usage limit|rate limit|limit reached|quota|5-hour|weekly limit)/.test(t)) return erroDeLimite();
   return new ErroCerebro("erro_interno", "O Claude terminou com erro.");
@@ -288,9 +313,14 @@ class FilaEventos<T> {
 export type DepsAgente = {
   query: FuncaoQuery;
   obterCache: () => Promise<EstadoCache>;
-  config: Pick<Config, "CEREBRO_MAX_TURNS" | "CEREBRO_CWD" | "CEREBRO_MODELO_RAPIDO" | "CEREBRO_MODELO_AVANCADO">;
+  config: Pick<Config, "CEREBRO_MAX_TURNS" | "CEREBRO_CWD" | "CEREBRO_MODELO_RAPIDO" | "CEREBRO_MODELO_AVANCADO">
+    & Partial<Pick<Config, "CEREBRO_MAX_TURNS_AVANCADO">>;
   log: Log;
   env?: NodeJS.ProcessEnv;
+  /** Executável do CLI (cli-claude.ts). */
+  claudeBin?: string;
+  /** SQL somente leitura e gravação de arquivos para as tools da fatia 1c. */
+  servicos?: Omit<ServicosTool, "aoGerarArquivo">;
   /** Injetável nos testes; padrão = servidor MCP in-process real. */
   criarMcp?: typeof criarServidorMcp;
 };
@@ -323,7 +353,12 @@ export function criarExecutorAgente(deps: DepsAgente): ExecutorChat {
         log: deps.log,
         obterContexto: async () => {
           const e = await deps.obterCache();
-          return { snapshot: e.snapshot, cacheDesatualizado: e.desatualizado, agora: new Date() };
+          return {
+            snapshot: e.snapshot,
+            cacheDesatualizado: e.desatualizado,
+            agora: new Date(),
+            servicos: { ...deps.servicos, aoGerarArquivo: (arquivo) => fila.push({ tipo: "arquivo", arquivo }) },
+          };
         },
         aoUsarTool: (nome, fase, ms) => {
           deps.log.info("tool", { requestId, tool: nome, fase, ms });
@@ -337,9 +372,11 @@ export function criarExecutorAgente(deps: DepsAgente): ExecutorChat {
           config: deps.config,
           perfil,
           modelo,
+          modo: pedido.modelo === "avancado" ? "avancado" : "rapido",
           abortController,
           mcpServer,
           env: deps.env,
+          claudeBin: deps.claudeBin,
           stderr: (s) => deps.log.erro("cli stderr", { requestId, linha: s.slice(0, 300) }),
         }),
       });

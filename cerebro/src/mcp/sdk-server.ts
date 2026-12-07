@@ -21,7 +21,7 @@ export async function executarToolMcp(
 ): Promise<ResultadoTool> {
   try {
     const ctx = await obterContexto();
-    const saida = TOOLS[nome].executar(args, ctx);
+    const saida = await TOOLS[nome].executar(args, ctx);
     return { content: [{ type: "text", text: JSON.stringify(saida) }] };
   } catch (err) {
     const erro = err instanceof ZodError

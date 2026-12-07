@@ -21,7 +21,7 @@ import { criarServidorMcp, definicoesTools, type OpcoesMcp } from "@cerebro/mcp/
 import { montarPrompt, SYSTEM_PROMPT } from "@cerebro/prompt";
 import { ErroCerebro } from "@cerebro/erros";
 import { logMudo } from "@cerebro/log";
-import { TOOLS_FATIA_1, nomeMcp } from "@cerebro/perfis";
+import { PERFIS, TOOLS_FATIA_1, nomeMcp } from "@cerebro/perfis";
 import type { EventoAgente, PedidoChat } from "@cerebro/contrato";
 import { contexto, snapshotPadrao } from "./fixtures";
 
@@ -82,7 +82,13 @@ test("opções: sem built-ins, allowlist explícita mcp__navesa__*, deny-by-defa
   const mcp = criarServidorMcp({ perfil: "web", obterContexto: snapCtx, aoUsarTool: () => {}, log: logMudo });
   const o = opcoesAgente({ config: CONFIG, perfil: "web", modelo: "claude-haiku-5-5", abortController: ac, mcpServer: mcp, env: {} });
   assert.deepEqual(o.tools, []);
-  assert.deepEqual(o.allowedTools, TOOLS_FATIA_1.map(nomeMcp));
+  assert.deepEqual(o.allowedTools, PERFIS.web.tools.map(nomeMcp));
+  // /v1/chat (perfil web, tokens legados do site): sem SQL livre nem exportação; só a UI da LAN tem.
+  for (const t of ["consulta_sql", "exportar_planilha", "descrever_dados"] as const) {
+    assert.ok(!o.allowedTools!.includes(nomeMcp(t)), t);
+  }
+  const lan = opcoesAgente({ config: CONFIG, perfil: "web-lan", modelo: "claude-haiku-5-5", abortController: ac, mcpServer: mcp, env: {} });
+  assert.deepEqual(lan.allowedTools, TOOLS_FATIA_1.map(nomeMcp));
   assert.ok(o.allowedTools!.every((t) => t.startsWith("mcp__navesa__")));
   for (const b of ["Bash", "Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent", "TodoWrite", "NotebookEdit", "Skill"]) {
     assert.ok(o.disallowedTools!.includes(b), b);

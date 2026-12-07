@@ -73,6 +73,73 @@ Comandos a partir da raiz do repo (`navesa-mesa/`).
 Quando `/v1/health` mostrar `claudeLogado: false` ou o chat responder
 `claude_nao_logado`, repita o passo 4.
 
+## Servidor Windows da Navesa (172.16.0.92), sem Docker
+
+Desenho: [docs/arquitetura/cerebro-servidor.md](../docs/arquitetura/cerebro-servidor.md).
+Serviço Windows `NavesaCerebro` (WinSW v2.12.0, SHA-256 conferido) rodando como o usuário
+local `svc-cerebro` (sem admin), HTTPS em `https://172.16.0.92:8787` com UI própria
+(login por senha) e `/health` HTTP só em `127.0.0.1:8788`.
+
+| Caminho | O quê |
+|---|---|
+| `C:\Projetos\navesa-cerebro` | Clone do repo (separado do clone do sync) |
+| `C:\Projetos\navesa-cerebro-app\releases\<data>-<commit>` | Versões prontas (dist + node_modules + certs) |
+| `C:\Projetos\navesa-cerebro-app\atual` | Junction para a versão em uso (o serviço roda daqui) |
+| `C:\Projetos\navesa-cerebro-app\servico` | `NavesaCerebro.exe` (WinSW) + XML gerado |
+| `C:\ProgramData\NavesaCerebro\segredos\cerebro.env` | Segredos (só svc-cerebro lê) |
+| `C:\ProgramData\NavesaCerebro\{conversas,relatorios,uso,logs,claude,cert,vazio}` | Dados do serviço |
+
+Scripts em `deploy/windows/` (PowerShell como Administrador):
+
+- `instalar.ps1`: pastas + ACLs, `cerebro.env`, senha da tela (só o hash), certificado,
+  build/testes, WinSW, conta do serviço, início atrasado. Pode rodar de novo.
+- `atualizar.ps1`: `git pull --ff-only` → `npm ci` → `npm test` → typecheck → build →
+  versão nova em `releases` → troca a junction → reinicia → espera `/health`; sem resposta em
+  60 s volta para a versão anterior. Teste/build quebrado: nada é trocado.
+- `trocar-token.ps1`: grava um token novo de `claude setup-token` e reinicia.
+- `gerar-certificado.ps1`: novo certificado autoassinado (SAN = IP e, opcional, DNS).
+- `gerar-senha.mjs`: hash scrypt de uma senha nova (`CEREBRO_SENHA_HASH`).
+
+O CLI do Claude é o binário que vem com o Agent SDK (pacote opcional
+`@anthropic-ai/claude-agent-sdk-win32-x64`, mesma versão do SDK, no `package-lock`), passado em
+`pathToClaudeCodeExecutable`: nada de `npm i -g`, sem autoupdate.
+
+### UI própria (rotas)
+
+| Rota | Auth | O quê |
+|---|---|---|
+| `GET /`, `GET /entrar`, `GET /assets/*` | não | SPA (React, `dist/ui`); `/entrar#t=<token>` é a chegada do SSO do site |
+| `POST /api/sso` | token do site | Troca o token HMAC de 60 s (uso único, e-mail em `CEREBRO_SSO_EMAILS`) pelo cookie de sessão |
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/eu` | senha / cookie | Sessão (cookie HttpOnly, Secure, SameSite=Strict, 12 h) |
+| `GET/POST /api/conversas` · `GET/PATCH/DELETE /api/conversas/:id` | cookie | Conversas (JSONL em `conversas`) |
+| `POST /api/conversas/:id/mensagens` | cookie | Pergunta; SSE `meta`, `tool`/`delta`/`arquivo`…, `done` ou `error`; `: ping` a cada 15 s |
+| `GET /api/arquivos/:id` | cookie | Download do XLSX/CSV gerado (guardado 30 dias) |
+| `GET /api/status` | cookie | Claude (login/cota), versões, cache, uso do dia, fila |
+
+Todo POST/PATCH/DELETE exige `Origin` igual ao próprio host (403). Login (senha ou SSO): 5
+tentativas em 15 min bloqueiam o IP por 15 min; a tentativa em andamento já conta. Host fora de
+`CEREBRO_HOSTS_PERMITIDOS` (padrão `CEREBRO_HOST:CEREBRO_PORT`) dá 421. CSP `default-src 'self'` sem inline.
+
+SSO do site (menu "Chat IA", sem segunda senha): `CEREBRO_SSO_SEGREDO` (o mesmo da Vercel) e
+`CEREBRO_SSO_EMAILS` no `cerebro.env`; passo a passo em `docs/arquitetura/cerebro-servidor.md` §8,
+passo 13. A UI chama o agente com o perfil `web-lan` (com `consulta_sql`/`exportar_planilha`);
+o `/v1/chat` do site segue no perfil `web`, sem essas duas.
+
+Modos: **Rápido** (Haiku, 12 turnos, 2 min) e **Avançado** (Sonnet, 25 turnos, 5 min).
+
+### Rodar a UI no PC (teste rápido, HTTP)
+
+```bash
+cd cerebro
+npm ci && npm run build
+echo "uma-senha-de-teste" | node deploy/windows/gerar-senha.mjs     # copie o hash
+```
+
+`.env` mínimo (além do `SUPABASE_DB_URL` do `.env.example`): `CEREBRO_DADOS_DIR=C:/temp/cerebro`,
+`CEREBRO_SENHA_HASH=<hash>`, `CEREBRO_SESSAO_SEGREDO=<32+ caracteres aleatórios>`. Depois
+`node --env-file=.env dist/server.js` e abra `http://127.0.0.1:8787`. Sem `CEREBRO_TLS_PFX` o
+servidor sobe em HTTP e avisa no log: use só em localhost.
+
 ## API
 
 | Rota | Auth | Resposta |
@@ -95,7 +162,7 @@ cd cerebro
 npm ci
 npm test          # node:test, sem banco e sem Claude (SDK mockado)
 npm run typecheck
-npm run build     # esbuild → dist/server.js
+npm run build     # esbuild → dist/server.js + dist/ui (SPA)
 ```
 
 ## Segurança (resumo)

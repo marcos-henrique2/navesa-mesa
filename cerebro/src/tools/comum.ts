@@ -5,6 +5,21 @@ import { z } from "zod";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { Snapshot } from "@cerebro/data/loader";
+import type { LimitesSql, ResultadoSql } from "@cerebro/data/sql-seguro";
+import type { InfoArquivo } from "@cerebro/contrato";
+
+/**
+ * Serviços com I/O que algumas tools usam (fatia 1c). Opcionais: sem eles a tool devolve
+ * erro legível. Nenhum recebe caminho de arquivo do modelo.
+ */
+export type ServicosTool = {
+  /** `consulta_sql` (somente leitura, ver data/sql-seguro.ts). */
+  sql?: (sql: string, limites?: LimitesSql) => Promise<ResultadoSql>;
+  /** Grava um arquivo gerado no servidor; nome e id são do servidor. */
+  salvarArquivo?: (a: { nomeBase: string; formato: InfoArquivo["formato"]; conteudo: Buffer; linhas: number }) => Promise<InfoArquivo>;
+  /** Avisa o canal (UI) que um arquivo ficou pronto para download. */
+  aoGerarArquivo?: (a: InfoArquivo) => void;
+};
 
 /** Contexto que toda tool recebe: o snapshot em cache e se ele está velho. */
 export type ContextoTool = {
@@ -12,6 +27,7 @@ export type ContextoTool = {
   /** A última checagem/carga do banco falhou e o cache antigo foi servido. */
   cacheDesatualizado: boolean;
   agora: Date;
+  servicos?: ServicosTool;
 };
 
 // ───── Schemas reutilizados ─────

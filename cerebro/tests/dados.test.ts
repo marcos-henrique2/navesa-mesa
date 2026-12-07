@@ -193,7 +193,7 @@ test("bundle: o grafo de imports de valor do cérebro em ../src só tem módulos
       if (spec.startsWith("@/")) fila.push(resolverArq(join(RAIZ, spec.slice(2))));
       else if (spec.startsWith("@cerebro/")) fila.push(resolverArq(join(CEREBRO_SRC, spec.slice(9))));
       else if (spec.startsWith(".")) fila.push(resolverArq(resolve(dirname(f), spec)));
-      else if (doApp) npmEmSrc.push(`${spec} <- ${f.slice(RAIZ.length)}`);
+      else if (doApp && !spec.startsWith("node:")) npmEmSrc.push(`${spec} <- ${f.slice(RAIZ.length)}`);
     }
   }
   assert.deepEqual(npmEmSrc, []);

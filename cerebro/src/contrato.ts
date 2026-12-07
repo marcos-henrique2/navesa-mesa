@@ -32,10 +32,14 @@ export const PedidoChatSchema = z
 
 export type PedidoChat = z.infer<typeof PedidoChatSchema>;
 
+/** Arquivo gerado no servidor por `exportar_planilha` (id aleatório; nome só para exibição). */
+export type InfoArquivo = { id: string; nome: string; formato: "xlsx" | "csv"; linhas: number };
+
 /** Eventos que o executor (agente) produz; o servidor os serializa em SSE. */
 export type EventoAgente =
   | { tipo: "tool"; nome: string; fase: "inicio" | "fim"; ms?: number }
   | { tipo: "delta"; texto: string }
+  | { tipo: "arquivo"; arquivo: InfoArquivo }
   | { tipo: "done"; turns: number; duracaoMs: number; usage?: { entrada: number; saida: number } };
 
 export type ExecutorChat = (args: {

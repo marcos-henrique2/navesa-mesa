@@ -4,6 +4,7 @@ import { useState, type FormEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, LogIn, AlertCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { destinoPosLogin } from "@/lib/navigation/destino-login";
 
 function LoginForm() {
   const router = useRouter();
@@ -39,9 +40,14 @@ function LoginForm() {
     }
 
     // Sucesso — usa replace pra não voltar pro /login no histórico.
-    const next = searchParams.get("next");
-    const destino = next && next.startsWith("/") ? next : "/";
-    router.replace(destino);
+    // Só caminho do próprio site (sem open redirect); /api/* vai por navegação completa
+    // (ex.: /api/cerebro/sso responde 303 para o cérebro na LAN).
+    const destino = destinoPosLogin(searchParams.get("next"), window.location.origin);
+    if (destino.navegacaoCompleta) {
+      window.location.assign(destino.caminho);
+      return;
+    }
+    router.replace(destino.caminho);
     router.refresh();
   }
 

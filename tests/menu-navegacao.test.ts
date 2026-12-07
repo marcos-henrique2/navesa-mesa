@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   MENU_PRINCIPAL,
   LINKS_CONFIGURACOES,
+  DICA_CHAT_LAN,
+  ROTA_CHAT_LAN,
   atalhosPalette,
   grupoAtivo,
   linkAtivo,
@@ -49,6 +51,19 @@ describe("menu lateral enxuto", () => {
     for (const p of ["/configuracoes", "/upload", "/lojas", "/insights", "/analise"]) assert.equal(linkAtivo(config, p), true, p);
     assert.equal(linkAtivo(config, "/veiculos"), false);
   });
+
+  it("Chat IA da LAN substitui o /chat: abre /api/cerebro/sso em nova aba, com a dica da rede", () => {
+    for (const chatHabilitado of [true, false]) {
+      const itens = menuSecundario(chatHabilitado, true);
+      assert.deepEqual(itens.map((l) => l.href), [ROTA_CHAT_LAN, "/configuracoes"]);
+      const chat = itens[0];
+      assert.equal(chat.label, "Chat IA");
+      assert.equal(chat.externo, true);
+      assert.equal(chat.dica, DICA_CHAT_LAN);
+      assert.equal(DICA_CHAT_LAN, "Disponível na rede da Navesa");
+      assert.equal(linkAtivo(chat, ROTA_CHAT_LAN), false, "rota de redirecionamento nunca fica ativa");
+    }
+  });
 });
 
 describe("atalhos do Ctrl+K", () => {
@@ -67,6 +82,12 @@ describe("atalhos do Ctrl+K", () => {
 
   it("sem cérebro, Chat IA some do Ctrl+K", () => {
     assert.equal(atalhosPalette(false).some((a) => a.rota === "/chat"), false);
+  });
+
+  it("com o cérebro na LAN, Ctrl+K abre o Chat IA externo (sem /chat duplicado)", () => {
+    const a = atalhosPalette(true, true);
+    assert.deepEqual(a.filter((x) => x.label === "Chat IA"), [{ rota: ROTA_CHAT_LAN, label: "Chat IA", icone: "chat", externo: true }]);
+    assert.equal(a.some((x) => x.rota === "/chat"), false);
   });
 
   it("filho leva o nome do grupo no rótulo (busca por 'vendas' acha os dois)", () => {

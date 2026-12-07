@@ -7,7 +7,10 @@ export type ToolNavesa = {
   nome: NomeTool;
   descricao: string;
   entrada: z.ZodRawShape;
-  /** Valida `input` com Zod, executa e arredonda a saída. Lança ZodError em entrada inválida. */
+  /**
+   * Valida `input` com Zod, executa e arredonda a saída. Lança ZodError em entrada inválida.
+   * Tools só de snapshot são síncronas; as de I/O (SQL, arquivo) devolvem Promise.
+   */
   executar: (input: unknown, ctx: ContextoTool) => unknown;
 };
 
@@ -16,12 +19,18 @@ export function definirTool<S extends z.ZodRawShape>(def: {
   descricao: string;
   entrada: S;
   executar: (args: z.output<z.ZodObject<S>>, ctx: ContextoTool) => unknown;
+  /** Não arredonda a saída (dado bruto do banco, ex.: consulta_sql). */
+  bruto?: boolean;
 }): ToolNavesa {
   const schema = z.object(def.entrada).strict();
   return {
     nome: def.nome,
     descricao: def.descricao,
     entrada: def.entrada,
-    executar: (input, ctx) => arredondar(def.executar(schema.parse(input ?? {}), ctx)),
+    executar: (input, ctx) => {
+      const r = def.executar(schema.parse(input ?? {}), ctx);
+      const pos = def.bruto ? <T>(x: T) => x : arredondar;
+      return r instanceof Promise ? r.then(pos) : pos(r);
+    },
   };
 }
