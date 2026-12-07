@@ -13,6 +13,7 @@ WORKDIR /app
 COPY src/lib ./src/lib
 COPY cerebro/tsconfig.json cerebro/build.mjs ./cerebro/
 COPY cerebro/src ./cerebro/src
+COPY cerebro/ui ./cerebro/ui
 WORKDIR /app/cerebro
 RUN node build.mjs && npm prune --omit=dev --no-audit --no-fund
 

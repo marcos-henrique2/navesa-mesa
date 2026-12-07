@@ -34,7 +34,7 @@ export type DepsServidor = {
 
 const REQUEST_ID_OK = /^[A-Za-z0-9-]{8,64}$/;
 
-function json(res: ServerResponse, status: number, corpo: unknown, headers: Record<string, string> = {}): void {
+export function json(res: ServerResponse, status: number, corpo: unknown, headers: Record<string, string> = {}): void {
   if (res.headersSent) return;
   const s = JSON.stringify(corpo);
   res.writeHead(status, {
@@ -52,7 +52,7 @@ function jsonErro(res: ServerResponse, e: ErroCerebro, requestId: string): void 
   json(res, e.status, e.corpo(), headers);
 }
 
-function lerCorpo(req: IncomingMessage): Promise<string> {
+export function lerCorpo(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const declarado = Number(req.headers["content-length"] ?? 0);
     if (declarado > LIMITE_CORPO_BYTES) {
@@ -80,23 +80,25 @@ function lerCorpo(req: IncomingMessage): Promise<string> {
   });
 }
 
-function sse(res: ServerResponse, evento: string, data: unknown): void {
+export function sse(res: ServerResponse, evento: string, data: unknown): void {
   res.write(`event: ${evento}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-function payloadEvento(ev: EventoAgente): unknown {
+export function payloadEvento(ev: EventoAgente): unknown {
   switch (ev.tipo) {
     case "tool":
       return ev.ms == null ? { nome: ev.nome, fase: ev.fase } : { nome: ev.nome, fase: ev.fase, ms: ev.ms };
     case "delta":
       return { texto: ev.texto };
+    case "arquivo":
+      return ev.arquivo;
     case "done":
       return { turns: ev.turns, duracaoMs: ev.duracaoMs, ...(ev.usage ? { usage: ev.usage } : {}) };
   }
 }
 
 /** Próximo item do iterador ou rejeição assim que `signal` abortar (não espera o executor). */
-function proximo<T>(it: AsyncIterator<T>, signal: AbortSignal): Promise<IteratorResult<T>> {
+export function proximo<T>(it: AsyncIterator<T>, signal: AbortSignal): Promise<IteratorResult<T>> {
   if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(signal.reason);
@@ -112,7 +114,7 @@ function proximo<T>(it: AsyncIterator<T>, signal: AbortSignal): Promise<Iterator
 export const ESPERA_ENCERRAR_MS = 3_000;
 
 /** Aguarda `it.return()` por no máximo `tetoMs` (nunca rejeita). */
-async function encerrarIterador(it: AsyncIterator<unknown> | null, tetoMs: number): Promise<void> {
+export async function encerrarIterador(it: AsyncIterator<unknown> | null, tetoMs: number): Promise<void> {
   if (!it?.return) return;
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([
@@ -199,8 +201,17 @@ async function tratarChat(req: IncomingMessage, res: ServerResponse, deps: DepsS
   }
 }
 
-export function criarServidor(deps: DepsServidor): Server {
-  return createServer((req, res) => {
+/**
+ * Rotas extras (UI própria, fatia 1b) tratadas antes das /v1. Devolve `true` quando a rota
+ * era dela (já respondeu). Erros que escapam viram JSON pelo tratamento padrão.
+ */
+export type RotasExtras = (req: IncomingMessage, res: ServerResponse, url: URL, requestId: string) => Promise<boolean>;
+
+export type Handler = (req: IncomingMessage, res: ServerResponse) => void;
+
+/** Handler puro (serve para `http` e `https`). */
+export function criarHandler(deps: DepsServidor, extras?: RotasExtras): Handler {
+  return (req, res) => {
     const recebido = req.headers["x-request-id"];
     const requestId = typeof recebido === "string" && REQUEST_ID_OK.test(recebido) ? recebido : randomUUID();
     const url = new URL(req.url ?? "/", "http://cerebro");
@@ -211,6 +222,7 @@ export function criarServidor(deps: DepsServidor): Server {
           json(res, 200, { ok: true });
           return;
         }
+        if (extras && !url.pathname.startsWith("/v1/") && (await extras(req, res, url, requestId))) return;
         const rotaChat = url.pathname === "/v1/chat";
         const rotaHealth = url.pathname === "/v1/health";
         if (!(rotaChat && req.method === "POST") && !(rotaHealth && req.method === "GET")) {
@@ -232,5 +244,9 @@ export function criarServidor(deps: DepsServidor): Server {
         jsonErro(res, e, requestId);
       }
     })();
-  });
+  };
+}
+
+export function criarServidor(deps: DepsServidor, extras?: RotasExtras): Server {
+  return createServer(criarHandler(deps, extras));
 }
