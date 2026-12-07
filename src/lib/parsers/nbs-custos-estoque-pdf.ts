@@ -18,6 +18,9 @@
  * Funciona client-side (upload no browser) e server-side (script Node).
  */
 
+import type { CustoEstoqueDetalhado, CustosEstoquePdfMeta, CustosEstoquePdfResult } from "@/lib/parsers/tipos-nbs";
+export type { CustoEstoqueDetalhado, CustosEstoquePdfMeta, CustosEstoquePdfResult };
+
 // Lazy import — só carrega pdfjs quando o parser é chamado, pra não pesar o bundle
 // initial. Usamos o build legacy porque é o único que funciona em todos os ambientes
 // (browser moderno, Next.js client, Node 22).
@@ -50,41 +53,6 @@ async function getPdfjs(): Promise<PdfjsModule> {
   pdfjsModule = mod;
   return mod;
 }
-
-export type CustoEstoqueDetalhado = {
-  placa: string;
-  modelo: string;
-  dias_patio: number;
-  nota_fabrica: number;
-  revisoes: number;
-  forplan: number;
-  holdback: number;
-  acessorios: number;
-  adm: number;
-  impostos: number;
-  comissoes: number;
-  desp_gerais: number;
-  custo_total: number;
-  tabela: number;        // preço de venda tabela
-  lucro_bruto: number;
-  bonus: number;
-  ganhos_indiretos: number;
-};
-
-export type CustosEstoquePdfMeta = {
-  arquivo_nome: string;
-  empresa: string;        // ex: "NAVESA"
-  filial: string;         // ex: "02 NAVESA FORD AEROPORTO"
-  cod_empresa: number | null; // extraído do prefixo da filial (ex: 2); null = não apurado (NUNCA gravar 0 como valor real)
-  data_impressao: Date | null;
-  total_veiculos: number;
-};
-
-export type CustosEstoquePdfResult = {
-  meta: CustosEstoquePdfMeta;
-  itens: CustoEstoqueDetalhado[];
-  warnings: string[];
-};
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 

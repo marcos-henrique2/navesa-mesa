@@ -3,8 +3,7 @@
  * Capital travado = `valor_aquisicao` (mesma regra de estoquePorLoja/estoquePorMarca).
  */
 import { z } from "zod";
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import type { VeiculoParsed, VendaParsed } from "@/lib/parsers/tipos-nbs";
 import { estoquePorLoja, estoquePorMarca } from "@/lib/analytics/insights";
 import { calcMargemVenda } from "@/lib/analytics/margem";
 import { classificarPatio, type StatusVeiculo } from "@/lib/inventory/status";

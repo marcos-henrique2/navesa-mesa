@@ -3,7 +3,7 @@
  * Sem "use client", sem Supabase: usado pelo client, pelo sync Node
  * (`scripts/sync-nbs/gravar.ts`) e pelo cérebro (Node).
  */
-import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
+import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/tipos-nbs";
 import { parseDate } from "@/lib/data/mappers/datas";
 
 /** Família de custo do markup oficial NBS gravada em `veiculos` (migrations 040/048). */

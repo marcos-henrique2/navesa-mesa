@@ -166,10 +166,11 @@ test("cache: single-flight e falha com cache antigo serve o antigo marcado desat
 const RAIZ = resolve(process.cwd(), "..", "src");
 const CEREBRO_SRC = resolve(process.cwd(), "src");
 
-function importsDeValor(src: string): string[] {
+function importsDe(src: string, incluirTipos: boolean): string[] {
   const out: string[] = [];
   const re = /^\s*(import|export)\s+(type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/gm;
-  for (const m of src.matchAll(re)) if (!m[2]) out.push(m[3]);
+  for (const m of src.matchAll(re)) if (incluirTipos || !m[2]) out.push(m[3]);
+  for (const m of src.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) out.push(m[1]);
   return out;
 }
 
@@ -178,10 +179,13 @@ function resolverArq(base: string): string {
   throw new Error(`não resolvido: ${base}`);
 }
 
-test("bundle: o grafo de imports de valor do cérebro em ../src só tem módulos puros, sem npm", () => {
-  const fila = readdirSync(CEREBRO_SRC, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => join(CEREBRO_SRC, f));
+/** Percorre o grafo a partir de `dirs`; devolve os arquivos visitados e os pacotes npm importados por ../src. */
+function percorrerGrafo(dirs: string[], incluirTipos: boolean) {
+  const fila = dirs.flatMap((d) =>
+    readdirSync(d, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx?$/.test(f))
+      .map((f) => join(d, f)),
+  );
   const visitados = new Set<string>();
   const npmEmSrc: string[] = [];
   while (fila.length) {
@@ -189,15 +193,28 @@ test("bundle: o grafo de imports de valor do cérebro em ../src só tem módulos
     if (visitados.has(f)) continue;
     visitados.add(f);
     const doApp = f.startsWith(RAIZ);
-    for (const spec of importsDeValor(readFileSync(f, "utf8"))) {
+    for (const spec of importsDe(readFileSync(f, "utf8"), incluirTipos)) {
       if (spec.startsWith("@/")) fila.push(resolverArq(join(RAIZ, spec.slice(2))));
       else if (spec.startsWith("@cerebro/")) fila.push(resolverArq(join(CEREBRO_SRC, spec.slice(9))));
-      else if (spec.startsWith(".")) fila.push(resolverArq(resolve(dirname(f), spec)));
+      else if (spec.startsWith(".") && doApp) fila.push(resolverArq(resolve(dirname(f), spec)));
       else if (doApp && !spec.startsWith("node:")) npmEmSrc.push(`${spec} <- ${f.slice(RAIZ.length)}`);
     }
   }
+  return { visitados, npmEmSrc };
+}
+
+test("bundle: o grafo de imports de valor do cérebro em ../src só tem módulos puros, sem npm", () => {
+  const { visitados, npmEmSrc } = percorrerGrafo([CEREBRO_SRC], false);
   assert.deepEqual(npmEmSrc, []);
   const doApp = [...visitados].filter((f) => f.startsWith(RAIZ));
   assert.ok(doApp.some((f) => f.endsWith(join("analytics", "insights.ts"))));
   for (const f of doApp) assert.ok(!/^\s*["']use client["']/m.test(readFileSync(f, "utf8")), `${f} é "use client"`);
+});
+
+// Clone limpo (servidor) só tem cerebro/node_modules: o tsc segue também `import type`, então
+// nenhum arquivo de ../src alcançado por src/, tests/ ou ui/ pode importar pacote npm (xlsx, pdfjs...).
+// Tipos de parser vêm de @/lib/parsers/tipos-nbs, não dos parsers.
+test("typecheck: grafo completo (inclusive import type) do cérebro em ../src não importa pacote npm", () => {
+  const { npmEmSrc } = percorrerGrafo([CEREBRO_SRC, resolve(process.cwd(), "tests"), resolve(process.cwd(), "ui")], true);
+  assert.deepEqual(npmEmSrc, []);
 });

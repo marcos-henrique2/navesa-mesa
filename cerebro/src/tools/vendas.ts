@@ -7,7 +7,7 @@
  * vendasPorMes, então os números batem com /insights e /vendas.
  */
 import { z } from "zod";
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import type { VendaParsed } from "@/lib/parsers/tipos-nbs";
 import { sumarioGlobal } from "@/lib/analytics/insights";
 import { definirTool } from "@cerebro/tools/definicao";
 import {

@@ -1,4 +1,4 @@
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 
 /**
  * View-model do card `ComposicaoCustosEstoque` (detalhe de um carro em estoque).

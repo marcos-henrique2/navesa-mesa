@@ -9,9 +9,7 @@
  * enviar pra API do chat sem perda.
  */
 
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
-import type { CustoDetalhado } from "@/lib/parsers/nbs-custos-xls";
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VendaParsed, CustoDetalhado, VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { BatchResult } from "@/lib/fipe/batch-tipos";
 import { calcularDesvioFipe, precoFipeConfiavel } from "@/lib/fipe/confianca";
 import { calcMargemVenda } from "./margem";

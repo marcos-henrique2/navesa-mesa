@@ -2,7 +2,7 @@
  * Mapper PURO de `custos_detalhados` ↔ `CustoDetalhado`.
  * Sem "use client", sem Supabase: usado pelo client e pelo cérebro (Node).
  */
-import type { CustoDetalhado } from "@/lib/parsers/nbs-custos-xls";
+import type { CustoDetalhado } from "@/lib/parsers/tipos-nbs";
 import { parseDate } from "@/lib/data/mappers/datas";
 
 export type CustoRow = Omit<CustoDetalhado, "data_fatura" | "data_venda"> & {

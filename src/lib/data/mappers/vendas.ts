@@ -3,7 +3,7 @@
  * Sem "use client", sem Supabase: usado pelo client, pelo sync Node
  * (`scripts/sync-nbs/gravar.ts`) e pelo cérebro (Node).
  */
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import type { VendaParsed } from "@/lib/parsers/tipos-nbs";
 import { parseDate } from "@/lib/data/mappers/datas";
 
 /**

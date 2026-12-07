@@ -21,8 +21,7 @@
  * avisar que é estimativa.
  */
 
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
-import type { CustoDetalhado } from "@/lib/parsers/nbs-custos-xls";
+import type { VendaParsed, CustoDetalhado } from "@/lib/parsers/tipos-nbs";
 
 export type MargemFonte = "oficial" | "fallback";
 
