@@ -4,7 +4,9 @@
  *
  * Segurança (§2.2):
  *   - cookie de sessão HttpOnly + Secure + SameSite=Strict, 12 h, renovado na metade;
- *   - login: 5 falhas em 15 min por IP → bloqueado 15 min (429);
+ *   - login: 5 tentativas (a em voo já conta) em 15 min por IP → bloqueado 15 min (429);
+ *   - SSO do site: POST /api/sso troca token HMAC de 60 s, uso único, e-mail na allowlist;
+ *   - Host conferido contra `hostsPermitidos` (DNS rebinding);
  *   - toda /api/* exige sessão (401); todo POST/PATCH/DELETE exige Origin = o próprio host (403);
  *   - CSP `default-src 'self'` (sem inline), X-Frame-Options DENY, nosniff, no-referrer;
  *   - nenhum caminho de arquivo vem do cliente: ids validados por regex.
@@ -34,6 +36,7 @@ import {
 import { TITULO_MAX, idValido, type RepoConversas, type MensagemConversa, type Modo } from "@cerebro/web/conversas";
 import { TIPOS_MIME, contentDisposition, type RepoArquivos } from "@cerebro/web/arquivos";
 import type { RepoUso } from "@cerebro/web/uso";
+import { validarEntradaSso, type ConfigSso } from "@cerebro/web/sso";
 
 export const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
@@ -75,6 +78,13 @@ export type DepsWeb = {
   log: Log;
   agora?: () => number;
   pingMs?: number;
+  /**
+   * Valores aceitos no cabeçalho Host (ex.: "172.16.0.92:8787"). Vazio/ausente = não confere
+   * (desenvolvimento). Fecha DNS rebinding: um nome externo apontado para o IP da LAN não passa.
+   */
+  hostsPermitidos?: readonly string[];
+  /** SSO vindo do site (POST /api/sso). Ausente = rota responde 404 e só vale a senha. */
+  sso?: ConfigSso & { limitador: LimitadorLogin };
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; requestId: string };
@@ -96,6 +106,7 @@ const TIPO_ESTATICO: Record<string, string> = {
 };
 
 const CorpoLogin = z.object({ senha: z.string().min(1).max(512) }).strict();
+const CorpoSso = z.object({ token: z.string().min(1).max(2_048) }).strict();
 const CorpoConversa = z.object({ titulo: z.string().max(TITULO_MAX).optional() }).strict();
 const CorpoRenomear = z.object({ titulo: z.string().trim().min(1).max(TITULO_MAX) }).strict();
 const CorpoMensagem = z.object({
@@ -131,9 +142,32 @@ export function historicoParaPrompt(msgs: MensagemConversa[]): PedidoChat["messa
 
 export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: EstadoClaude } {
   const agora = deps.agora ?? Date.now;
-  const revogadas = new Set<string>();
+  /** sid → exp. Podada a cada revogação: sessão vencida já cai pelo exp, não precisa ficar aqui. */
+  const revogadas = new Map<string, number>();
   const estado: EstadoClaude = { semLogin: false, cotaAte: null, ultimoErro: null };
   const cacheEstatico = new Map<string, Buffer>();
+  const hosts = new Set((deps.hostsPermitidos ?? []).map((h) => h.toLowerCase()));
+
+  function revogar(s: Sessao): void {
+    const t = agora();
+    for (const [sid, exp] of revogadas) if (exp <= t) revogadas.delete(sid);
+    revogadas.set(s.sid, s.exp);
+  }
+
+  function hostOk(req: IncomingMessage): boolean {
+    if (!hosts.size) return true;
+    const h = req.headers.host;
+    return !!h && hosts.has(h.toLowerCase());
+  }
+
+  function novaSessao(res: ServerResponse): void {
+    const s = emitirSessao(deps.segredoSessao, agora());
+    enviar(res, 200, { ok: true }, { "set-cookie": cookieSessao(s.valor, Math.floor(SESSAO_MS / 1000)) });
+  }
+
+  function bloqueado(res: ServerResponse, espera: number): void {
+    erroJson(res, 429, "login_bloqueado", `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.`, { "retry-after": String(espera) });
+  }
 
   function origemOk(req: IncomingMessage): boolean {
     const origin = req.headers.origin;
@@ -151,7 +185,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
   /** Renova o cookie quando passou da metade da validade. */
   function renovarSePreciso(s: Sessao): Record<string, string> {
     if (s.exp - agora() > RENOVAR_ABAIXO_MS) return {};
-    revogadas.add(s.sid);
+    revogar(s);
     const nova = emitirSessao(deps.segredoSessao, agora());
     return { "set-cookie": cookieSessao(nova.valor, Math.floor(SESSAO_MS / 1000)) };
   }
@@ -179,24 +213,42 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
   async function login({ req, res }: Ctx): Promise<void> {
     if (!origemOk(req)) return erroJson(res, 403, "origem_invalida", "Origem da requisição não permitida.");
     const ip = req.socket.remoteAddress ?? "?";
-    const espera = deps.limitador.bloqueio(ip);
-    if (espera > 0) {
-      return erroJson(res, 429, "login_bloqueado", `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.`, { "retry-after": String(espera) });
-    }
+    // A tentativa conta ANTES do scrypt: logins concorrentes não furam o limite de 5.
+    const espera = deps.limitador.tentar(ip);
+    if (espera > 0) return bloqueado(res, espera);
     const { senha } = await corpoJson(req, CorpoLogin);
     if (!(await deps.verificarSenha(senha))) {
-      deps.limitador.falhou(ip);
       deps.log.erro("login falhou", { ip });
       const agoraBloq = deps.limitador.bloqueio(ip);
-      if (agoraBloq > 0) {
-        return erroJson(res, 429, "login_bloqueado", `Muitas tentativas. Tente de novo em ${Math.ceil(agoraBloq / 60)} min.`, { "retry-after": String(agoraBloq) });
-      }
+      if (agoraBloq > 0) return bloqueado(res, agoraBloq);
       return erroJson(res, 401, "senha_invalida", "Senha incorreta.");
     }
     deps.limitador.sucesso(ip);
-    const s = emitirSessao(deps.segredoSessao, agora());
     deps.log.info("login ok", { ip });
-    enviar(res, 200, { ok: true }, { "set-cookie": cookieSessao(s.valor, Math.floor(SESSAO_MS / 1000)) });
+    novaSessao(res);
+  }
+
+  /** Troca o token de 60 s emitido pelo site por cookie de sessão (mesmo cookie do login por senha). */
+  async function entrarSso({ req, res }: Ctx): Promise<void> {
+    const sso = deps.sso;
+    if (!sso) return erroJson(res, 404, "nao_encontrado", "Entrada pelo site desligada neste servidor.");
+    if (!origemOk(req)) return erroJson(res, 403, "origem_invalida", "Origem da requisição não permitida.");
+    const ip = req.socket.remoteAddress ?? "?";
+    const espera = sso.limitador.tentar(ip);
+    if (espera > 0) return bloqueado(res, espera);
+    const { token } = await corpoJson(req, CorpoSso);
+    const r = validarEntradaSso(token, sso, agora());
+    if (!r.ok) {
+      deps.log.erro("sso recusado", { ip, motivo: r.motivo });
+      const agoraBloq = sso.limitador.bloqueio(ip);
+      if (agoraBloq > 0) return bloqueado(res, agoraBloq);
+      return r.motivo === "email_nao_permitido"
+        ? erroJson(res, 403, "sso_sem_permissao", "Seu usuário do site não tem acesso ao Chat IA. Peça liberação ou entre com a senha.")
+        : erroJson(res, 401, "sso_invalido", "Link de entrada expirado ou já usado. Abra o Chat IA de novo pelo site.");
+    }
+    sso.limitador.sucesso(ip);
+    deps.log.info("login sso ok", { ip, email: r.email });
+    novaSessao(res);
   }
 
   async function mensagem(ctx: Ctx, id: string, s: Sessao): Promise<void> {
@@ -257,7 +309,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         modelo: modo,
         canal: "web-lan",
       };
-      const { modelo, eventos } = deps.executor({ pedido, perfil: "web", requestId, signal: ac.signal });
+      const { modelo, eventos } = deps.executor({ pedido, perfil: "web-lan", requestId, signal: ac.signal });
       sse(res, "meta", { requestId, modelo, modo });
       it = eventos[Symbol.asyncIterator]();
       while (true) {
@@ -306,6 +358,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
 
   async function api(ctx: Ctx, url: URL): Promise<void> {
     const { req, res } = ctx;
+    if (url.pathname === "/api/sso" && req.method === "POST") return entrarSso(ctx);
     const s = sessaoDe(req);
     if (!s) return erroJson(res, 401, "nao_autenticado", "Faça login para continuar.");
     const metodo = req.method ?? "GET";
@@ -383,7 +436,11 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     const metodo = req.method ?? "GET";
     const ctx: Ctx = { req, res, requestId };
     try {
-      if (metodo === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      if (!hostOk(req)) {
+        erroJson(res, 421, "host_invalido", "Endereço não reconhecido por este servidor.");
+        return true;
+      }
+      if (metodo === "GET" && (url.pathname === "/" || url.pathname === "/index.html" || url.pathname === "/entrar")) {
         await estatico(res, "index.html");
         return true;
       }
@@ -401,7 +458,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
           return true;
         }
         const s = sessaoDe(req);
-        if (s) revogadas.add(s.sid);
+        if (s) revogar(s);
         enviar(res, 200, { ok: true }, { "set-cookie": cookieSessao("", 0) });
         return true;
       }

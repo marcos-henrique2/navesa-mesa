@@ -108,15 +108,22 @@ O CLI do Claude é o binário que vem com o Agent SDK (pacote opcional
 
 | Rota | Auth | O quê |
 |---|---|---|
-| `GET /`, `GET /assets/*` | não | SPA (React, `dist/ui`) |
+| `GET /`, `GET /entrar`, `GET /assets/*` | não | SPA (React, `dist/ui`); `/entrar#t=<token>` é a chegada do SSO do site |
+| `POST /api/sso` | token do site | Troca o token HMAC de 60 s (uso único, e-mail em `CEREBRO_SSO_EMAILS`) pelo cookie de sessão |
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/eu` | senha / cookie | Sessão (cookie HttpOnly, Secure, SameSite=Strict, 12 h) |
 | `GET/POST /api/conversas` · `GET/PATCH/DELETE /api/conversas/:id` | cookie | Conversas (JSONL em `conversas`) |
 | `POST /api/conversas/:id/mensagens` | cookie | Pergunta; SSE `meta`, `tool`/`delta`/`arquivo`…, `done` ou `error`; `: ping` a cada 15 s |
 | `GET /api/arquivos/:id` | cookie | Download do XLSX/CSV gerado (guardado 30 dias) |
 | `GET /api/status` | cookie | Claude (login/cota), versões, cache, uso do dia, fila |
 
-Todo POST/PATCH/DELETE exige `Origin` igual ao próprio host (403). Login: 5 erros em 15 min
-bloqueiam o IP por 15 min. CSP `default-src 'self'` sem inline.
+Todo POST/PATCH/DELETE exige `Origin` igual ao próprio host (403). Login (senha ou SSO): 5
+tentativas em 15 min bloqueiam o IP por 15 min; a tentativa em andamento já conta. Host fora de
+`CEREBRO_HOSTS_PERMITIDOS` (padrão `CEREBRO_HOST:CEREBRO_PORT`) dá 421. CSP `default-src 'self'` sem inline.
+
+SSO do site (menu "Chat IA", sem segunda senha): `CEREBRO_SSO_SEGREDO` (o mesmo da Vercel) e
+`CEREBRO_SSO_EMAILS` no `cerebro.env`; passo a passo em `docs/arquitetura/cerebro-servidor.md` §8,
+passo 13. A UI chama o agente com o perfil `web-lan` (com `consulta_sql`/`exportar_planilha`);
+o `/v1/chat` do site segue no perfil `web`, sem essas duas.
 
 Modos: **Rápido** (Haiku, 12 turnos, 2 min) e **Avançado** (Sonnet, 25 turnos, 5 min).
 

@@ -24,9 +24,14 @@ import { ErroCerebro } from "@cerebro/erros";
 import { MAX_MENSAGENS, type EventoAgente, type ExecutorChat, type PedidoChat } from "@cerebro/contrato";
 import { logMudo } from "@cerebro/log";
 import { markdownParaHtml } from "../ui/markdown";
+import { NoncesSso } from "@cerebro/web/sso";
+import { criarTokenSso } from "@/lib/cerebro/sso-token";
+import type { VerificadorSenha } from "@cerebro/web/auth-web";
+import { hostsPermitidos, carregarConfig } from "@cerebro/config";
 
 const SEGREDO = "s".repeat(40);
 const SENHA = "senha-certa-123";
+const SEGREDO_SSO = "z".repeat(43);
 
 // ───── unidades ─────
 
@@ -127,18 +132,30 @@ type Ambiente = {
   dir: string;
   servidor: Server;
   pedidos: PedidoChat[];
+  perfis: string[];
   fechar: () => Promise<void>;
 };
 
-async function subir(opts: { executor?: ExecutorChat; maxPerguntasDia?: number; dir?: string } = {}): Promise<Ambiente> {
+type OpcoesSubir = {
+  executor?: ExecutorChat;
+  maxPerguntasDia?: number;
+  dir?: string;
+  verificarSenha?: VerificadorSenha;
+  hostsPermitidos?: (porta: number) => string[];
+  sso?: { emails: string[]; agora?: () => number };
+};
+
+async function subir(opts: OpcoesSubir = {}): Promise<Ambiente> {
   const dir = opts.dir ?? await mkdtemp(join(tmpdir(), "cerebro-web-"));
   const ui = join(dir, "ui");
   await mkdir(join(ui, "assets"), { recursive: true });
   await writeFile(join(ui, "index.html"), "<!doctype html><title>x</title>");
   await writeFile(join(ui, "assets", "app.js"), "console.log(1)");
   const pedidos: PedidoChat[] = [];
-  const executor: ExecutorChat = opts.executor ?? (({ pedido }) => {
+  const perfis: string[] = [];
+  const executor: ExecutorChat = opts.executor ?? (({ pedido, perfil }) => {
     pedidos.push(pedido);
+    perfis.push(perfil);
     return {
       modelo: pedido.modelo === "avancado" ? "sonnet" : "haiku",
       eventos: (async function* (): AsyncGenerator<EventoAgente> {
@@ -152,8 +169,15 @@ async function subir(opts: { executor?: ExecutorChat; maxPerguntasDia?: number; 
     };
   });
   const semaforo = new Semaforo(2, 4, 1000);
+  // Porta só é conhecida depois do listen: sobe antes e liga o handler depois.
+  let handler: Parameters<typeof createServer>[1] = (_q, r) => r.end();
+  const servidor = createServer((q, r) => handler?.(q, r));
+  await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
+  const porta = (servidor.address() as AddressInfo).port;
+  const host = `127.0.0.1:${porta}`;
+  const hosts = opts.hostsPermitidos?.(porta) ?? [];
   const { rotas } = criarRotasWeb({
-    verificarSenha: criarVerificadorSenha(await hashSenha(SENHA)),
+    verificarSenha: opts.verificarSenha ?? criarVerificadorSenha(await hashSenha(SENHA)),
     segredoSessao: SEGREDO,
     limitador: new LimitadorLogin(),
     conversas: new RepoConversas(join(dir, "conversas")),
@@ -168,16 +192,22 @@ async function subir(opts: { executor?: ExecutorChat; maxPerguntasDia?: number; 
     https: false,
     log: logMudo,
     pingMs: 20,
+    hostsPermitidos: hosts,
+    ...(opts.sso ? {
+      sso: {
+        segredo: SEGREDO_SSO,
+        emails: new Set(opts.sso.emails),
+        nonces: new NoncesSso(opts.sso.agora),
+        limitador: new LimitadorLogin(opts.sso.agora),
+      },
+      agora: opts.sso.agora,
+    } : {}),
   });
-  const handler = criarHandler({
+  handler = criarHandler({
     autenticar: () => null, semaforo, executor, timeoutMs: 5_000, log: logMudo, health: async () => ({ ok: true }),
   }, rotas);
-  const servidor = createServer(handler);
-  await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
-  const porta = (servidor.address() as AddressInfo).port;
-  const host = `127.0.0.1:${porta}`;
   return {
-    url: `http://${host}`, host, dir, servidor, pedidos,
+    url: `http://${host}`, host, dir, servidor, pedidos, perfis,
     fechar: async () => {
       await new Promise<void>((r) => servidor.close(() => r()));
       if (!opts.dir) await rm(dir, { recursive: true, force: true });
@@ -423,6 +453,132 @@ test("http: download de arquivo gerado com Content-Disposition; id inválido/ine
     assert.equal(await r.text(), "a;b\r\n");
     assert.equal((await c.req("GET", `/api/arquivos/${"f".repeat(32)}`)).status, 404);
     assert.equal((await c.req("GET", "/api/arquivos/..%5C..%5Csegredos")).status, 404);
+  } finally {
+    await a.fechar();
+  }
+});
+
+// ───── review Quinn: concorrência no login, Host, perfil, SSO ─────
+
+test("http: 20 logins simultâneos com senha errada fazem no máximo 5 verificações (tentativa em voo conta)", async () => {
+  let verificacoes = 0;
+  const a = await subir({
+    verificarSenha: async () => {
+      verificacoes++;
+      await new Promise((r) => setTimeout(r, 50)); // scrypt lento: todas chegam antes da 1ª terminar
+      return false;
+    },
+  });
+  try {
+    const c = cliente(a);
+    const st = await Promise.all(Array.from({ length: 20 }, (_, i) => c.req("POST", "/auth/login", { senha: `x${i}` }).then((r) => r.status)));
+    assert.ok(verificacoes <= 5, `verificou ${verificacoes} vezes`);
+    assert.equal(st.filter((s) => s === 429).length, 20 - st.filter((s) => s === 401).length);
+    assert.ok(st.filter((s) => s === 401).length <= 4);
+  } finally {
+    await a.fechar();
+  }
+});
+
+test("rate limit: tentar() reserva antes de verificar; sucesso depois zera", () => {
+  const l = new LimitadorLogin(() => 0);
+  for (let i = 0; i < 5; i++) assert.equal(l.tentar("ip"), 0);
+  assert.ok(l.tentar("ip") > 0);
+  const l2 = new LimitadorLogin(() => 0);
+  l2.tentar("ip");
+  l2.sucesso("ip");
+  for (let i = 0; i < 5; i++) assert.equal(l2.tentar("ip"), 0);
+});
+
+test("http: Host fora da allowlist dá 421 (DNS rebinding); Host certo passa", async () => {
+  const a = await subir({ hostsPermitidos: (p) => [`127.0.0.1:${p}`] });
+  try {
+    const ok = await fetch(a.url + "/auth/eu");
+    assert.equal(ok.status, 200);
+    const { request } = await import("node:http");
+    const status = await new Promise<number>((res, rej) => {
+      const r = request(a.url + "/auth/eu", { headers: { host: "rebind.evil.example" } }, (s) => { s.resume(); res(s.statusCode ?? 0); });
+      r.on("error", rej);
+      r.end();
+    });
+    assert.equal(status, 421);
+  } finally {
+    await a.fechar();
+  }
+});
+
+test("config: hosts permitidos padrão = CEREBRO_HOST:PORT; 0.0.0.0 desliga; lista explícita vence", () => {
+  const base = { CEREBRO_HOST: "172.16.0.92", CEREBRO_PORT: "8787" };
+  assert.deepEqual(hostsPermitidos(carregarConfig(base)), ["172.16.0.92:8787"]);
+  assert.deepEqual(hostsPermitidos(carregarConfig({ ...base, CEREBRO_HOST: "0.0.0.0" })), []);
+  assert.deepEqual(hostsPermitidos(carregarConfig({ ...base, CEREBRO_HOSTS_PERMITIDOS: "a:1, b:2" })), ["a:1", "b:2"]);
+  assert.throws(() => carregarConfig({ ...base, CEREBRO_SSO_SEGREDO: "curto" }), /CEREBRO_SSO_SEGREDO/);
+});
+
+test("http: a UI chama o executor com perfil web-lan (SQL/exportação); /v1/chat segue no perfil web", async () => {
+  const a = await subir();
+  try {
+    const c = cliente(a);
+    await c.entrar();
+    const conv = await (await c.req("POST", "/api/conversas", {})).json() as { conversa: { id: string } };
+    await (await c.req("POST", `/api/conversas/${conv.conversa.id}/mensagens`, { texto: "oi" })).text();
+    assert.deepEqual(a.perfis, ["web-lan"]);
+  } finally {
+    await a.fechar();
+  }
+});
+
+test("http SSO: /entrar serve a UI; token válido vira o mesmo cookie de sessão; reuso, expirado, adulterado e e-mail fora da lista recusados", async () => {
+  let t = Date.now();
+  const a = await subir({ sso: { emails: ["marcos@navesa.com.br"], agora: () => t } });
+  try {
+    const entrada = await fetch(a.url + "/entrar");
+    assert.equal(entrada.status, 200);
+    assert.equal(entrada.headers.get("content-security-policy"), CSP);
+
+    const token = criarTokenSso({ email: "Marcos@Navesa.com.br", segredo: SEGREDO_SSO, agora: t });
+    const c = cliente(a);
+    // sem Origin (navegação de outro site) não vale
+    const semOrigem = await fetch(a.url + "/api/sso", { method: "POST", body: JSON.stringify({ token }), headers: { "content-type": "application/json" } });
+    assert.equal(semOrigem.status, 403);
+    const r = await c.req("POST", "/api/sso", { token });
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("set-cookie") ?? "", /cerebro_sessao=.*HttpOnly.*Secure.*SameSite=Strict/);
+    assert.deepEqual(await (await c.req("GET", "/auth/eu")).json(), { logado: true });
+    assert.equal((await c.req("GET", "/api/conversas")).status, 200);
+
+    const outro = cliente(a);
+    const reuso = await outro.req("POST", "/api/sso", { token });
+    assert.equal(reuso.status, 401);
+    assert.equal((await reuso.json() as { codigo: string }).codigo, "sso_invalido");
+    assert.equal(outro.temCookie(), false);
+
+    const fora = await outro.req("POST", "/api/sso", { token: criarTokenSso({ email: "alguem@navesa.com.br", segredo: SEGREDO_SSO, agora: t }) });
+    assert.equal(fora.status, 403);
+    assert.equal((await fora.json() as { codigo: string }).codigo, "sso_sem_permissao");
+
+    const [p, mac] = criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO, agora: t }).split(".");
+    const adulterado = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(p, "base64url").toString()), email: "marcos@navesa.com.br " })).toString("base64url");
+    assert.equal((await outro.req("POST", "/api/sso", { token: `${adulterado}.${mac}` })).status, 401);
+
+    const velho = criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO, agora: t });
+    t += 61_000;
+    assert.equal((await outro.req("POST", "/api/sso", { token: velho })).status, 401);
+    // 5 recusas no mesmo IP: bloqueia como o login por senha
+    assert.equal((await outro.req("POST", "/api/sso", { token: velho })).status, 429);
+    assert.equal(outro.temCookie(), false);
+  } finally {
+    await a.fechar();
+  }
+});
+
+test("http SSO: sem configuração a rota responde 404 e o login por senha continua", async () => {
+  const a = await subir();
+  try {
+    const c = cliente(a);
+    const token = criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO });
+    assert.equal((await c.req("POST", "/api/sso", { token })).status, 404);
+    assert.equal((await c.entrar()).status, 200);
   } finally {
     await a.fechar();
   }

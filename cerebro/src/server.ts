@@ -19,7 +19,9 @@ import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { carregarConfig, uiHabilitada } from "@cerebro/config";
+import { carregarConfig, hostsPermitidos, uiHabilitada } from "@cerebro/config";
+import { NoncesSso } from "@cerebro/web/sso";
+import { parseEmailsSso } from "@/lib/cerebro/sso-token";
 import { criarAutenticador } from "@cerebro/auth";
 import { Semaforo } from "@cerebro/semaforo";
 import { criarHandler, type RotasExtras } from "@cerebro/http";
@@ -161,6 +163,11 @@ async function main() {
   if (uiHabilitada(config) && dadosDir && arquivos) {
     const hash = config.CEREBRO_SENHA_HASH as string;
     if (!hashValido(hash)) throw new Error("CEREBRO_SENHA_HASH em formato inválido: gere de novo com deploy/windows/gerar-senha.mjs");
+    const emailsSso = parseEmailsSso(config.CEREBRO_SSO_EMAILS);
+    const sso = config.CEREBRO_SSO_SEGREDO && emailsSso.size
+      ? { segredo: config.CEREBRO_SSO_SEGREDO, emails: emailsSso, nonces: new NoncesSso(), limitador: new LimitadorLogin() }
+      : undefined;
+    if (!sso) log.info("entrada pelo site (SSO) desligada: defina CEREBRO_SSO_SEGREDO e CEREBRO_SSO_EMAILS");
     if (!config.CEREBRO_TLS_PFX) log.erro("UI própria em HTTP sem TLS: use só em desenvolvimento (o cookie Secure não funciona fora de localhost)");
     extras = criarRotasWeb({
       verificarSenha: criarVerificadorSenha(hash),
@@ -176,6 +183,8 @@ async function main() {
       status: saude,
       uiDir: pastaUi(),
       https: !!config.CEREBRO_TLS_PFX,
+      hostsPermitidos: hostsPermitidos(config),
+      sso,
       log,
     }).rotas;
   } else {
@@ -195,9 +204,10 @@ async function main() {
     ? { pfx: readFileSync(config.CEREBRO_TLS_PFX), passphrase: config.CEREBRO_TLS_PFX_SENHA, minVersion: "TLSv1.2" as const }
     : null;
   const servidor: Server = tls ? criarHttps(tls, handler) : criarHttp(handler);
-  // Streams longos (modo Avançado até 5 min) com keepalive de 15 s: o timeout padrão de request
-  // do Node (5 min) cortaria a resposta no limite.
-  servidor.requestTimeout = 0;
+  // requestTimeout limita só o RECEBIMENTO da requisição (cabeçalhos + corpo, que aqui é pequeno);
+  // a resposta SSE longa (modo Avançado até 5 min, keepalive de 15 s) não é afetada por ele.
+  // Finito para um cliente lento não segurar o socket indefinidamente (slowloris).
+  servidor.requestTimeout = 60_000;
   servidor.headersTimeout = 30_000;
 
   servidor.listen(config.CEREBRO_PORT, config.CEREBRO_HOST, () => {

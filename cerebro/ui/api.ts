@@ -41,6 +41,7 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
 export const api = {
   eu: () => chamar<{ logado: boolean }>("GET", "/auth/eu"),
   entrar: (senha: string) => chamar<{ ok: true }>("POST", "/auth/login", { senha }),
+  entrarSso: (token: string) => chamar<{ ok: true }>("POST", "/api/sso", { token }),
   sair: () => chamar<{ ok: true }>("POST", "/auth/logout", {}),
   status: () => chamar<Status>("GET", "/api/status"),
   conversas: () => chamar<{ conversas: ResumoConversa[] }>("GET", "/api/conversas").then((r) => r.conversas),

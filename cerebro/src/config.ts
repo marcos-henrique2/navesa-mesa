@@ -90,6 +90,18 @@ const EnvSchema = z.object({
   CEREBRO_SENHA_HASH: opcional(),
   /** Segredo que assina o cookie de sessão (32+ caracteres aleatórios). */
   CEREBRO_SESSAO_SEGREDO: opcional(),
+  /**
+   * Segredo compartilhado com o site (mesmo valor no Vercel) para o SSO do menu "Chat IA".
+   * Sem ele (ou sem CEREBRO_SSO_EMAILS) a entrada pelo site fica desligada e só vale a senha.
+   */
+  CEREBRO_SSO_SEGREDO: opcional(),
+  /** E-mails (do login do site) que podem entrar pelo SSO, separados por vírgula. */
+  CEREBRO_SSO_EMAILS: opcional(),
+  /**
+   * Valores aceitos no cabeçalho Host da UI, separados por vírgula (ex.: 172.16.0.92:8787,cerebro.navesa.local:8787).
+   * Sem valor: `<CEREBRO_HOST>:<CEREBRO_PORT>` (conferência desligada se o host for 0.0.0.0/::).
+   */
+  CEREBRO_HOSTS_PERMITIDOS: opcional(),
   /** Executável do Claude Code. Sem valor: o binário nativo que vem com o Agent SDK (versão pinada). */
   CEREBRO_CLAUDE_BIN: opcional(),
   SUPABASE_DB_URL: z.string().min(1).optional(),
@@ -120,6 +132,9 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (d.CEREBRO_SESSAO_SEGREDO && d.CEREBRO_SESSAO_SEGREDO.length < SEGREDO_SESSAO_MIN_CHARS) {
     throw new Error(`Configuração inválida: CEREBRO_SESSAO_SEGREDO tem menos de ${SEGREDO_SESSAO_MIN_CHARS} caracteres`);
   }
+  if (d.CEREBRO_SSO_SEGREDO && d.CEREBRO_SSO_SEGREDO.length < SEGREDO_SESSAO_MIN_CHARS) {
+    throw new Error(`Configuração inválida: CEREBRO_SSO_SEGREDO tem menos de ${SEGREDO_SESSAO_MIN_CHARS} caracteres`);
+  }
   const cwd = d.CEREBRO_CWD ?? (d.CEREBRO_DADOS_DIR ? join(d.CEREBRO_DADOS_DIR, "vazio") : CWD_DOCKER);
   const tokens = env.CEREBRO_TOKENS?.trim() ? parseTokens(env.CEREBRO_TOKENS) : [];
   return { ...d, CEREBRO_CWD: cwd, tokens };
@@ -128,4 +143,15 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
 /** A UI própria só liga com pasta de dados, hash da senha e segredo de sessão. */
 export function uiHabilitada(c: Config): boolean {
   return !!(c.CEREBRO_DADOS_DIR && c.CEREBRO_SENHA_HASH && c.CEREBRO_SESSAO_SEGREDO);
+}
+
+/** Hosts aceitos pela UI (ver CEREBRO_HOSTS_PERMITIDOS). Lista vazia = não confere. */
+export function hostsPermitidos(c: Config): string[] {
+  if (c.CEREBRO_HOSTS_PERMITIDOS) return c.CEREBRO_HOSTS_PERMITIDOS.split(",").map((h) => h.trim()).filter(Boolean);
+  if (c.CEREBRO_HOST === "0.0.0.0" || c.CEREBRO_HOST === "::") return [];
+  const h = c.CEREBRO_HOST.includes(":") ? `[${c.CEREBRO_HOST}]` : c.CEREBRO_HOST;
+  const lista = [`${h}:${c.CEREBRO_PORT}`];
+  if (c.CEREBRO_PORT === 443 || c.CEREBRO_PORT === 80) lista.push(h); // navegador omite a porta padrão
+  if (c.CEREBRO_HOST === "127.0.0.1") lista.push(`localhost:${c.CEREBRO_PORT}`);
+  return lista;
 }

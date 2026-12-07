@@ -69,7 +69,7 @@ export function emitirSessao(segredo: string, agora: number = Date.now()): { val
  * A lista de revogados é em memória: depois de um restart, um cookie de quem saiu volta a
  * valer até expirar; o navegador já apagou o cookie no logout, então o risco é só de cópia.
  */
-export function validarSessao(valor: string | undefined, segredo: string, revogadas: ReadonlySet<string>, agora: number = Date.now()): Sessao | null {
+export function validarSessao(valor: string | undefined, segredo: string, revogadas: { has(sid: string): boolean }, agora: number = Date.now()): Sessao | null {
   if (!valor) return null;
   const partes = valor.split(".");
   if (partes.length !== 3) return null;
@@ -114,6 +114,18 @@ export class LimitadorLogin {
     const t = this.agora();
     if (f.bloqueadoAte > t) return Math.ceil((f.bloqueadoAte - t) / 1000);
     if (t - f.inicio > LOGIN_JANELA_MS) this.falhas.delete(ip);
+    return 0;
+  }
+
+  /**
+   * Reserva uma tentativa ANTES de verificar a senha: a tentativa em voo já conta como falha,
+   * então 20 logins simultâneos do mesmo IP fazem no máximo LOGIN_MAX_FALHAS verificações.
+   * Devolve os segundos de bloqueio (0 = pode verificar). Sucesso depois zera via `sucesso()`.
+   */
+  tentar(ip: string): number {
+    const espera = this.bloqueio(ip);
+    if (espera > 0) return espera;
+    this.falhou(ip);
     return 0;
   }
 

@@ -41,9 +41,9 @@ function Arquivos({ arquivos }: { arquivos?: InfoArquivo[] }) {
   );
 }
 
-function Login({ aoEntrar }: { aoEntrar: () => void }) {
+function Login({ aoEntrar, avisoInicial }: { aoEntrar: () => void; avisoInicial?: string | null }) {
   const [senha, setSenha] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(avisoInicial ?? null);
   const [enviando, setEnviando] = useState(false);
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -271,12 +271,37 @@ function Chat({ aoSair }: { aoSair: () => void }) {
   );
 }
 
+/**
+ * Entrada pelo site (/entrar#t=<token>): lê o token UMA vez no carregamento e já limpa o fragmento
+ * da barra/histórico, antes de qualquer outra coisa. O token vale 60 s e é de uso único.
+ */
+function lerTokenSso(): string | null {
+  if (location.pathname !== "/entrar") return null;
+  const t = new URLSearchParams(location.hash.slice(1)).get("t");
+  history.replaceState(null, "", "/");
+  return t || null;
+}
+let tokenSso = lerTokenSso();
+
 export function App() {
   const [estado, setEstado] = useState<"carregando" | "fora" | "dentro">("carregando");
+  const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => {
-    api.eu().then((r) => setEstado(r.logado ? "dentro" : "fora")).catch(() => setEstado("fora"));
+    const verSessao = () => api.eu().then((r) => setEstado(r.logado ? "dentro" : "fora")).catch(() => setEstado("fora"));
+    const token = tokenSso;
+    tokenSso = null; // uso único também do lado do navegador: um remount não reenvia o token
+    if (!token) {
+      verSessao();
+      return;
+    }
+    api.entrarSso(token)
+      .then(() => setEstado("dentro"))
+      .catch((err: unknown) => {
+        setAviso(err instanceof ErroApi ? err.message : "Não foi possível entrar pelo site. Use a senha.");
+        verSessao();
+      });
   }, []);
   if (estado === "carregando") return null;
-  if (estado === "fora") return <Login aoEntrar={() => setEstado("dentro")} />;
+  if (estado === "fora") return <Login aoEntrar={() => setEstado("dentro")} avisoInicial={aviso} />;
   return <Chat aoSair={() => setEstado("fora")} />;
 }
