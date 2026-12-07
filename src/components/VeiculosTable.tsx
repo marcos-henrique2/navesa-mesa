@@ -283,7 +283,7 @@ export function VeiculosTable({ filtrosPrioridade, onAtivarPrioridadeFord }: Vei
   const acoesHeader = (
     <div className="flex items-center gap-2">
       <ExportDropdown
-        disabled={semResultado || exportandoConf || exportandoGerencial || excel.gerando}
+        disabled={exportandoConf || exportandoGerencial || excel.gerando}
         buttonClassName="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
         trigger={
           <>
@@ -292,11 +292,11 @@ export function VeiculosTable({ filtrosPrioridade, onAtivarPrioridadeFord }: Vei
           </>
         }
         items={[
-          { label: "Imprimir conferência (PDF)", description: "Pronto para imprimir", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("pdf") },
-          { label: "Conferência (XLSX)", description: "Planilha editável", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("xlsx") },
-          { label: "Relatório gerencial (XLSX)", description: "Planilha com totalizadores", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("xlsx") },
-          { label: "Relatório gerencial (PDF)", description: "Versão com bloco resumo", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("pdf") },
-          { label: "Relatório customizado…", description: "Você escolhe as colunas", icon: <Download className="h-4 w-4" />, onSelect: () => setRelatorioCustomOpen(true) },
+          { label: "Imprimir conferência (PDF)", disabled: semResultado, description: "Pronto para imprimir", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("pdf") },
+          { label: "Conferência (XLSX)", disabled: semResultado, description: "Planilha editável", icon: <ClipboardCheck className="h-4 w-4" />, onSelect: () => handleExportarConferencia("xlsx") },
+          { label: "Relatório gerencial (XLSX)", disabled: semResultado, description: "Planilha com totalizadores", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("xlsx") },
+          { label: "Relatório gerencial (PDF)", disabled: semResultado, description: "Versão com bloco resumo", icon: <BarChart3 className="h-4 w-4" />, onSelect: () => handleExportarGerencial("pdf") },
+          { label: "Relatório customizado…", disabled: semResultado, description: "Você escolhe as colunas", icon: <Download className="h-4 w-4" />, onSelect: () => setRelatorioCustomOpen(true) },
           {
             label: "Excel consolidado (contabilidade)",
             description: "1 arquivo com Resumo, Estoque, Vendas e Custos — todo o estoque, ignora filtros",

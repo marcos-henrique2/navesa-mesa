@@ -74,7 +74,7 @@ export function DashboardHome() {
             {isHydrated && veiculos.length > 0 && (
               <section>
                 <SectionHeader title="Estoque atual (custo de fábrica)" link={{ href: "/veiculos", label: "Ver estoque completo" }} />
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <BigKpi
                     accent="emerald"
                     label="Disponível pra venda"
