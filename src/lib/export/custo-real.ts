@@ -1,5 +1,5 @@
 /**
- * CUSTO REAL = Entrada (NF) − Valoriza (bônus fábrica).
+ * CUSTO REAL = Entrada (NF) − Valoriza (Ganhos Indiretos, TIPO 11).
  *
  * Fórmula compartilhada entre o Relatório de Estoque Customizado
  * (`colunas-estoque.ts`, coluna `custo_real`) e o Vendas Usados Matriz

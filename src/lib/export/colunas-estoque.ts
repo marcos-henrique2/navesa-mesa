@@ -185,7 +185,7 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   { key: "combustivel", label: "Combustível", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", getValor: (v) => v.combustivel },
   { key: "dias_patio", label: "Dias parado", formato: "numero", agregacao: "media", grupo: "localizacao_status", getValor: (v) => v.dias_patio },
   { key: "valor_aquisicao", label: "Custo de entrada", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => v.valor_aquisicao },
-  { key: "valoriza", label: "Valoriza (bônus fábrica)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => v.valoriza },
+  { key: "valoriza", label: "Valoriza (ganhos indiretos)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => v.valoriza },
   // custo_real = Custo de entrada − Valoriza — mesma fórmula do Vendas Matriz
   // (calcularDerivadosLinha, campo custoReal), extraída pra custo-real.ts pra
   // garantir que os dois relatórios nunca divirjam. Sem indicador de confiança.

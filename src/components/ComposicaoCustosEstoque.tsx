@@ -35,7 +35,7 @@ type LineItem = {
  *
  * Bônus de Fábrica e Ganhos Indiretos não entram no view-model (ver
  * CustoEstoqueView): bonus é campo morto (sempre 0, sem fonte) e
- * ganhos_indiretos é o mesmo abatimento financeiro do Valoriza (bônus Ford)
+ * ganhos_indiretos é o mesmo abatimento financeiro do Valoriza (Ganhos Indiretos TIPO 11)
  * — a linha própria de Valoriza (fonte ao vivo) já cobre esse abatimento.
  */
 export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoqueView; valoriza: number }) {
@@ -50,7 +50,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
     {
       label: "(−) Valoriza",
       icon: <Gift className="h-3.5 w-3.5" />, value: valoriza, color: "bg-emerald-500", redutor: true,
-      tooltip: "Bônus de fábrica (Ford Valoriza) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do Oracle (fonte automática), não do PDF manual.",
+      tooltip: "Ganhos Indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do Oracle (fonte automática), não do PDF manual.",
     },
     {
       label: "Revisões",

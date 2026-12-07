@@ -182,7 +182,7 @@ describe("colunas-estoque (catálogo)", () => {
 
   it("as 9 colunas novas existem, no formato moeda/soma e lêem o campo certo", () => {
     const casos: [ColunaKey, string, number | null][] = [
-      ["valoriza", "Valoriza (bônus fábrica)", 123],
+      ["valoriza", "Valoriza (ganhos indiretos)", 123],
       ["custo_revisoes", "Revisões", 456],
       ["custo_forplan", "Forplan", 10],
       ["custo_holdback", "HoldBack", 11],
