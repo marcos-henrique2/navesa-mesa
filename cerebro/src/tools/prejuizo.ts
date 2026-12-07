@@ -272,6 +272,19 @@ export function taxasDaFrota(vs: VeiculoParsed[]) {
   return { floor_plan_por_real_dia: mediana(fp), despesas_por_real_dia: mediana(dg), carros_base_floor_plan: fp.length };
 }
 
+/**
+ * Taxa da frota em unidade legível (a por R$ 1/dia é ~0,0001 e sumiria no arredondamento de
+ * 2 casas das tools): R$ por dia para cada R$ 100 mil de aquisição.
+ */
+export function taxaFrotaLegivel(f: ReturnType<typeof taxasDaFrota>) {
+  const por100mil = (x: number | null) => (x == null ? null : x * 100_000);
+  return {
+    floor_plan_dia_por_100mil_aquisicao: por100mil(f.floor_plan_por_real_dia),
+    despesas_dia_por_100mil_aquisicao: por100mil(f.despesas_por_real_dia),
+    carros_base_floor_plan: f.carros_base_floor_plan,
+  };
+}
+
 type TaxaDiaria = {
   floor_plan_dia: number;
   despesas_dia: number;
@@ -429,7 +442,7 @@ export function analisarEstoque(args: ArgsPrejuizo, ctx: ContextoTool) {
       viram_prejuizo_no_horizonte: avaliados.filter((a) => a.status === "vira_prejuizo_no_horizonte").length,
       custo_acima_da_fipe: avaliados.filter((a) => a.status === "custo_acima_da_fipe").length,
       horizonte_dias: H,
-      taxa_frota: frota,
+      taxa_frota: taxaFrotaLegivel(frota),
     },
   };
 }

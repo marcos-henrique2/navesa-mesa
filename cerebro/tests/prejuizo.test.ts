@@ -15,6 +15,7 @@ import { montarCustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
 import { prepararDatasetsDeLinhas, type LinhasBrutas } from "@/lib/data/preparar-datasets";
 import { TOOLS } from "@cerebro/tools";
 import { montarPlanilha, slugArquivo } from "@cerebro/tools/exportar";
+import { taxasDaFrota } from "@cerebro/tools/prejuizo";
 import { gerarCsv, gerarXlsx, somarTotais, type Planilha } from "@cerebro/export/planilha";
 import { RepoArquivos } from "@cerebro/web/arquivos";
 import type { InfoArquivo } from "@cerebro/contrato";
@@ -143,6 +144,18 @@ test("prejuízo estoque: custo e lucro bruto ao centavo de montarCustoEstoqueVie
   // soma do prejuízo se vender pelo anunciado = − Σ lucro dos no_prejuizo (view oficial)
   const noPrej = d.veiculos.map((x) => montarCustoEstoqueView(x)).filter((x) => x && x.lucro_bruto < 0);
   assert.equal(e.resumo.prejuizo_se_vender_pelo_anunciado, r2(-noPrej.reduce((a, x) => a + (x?.lucro_bruto ?? 0), 0)));
+});
+
+test("prejuízo estoque: taxa_frota em R$/dia por R$ 100 mil de aquisição (não some no arredondamento)", async () => {
+  const t = tabelas();
+  const r = await prejuizo({ escopo: "estoque", limite: 100 }, t);
+  const tf = (r.estoque as { resumo: Obj }).resumo.taxa_frota as Obj;
+  const bruta = taxasDaFrota(datasetsTela(t).veiculos);
+  assert.ok(bruta.floor_plan_por_real_dia != null && bruta.floor_plan_por_real_dia < 0.005, "a taxa por R$ 1 arredondaria para 0");
+  assert.ok((tf.floor_plan_dia_por_100mil_aquisicao as number) > 0);
+  assert.equal(tf.floor_plan_dia_por_100mil_aquisicao, r2(bruta.floor_plan_por_real_dia * 100_000));
+  assert.equal(tf.carros_base_floor_plan, bruta.carros_base_floor_plan);
+  assert.ok(!("floor_plan_por_real_dia" in tf));
 });
 
 test("prejuízo: premissas separam canônico × estimado e citam a taxa diária derivada", async () => {
