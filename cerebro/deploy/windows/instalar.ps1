@@ -61,8 +61,8 @@ Invoke-Externo 'icacls.exe' @($Script:Dados, '/grant', "*$($sid):(RX)", '/Q') 'P
 
 New-Item -ItemType Directory -Force -Path $Script:App, $Script:Releases, $Script:PastaServico | Out-Null
 Set-AclExata $Script:App ($adm + "*$($sid):(OI)(CI)RX")
-# WinSW grava o .wrapper.log ao lado do exe; os logs do app vão para ProgramData\...\logs.
-Set-AclExata $Script:PastaServico ($adm + "*$($sid):(OI)(CI)M")
+# Só leitura: o WinSW grava os logs (inclusive o do wrapper) em <logpath> = ProgramData\...\logs.
+Set-AclExata $Script:PastaServico ($adm + "*$($sid):(OI)(CI)RX")
 Write-Ok 'Pastas prontas.'
 
 # ---------------------------------------------------------------- 3. cerebro.env
@@ -80,6 +80,11 @@ Set-AclExata $Script:ArquivoEnv @("$($Script:SidSystem):F", "$($Script:SidAdmins
 if (-not (Get-ValorEnv 'CEREBRO_SESSAO_SEGREDO')) {
   Set-ValorEnv 'CEREBRO_SESSAO_SEGREDO' (New-SegredoAleatorio 32)
   Write-Ok 'Segredo da sessao gerado.'
+}
+# O servidor confere o cabecalho Host (DNS rebinding): com nome DNS, ele tambem precisa valer.
+if ($NomeDns -and -not (Get-ValorEnv 'CEREBRO_HOSTS_PERMITIDOS')) {
+  Set-ValorEnv 'CEREBRO_HOSTS_PERMITIDOS' "${Ip}:${Porta},${NomeDns}:${Porta}"
+  Write-Ok "Enderecos aceitos: ${Ip}:${Porta} e ${NomeDns}:${Porta}."
 }
 if (-not (Get-ValorEnv 'CEREBRO_SENHA_HASH')) {
   Write-Host '    Escolha a senha da tela de login do cerebro (minimo 10 caracteres).'

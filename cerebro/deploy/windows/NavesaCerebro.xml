@@ -12,7 +12,8 @@
 
   <executable>__NODE__</executable>
   <!-- "atual" é uma junction para a versão em uso (releases\AAAAMMDD-HHMMSS), trocada pelo atualizar.ps1. -->
-  <arguments>--env-file="__ENV__" "__APP__\atual\dist\server.js"</arguments>
+  <!-- Teto de heap: um bug/consulta gigante derruba (e o WinSW reinicia) em vez de comer a RAM do servidor. -->
+  <arguments>--max-old-space-size=1024 --env-file="__ENV__" "__APP__\atual\dist\server.js"</arguments>
   <workingdirectory>__APP__\atual</workingdirectory>
 
   <startmode>Automatic</startmode>
