@@ -63,9 +63,11 @@ export type VendaParsed = {
   financeira: string | null;
 
   /**
-   * Bônus/"Valoriza" da fábrica (CODIGO_CUSTO 620 "Ford Valoriza" ou 462
-   * "Bonus CVP" em NBS.VEICULOS_CUSTOS_ESPECIFICOS, somados por
-   * chassi_resumido+loja atual — ver scripts/sync-nbs/valoriza.ts). Sempre
+   * "Valoriza"/Ganhos Indiretos (todos os CODIGO_CUSTO com
+   * NBS.CUSTOS_ESPECIFICOS.TIPO = 11 em NBS.VEICULOS_CUSTOS_ESPECIFICOS —
+   * mesma coluna "Ganhos Indiretos" do relatório NBS "Custos de Veículos em
+   * Estoque" —, somados por chassi_resumido+loja atual — ver
+   * scripts/sync-nbs/valoriza.ts). Sempre
    * `number`, nunca `null`: ausência de bônus é um fato conhecido (zero), não
    * "não sabemos". Só o sync Oracle preenche o valor real; o parser manual de
    * XLSX (parseNbsVendasXlsx) não tem acesso a essa tabela e grava sempre 0.

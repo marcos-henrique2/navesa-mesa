@@ -1,43 +1,48 @@
 import type { Connection } from "oracledb";
 
 /**
- * "Valoriza" / "Bonus" — bônus que a fábrica/montadora dá quando um carro
- * usado entra no estoque (reduz o custo de aquisição efetivo). Hoje o
- * relatório "Vendas Usados Matriz" usava uma APROXIMAÇÃO ruim
- * (custo?.ganhos_indiretos, campo "Ganhos Indiretos" do NBS — 27% de erro
- * validado pelo Marcos). O valor CERTO vem de NBS.VEICULOS_CUSTOS_ESPECIFICOS
- * (55,9 milhões de linhas — cada linha é um "item de custo" aplicado a um
- * veículo via CHASSI_RESUMIDO+COD_EMPRESA, com CODIGO_CUSTO identificando o
- * tipo de custo).
+ * "Valoriza" / "Ganhos Indiretos" — créditos que abatem o custo de aquisição
+ * efetivo do carro (bônus de fábrica, ajustes, Venda+Ganhe, reembolsos etc.).
  *
- * "Programa de bônus/valoriza" usa códigos DIFERENTES por loja:
- *   - CODIGO_CUSTO = 620 ("Ford Valoriza") — lojas 2, 9, 26, 31, 32, 35
- *   - CODIGO_CUSTO = 462 ("Bonus CVP") — lojas 82, 86, 87, 89
- *   - nenhum código — demais lojas (71-Renault, 91-Geely, 3, 52, 54, 61, 93)
- *     genuinamente não têm esse programa (investigado exaustivamente:
- *     custos genéricos/automáticos delas são só operacional normal —
- *     lavagem, pintura, IPVA).
- * Somar os dois códigos juntos elimina a necessidade de decidir qual usar por
- * loja: o código que não se aplica àquela loja simplesmente não tem linha
- * pra aquele chassi, soma dá 0 naturalmente.
+ * FONTE DA VERDADE (decisão Marcos, 07/12/2026): a coluna "Ganhos Indiretos"
+ * do relatório manual NBS "Custos de Veículos em Estoque". Essa coluna é a
+ * soma de VALOR_FINAL em NBS.VEICULOS_CUSTOS_ESPECIFICOS de TODOS os
+ * CODIGO_CUSTO classificados com NBS.CUSTOS_ESPECIFICOS.TIPO = 11 (32 códigos
+ * hoje: 620 Ford Valoriza, 462 Bonus CVP, 510 Ajuste Novos, 249 Ajuste de
+ * Novos, 600 Venda+Ganhe, 602 Bonus Atacado, 608 Bonus Emplacamento, 619
+ * Ajuste Usados, 665 Reembolso de Multas, ...). A classificação é resolvida
+ * por subquery no Oracle — código novo cadastrado com TIPO=11 entra sozinho.
+ * Mesma técnica de TIPO=7/TIPO=9 em custos-estoque-detalhado.ts (CE.TIPO, não
+ * VCE.TIPO).
  *
- * Validado com match exato: placa SCR3B78 (Bronco Sport Wildtrak, loja 2)
- * tem SUM(VALOR_FINAL) WHERE CODIGO_CUSTO=620 = R$ 30.000, batendo
- * exatamente com o "Bonus" do relatório oficial NBS pra esse carro.
+ * Validado 07/12/2026 contra o PDF "Custos de Veículos em Estoque" (297
+ * carros, Navesa): TIPO=11 somado por CHASSI_RESUMIDO|LOJA_ATUAL bateu
+ * 297/297 ao centavo. A regra antiga (só CODIGO_CUSTO 620+462) batia 294/297
+ * (ex.: SDL6D60 PDF 37.266,76 vs 30.000; SCW3A48 1.500 vs 0; EOB3A65 3.500
+ * vs 0) — no estoque inteiro (~1.128 carros) 31 perdiam parte/todo o ganho.
  *
- * ⚠️ PERFORMANCE: NÃO fazer JOIN dessa tabela com a lista de veículos em
- * estoque no SQL — testado e ficou lento (60-150+s) pro JOIN por
- * CHASSI_RESUMIDO+COD_EMPRESA (~1.100 chassis). A query abaixo, filtrando só
- * por CODIGO_CUSTO (sem JOIN), responde em segundos — é uma fração pequena
- * dos 55,9 milhões de linhas. O cruzamento com os veículos é feito em
- * memória via Map (construirMapaValoriza + buscarValoriza), não em SQL.
+ * Histórico: o comentário anterior dizia que o campo "Ganhos Indiretos" do
+ * NBS tinha 27% de erro — aquilo comparava outra coisa (o campo usado como
+ * aproximação no relatório de vendas, não a coluna do relatório manual de
+ * estoque). Não vale mais como argumento contra TIPO=11.
+ *
+ * ⚠️ PERFORMANCE: NÃO fazer JOIN com NBS.VEICULOS (testado: 60-150+s pro
+ * JOIN por CHASSI_RESUMIDO+COD_EMPRESA). E NÃO trazer linhas cruas: todos os
+ * códigos TIPO=11 somam ~2,8 milhões de linhas (~18s, memória demais pro
+ * sync). A agregação (SUM/GROUP BY) é feita no Oracle — volta uma linha por
+ * chassi+empresa; o cruzamento com os veículos continua em memória via Map
+ * (construirMapaValoriza + buscarValoriza).
  */
-export const CODIGOS_CUSTO_VALORIZA = [620, 462] as const;
+export const TIPO_CUSTO_GANHOS_INDIRETOS = 11;
 
 export const SQL_SELECT_CUSTOS_VALORIZA = `
-  SELECT CHASSI_RESUMIDO, COD_EMPRESA, VALOR_FINAL
+  SELECT CHASSI_RESUMIDO, COD_EMPRESA, SUM(VALOR_FINAL) AS VALOR_FINAL
   FROM NBS.VEICULOS_CUSTOS_ESPECIFICOS
-  WHERE CODIGO_CUSTO IN (${CODIGOS_CUSTO_VALORIZA.join(", ")})
+  WHERE CODIGO_CUSTO IN (
+    SELECT CODIGO_CUSTO FROM NBS.CUSTOS_ESPECIFICOS WHERE TIPO = ${TIPO_CUSTO_GANHOS_INDIRETOS}
+  )
+    AND VALOR_FINAL <> 0
+  GROUP BY CHASSI_RESUMIDO, COD_EMPRESA
 `;
 
 export type LinhaCustoValoriza = {
@@ -58,10 +63,10 @@ export function chaveValoriza(chassiResumido: string, codEmpresa: number): strin
 
 /**
  * Constrói o Map chassi+empresa -> soma de VALOR_FINAL a partir das linhas
- * cruas de NBS.VEICULOS_CUSTOS_ESPECIFICOS (já filtradas por CODIGO_CUSTO IN
- * (620, 462) na query). Pode haver mais de uma linha por chassi+empresa
- * (uma linha por código de custo aplicável) — soma tudo. Função pura,
- * testável sem Oracle.
+ * de NBS.VEICULOS_CUSTOS_ESPECIFICOS (TIPO=11, já agregadas por
+ * chassi+empresa no SQL). Soma de novo por segurança: linhas repetidas da
+ * mesma chave (ex.: CHASSI_RESUMIDO com espaço que o trim unifica) somam em
+ * vez de sobrescrever. Função pura, testável sem Oracle.
  */
 export function construirMapaValoriza(linhas: LinhaCustoValoriza[]): Map<string, number> {
   const mapa = new Map<string, number>();
@@ -102,7 +107,7 @@ function asNum(v: unknown): number {
 }
 
 /**
- * Roda a query (sem JOIN, ver aviso de performance acima) contra o Oracle e
+ * Roda a query (agregada, sem JOIN — ver aviso de performance acima) contra o Oracle e
  * monta o Map pronto pra uso em mapearVeiculos/mapearVendas. Único ponto
  * desse módulo que toca o banco — o resto é lógica pura.
  */
