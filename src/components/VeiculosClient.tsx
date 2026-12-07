@@ -3,13 +3,12 @@
 /**
  * Wrapper client da página /veiculos.
  *
- * Razão de existir: a page.tsx é RSC e o banner Ford + tabela precisam
- * compartilhar estado leve ("modo prioridade Ford ativo") sem URL params
- * (não persiste, é por sessão e dispensável).
+ * Guarda o estado leve "modo prioridade Ford ativo" (sem URL params — não
+ * persiste, é por sessão e dispensável). O chip "Ford: N subprecificados" da
+ * faixa "Saúde dos dados" (dentro da tabela) dispara `handleAtivarFiltro`.
  */
 
 import { useCallback, useState } from "react";
-import { PrioridadeFordBanner } from "./PrioridadeFordBanner";
 import { VeiculosTable, type FiltrosPrioridade } from "./VeiculosTable";
 
 export function VeiculosClient() {
@@ -24,10 +23,5 @@ export function VeiculosClient() {
     });
   }, []);
 
-  return (
-    <div className="space-y-6">
-      <PrioridadeFordBanner onAtivarFiltro={handleAtivarFiltro} />
-      <VeiculosTable filtrosPrioridade={filtrosPrioridade} />
-    </div>
-  );
+  return <VeiculosTable filtrosPrioridade={filtrosPrioridade} onAtivarPrioridadeFord={handleAtivarFiltro} />;
 }

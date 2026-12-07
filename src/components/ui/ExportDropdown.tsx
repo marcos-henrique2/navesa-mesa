@@ -35,6 +35,10 @@ export type ExportDropdownProps = {
   title?: string;
   /** Alinhamento horizontal do menu. */
   align?: "left" | "right";
+  /** Esconde a seta (ex.: botão "⋯" só com ícone). */
+  hideChevron?: boolean;
+  /** aria-label do botão (obrigatório quando o trigger é só ícone). */
+  ariaLabel?: string;
 };
 
 export function ExportDropdown({
@@ -44,6 +48,8 @@ export function ExportDropdown({
   buttonClassName,
   title,
   align = "right",
+  hideChevron = false,
+  ariaLabel,
 }: ExportDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -73,6 +79,7 @@ export function ExportDropdown({
         onClick={() => !disabled && setOpen((o) => !o)}
         disabled={disabled}
         title={title}
+        aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         className={cn(
@@ -81,14 +88,14 @@ export function ExportDropdown({
         )}
       >
         {trigger}
-        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        {!hideChevron && <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />}
       </button>
 
       {open && (
         <div
           role="menu"
           className={cn(
-            "absolute top-full mt-1 z-30 w-60 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-lg",
+            "absolute top-full mt-1 z-30 w-64 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-lg",
             align === "right" ? "right-0" : "left-0",
           )}
         >

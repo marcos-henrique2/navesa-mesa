@@ -2,7 +2,6 @@ import { UploadDropzone } from "@/components/UploadDropzone";
 import { PageHeader } from "@/components/AppShell";
 import { BackupRestore } from "@/components/BackupRestore";
 import { MigrarParaSupabase } from "@/components/MigrarParaSupabase";
-import { ExportExcelButton } from "@/components/ExportExcelButton";
 
 export default function UploadPage() {
   return (
@@ -12,9 +11,6 @@ export default function UploadPage() {
         subtitle="Estoque, vendas e custos já chegam sozinhos do NBS a cada 2h. Use esta tela só se precisar subir um relatório na mão."
       />
       <div className="mx-auto max-w-7xl px-6 py-8">
-        <div className="mb-6">
-          <ExportExcelButton />
-        </div>
         <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-4">
           <UploadDropzone modo="estoque" />
           <UploadDropzone modo="vendas" />
