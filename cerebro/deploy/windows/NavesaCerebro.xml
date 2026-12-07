@@ -1,6 +1,6 @@
 <!--
   Modelo do serviço Windows do cérebro (WinSW v2.12.0). NÃO tem segredo: os segredos ficam em
-  C:\ProgramData\NavesaCerebro\segredos\cerebro.env, lido pelo próprio Node (--env-file).
+  C:\ProgramData\NavesaCerebro\segredos\cerebro.env, lido pelo próprio Node (opção env-file).
   O instalar.ps1 troca os marcadores __X__ e grava a cópia ao lado do NavesaCerebro.exe
   (C:\Projetos\navesa-cerebro-app\servico\). A conta do serviço (svc-cerebro) é definida pelo
   instalar.ps1 depois do install, para a senha da conta nunca ficar em arquivo.
