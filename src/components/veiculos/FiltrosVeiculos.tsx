@@ -127,19 +127,9 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
   const temFiltro = filtrosAtivos > 0;
 
   return (
-    <div className="space-y-3">
-      {/* Essenciais: sempre visíveis — busca, Loja, Marca, Situação, + Mais filtros, Limpar */}
+    <div className="space-y-3 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4">
+      {/* Essenciais: sempre visíveis */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full sm:w-auto">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" aria-hidden="true" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Placa, chassi, modelo, marca…"
-            aria-label="Buscar no estoque"
-            className="w-full sm:w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm"
-          />
-        </div>
         <Select
           label="Loja"
           value={filtroLoja}
@@ -181,7 +171,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           aria-controls="filtros-avancados-veiculos"
         >
           <SlidersHorizontal className="h-3 w-3" />
-          {avancadoOpen ? "− Menos filtros" : "+ Mais filtros"}
+          {avancadoOpen ? "▴ Ocultar" : "▾ Mais"} filtros
           {filtrosAvancadosAtivos > 0 && (
             <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
               +{filtrosAvancadosAtivos}
@@ -203,7 +193,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           aria-label="Limpar todos os filtros"
         >
           <FilterX className="h-3 w-3" />
-          Limpar
+          Limpar filtros
           {temFiltro && (
             <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
               {filtrosAtivos}
@@ -211,7 +201,21 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           )}
         </button>
 
+        <div className="relative ml-auto">
+          <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Placa, chassi, modelo, marca…"
+            className="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm"
+          />
+        </div>
       </div>
+
+      {/* Dica de bulk: sempre visível pra Marcos descobrir o checkbox */}
+      <p className="text-[11px] text-[var(--text-muted)]">
+        💡 Marque a caixa de seleção na 1ª coluna pra escolher vários carros e subir tudo de uma vez pra repasse.
+      </p>
 
       {/* Avançados: colapsáveis */}
       <div
