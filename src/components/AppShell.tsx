@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, X, ChevronLeft, ChevronRight, ChevronDown, LogOut, Loader2, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { DataGate } from "./DataGate";
 import { ThemeToggle } from "./ThemeToggle";
@@ -45,6 +45,19 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
   const [hidratado, setHidratado] = useState(false);
   // Uma consulta só pro rodapé (desktop + drawer mobile compartilham).
   const indicadorSync = useIndicadorSync();
+  const abrirMenuRef = useRef<HTMLButtonElement | null>(null);
+
+  // ESC fecha o drawer mobile e devolve o foco ao botão que o abriu.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      setOpen(false);
+      abrirMenuRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   // Hidrata do localStorage só após mount (post-hydration).
   useEffect(() => {
@@ -101,7 +114,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
       <div className="flex flex-1 flex-col min-w-0">
         {/* Topbar mobile (sidebar trigger + user) */}
         <header className="flex items-center gap-3 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-3 md:hidden">
-          <button onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-1.5 text-[var(--text-body)] hover:bg-[var(--bg-muted)]"><Menu className="h-5 w-5" /></button>
+          <button ref={abrirMenuRef} onClick={() => setOpen(true)} aria-label="Abrir menu" aria-expanded={open} className="rounded-md p-1.5 text-[var(--text-body)] hover:bg-[var(--bg-muted)]"><Menu className="h-5 w-5" /></button>
           <span className="font-semibold text-[var(--text-strong)]">Navesa Mesa</span>
           <div className="ml-auto flex items-center gap-1"><ThemeToggle /><UserMenu /></div>
         </header>
