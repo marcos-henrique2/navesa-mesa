@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 // Calculator (ícone do item "Precificar") removido daqui junto com o item de nav comentado abaixo — reimporte se reativar.
-import { LayoutDashboard, Car, TrendingUp, Building2, Upload, Menu, X, Sparkles, History, ChevronLeft, ChevronRight, LogOut, Loader2, Search, LineChart, Repeat, Users, BarChart3, ClipboardCheck, MessageSquare } from "lucide-react";
+import { LayoutDashboard, Car, TrendingUp, Building2, Upload, Menu, X, Sparkles, ChevronLeft, ChevronRight, LogOut, Loader2, Search, LineChart, Repeat, Users, BarChart3, ClipboardCheck, MessageSquare } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { DataGate } from "./DataGate";
@@ -45,7 +45,6 @@ const NAV: NavItem[] = [
   // reimporte `Calculator` de "lucide-react" acima.
   // { href: "/precificar", label: "Precificar", icon: <Calculator className="h-4 w-4" />, match: (p) => p.startsWith("/precificar") },
   { href: "/leads", label: "Leads", icon: <Users className="h-4 w-4" />, match: (p) => p.startsWith("/leads") },
-  { href: "/historico", label: "Histórico", icon: <History className="h-4 w-4" />, match: (p) => p.startsWith("/historico") },
   // Chat IA (cérebro Claude, docs/arquitetura/cerebro-claude.md): só aparece com
   // CHAT_BACKEND=cerebro|auto (prop `chatHabilitado`, ver filtro em SidebarContent).
   { href: "/chat", label: "Chat IA", icon: <MessageSquare className="h-4 w-4" />, match: (p) => p.startsWith("/chat") },

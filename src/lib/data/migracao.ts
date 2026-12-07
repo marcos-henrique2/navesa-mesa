@@ -16,13 +16,12 @@ import type { CustoDetalhado } from "@/lib/parsers/nbs-custos-xls";
 import type { VeiculoParsed, SnapshotMeta } from "@/lib/parsers/nbs-xlsx";
 import type { StatusCautelar } from "@/lib/inventory/cautelar";
 import type { BatchResult } from "@/lib/fipe/batch";
-import type { Snapshot } from "@/lib/storage/snapshots";
 import { upsertVendas, contarVendas } from "./vendas";
 import { upsertCustos, contarCustos } from "./custos";
 import { inserirEstoqueSnapshot, contarVeiculosAtual } from "./veiculos";
 import { upsertCautelaresEmLote, contarCautelares } from "./cautelar";
 import { saveBatchToSupabase, contarBatchFipe } from "./fipe-batch";
-import { upsertKpiSnapshot, contarKpiSnapshots } from "./kpi-snapshots";
+import { upsertKpiSnapshot, contarKpiSnapshots, type Snapshot } from "./kpi-snapshots";
 import { inserirMensagem, contarChatMessages } from "./chat";
 
 const INV_KEY = "navesa-mesa:inventory-v1";

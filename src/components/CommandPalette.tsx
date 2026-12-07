@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Car, ShoppingCart, Upload, BarChart3, MessageSquare, Sparkles, History } from "lucide-react";
+import { Search, Car, ShoppingCart, Upload, BarChart3, MessageSquare, Sparkles } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 
 type ResultItem =
@@ -15,7 +15,6 @@ const ATALHOS: ResultItem[] = [
   { tipo: "atalho", rota: "/upload", label: "Upload de relatórios", icone: <Upload className="h-4 w-4" /> },
   { tipo: "atalho", rota: "/vendas", label: "Análise de vendas", icone: <BarChart3 className="h-4 w-4" /> },
   { tipo: "atalho", rota: "/insights", label: "Insights operacionais", icone: <Sparkles className="h-4 w-4" /> },
-  { tipo: "atalho", rota: "/historico", label: "Histórico de snapshots", icone: <History className="h-4 w-4" /> },
   { tipo: "atalho", rota: "/chat", label: "Chat IA", icone: <MessageSquare className="h-4 w-4" /> },
 ];
 
