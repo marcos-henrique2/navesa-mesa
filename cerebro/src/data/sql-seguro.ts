@@ -6,12 +6,13 @@
  *      default_transaction_read_only, statement_timeout 15 s, connection limit 5; migration 051).
  *   2. Transação: BEGIN READ ONLY; SET LOCAL statement_timeout '8s'; SET LOCAL lock_timeout '1s';
  *      sempre ROLLBACK no fim. Pool próprio (max 2), separado do loader do cache.
- *   3. Allowlist de relações: EXPLAIN (FORMAT JSON) antes de rodar; toda relação do plano tem
+ *   3. Allowlist de relações: EXPLAIN (VERBOSE, FORMAT JSON) antes de rodar; toda relação do plano tem
  *      de estar no catálogo (tools/catalogo-dados.ts). Erro legível para o modelo.
  *   4. Forma: um único SELECT/WITH, sem palavras de escrita/sessão nem funções perigosas.
  *      É conveniência para dar erro claro ANTES de tocar no banco; NÃO é a defesa.
  *
- * Tamanho: `select * from (<sql>) q limit N+1` (padrão 500) e no máximo 200 KB de JSON, com
+ * Tamanho: limitado NO BANCO (sqlEmbrulhado): até N+1 linhas (padrão 500), cada linha cortada em
+ * left(json, teto) e no máximo 200 KB no total, com
  * `truncado`. Log: só hash e tamanho do SQL, duração e linhas (nunca o SQL nem o resultado).
  */
 import { createHash } from "node:crypto";
@@ -71,14 +72,20 @@ const FUNCOES_PROIBIDAS = [
 /**
  * Remove literais ('...', "...", $tag$...$tag$) e comentários, preservando o resto.
  * Literais viram `''` (para as checagens de palavra não casarem dentro de texto).
- * Identificador entre aspas vira `"q"`.
+ * Identificador entre aspas vira `"q"` (modo "q", para as palavras proibidas não casarem com
+ * um alias como "delete") ou o conteúdo em minúsculas SEM aspas (modo "conteudo", para a
+ * checagem de funções pegar `"pg_sleep"(1)`). `U&"..."`/`U&'...'` (escapes Unicode, que
+ * esconderiam um nome) são recusados.
  */
-export function semLiteraisEComentarios(sql: string): string {
+export function semLiteraisEComentarios(sql: string, identificadores: "q" | "conteudo" = "q"): string {
   let out = "";
   let i = 0;
   while (i < sql.length) {
     const ch = sql[i];
     const prox = sql[i + 1];
+    if ((ch === "u" || ch === "U") && prox === "&" && (sql[i + 2] === '"' || sql[i + 2] === "'")) {
+      throw new ErroSql("sql_proibido", "Texto/identificador com U& (escape Unicode) não é aceito.");
+    }
     if (ch === "-" && prox === "-") {
       const fim = sql.indexOf("\n", i);
       i = fim < 0 ? sql.length : fim;
@@ -105,10 +112,17 @@ export function semLiteraisEComentarios(sql: string): string {
       continue;
     }
     if (ch === '"') {
-      const fim = sql.indexOf('"', i + 1);
-      if (fim < 0) throw new ErroSql("sql_invalido", "Identificador entre aspas duplas sem fechamento.");
-      out += '"q"';
-      i = fim + 1;
+      let j = i + 1;
+      let conteudo = "";
+      while (j < sql.length) {
+        if (sql[j] === '"' && sql[j + 1] === '"') { conteudo += '"'; j += 2; continue; }
+        if (sql[j] === '"') break;
+        conteudo += sql[j];
+        j++;
+      }
+      if (j >= sql.length) throw new ErroSql("sql_invalido", "Identificador entre aspas duplas sem fechamento.");
+      out += identificadores === "q" ? '"q"' : ` ${conteudo.toLowerCase()}`;
+      i = j + 1;
       continue;
     }
     if (ch === "$" && /[A-Za-z_$]/.test(prox ?? "") && /^\$[A-Za-z_]*\$/.test(sql.slice(i))) {
@@ -141,8 +155,10 @@ export function validarFormaSql(sqlBruto: string): string {
       throw new ErroSql("sql_proibido", `Comando não permitido (${p.toUpperCase()}): o acesso é somente leitura.`);
     }
   }
+  // Funções: com o conteúdo dos identificadores entre aspas ("pg_sleep"(1) = pg_sleep(1)).
+  const comIdent = semLiteraisEComentarios(sql, "conteudo").toLowerCase();
   for (const f of FUNCOES_PROIBIDAS) {
-    if (new RegExp(`\\b${f}[a-z_]*\\s*\\(`).test(baixo)) throw new ErroSql("sql_proibido", `Função não permitida (${f}).`);
+    if (new RegExp(`\\b${f}[a-z_]*\\s*\\(`).test(comIdent)) throw new ErroSql("sql_proibido", `Função não permitida (${f}).`);
   }
   if (/\bfor\s+(no\s+key\s+)?(update|share|key\s+share)\b/.test(baixo)) {
     throw new ErroSql("sql_proibido", "Bloqueio de linhas (FOR UPDATE/SHARE) não é permitido.");
@@ -150,7 +166,11 @@ export function validarFormaSql(sqlBruto: string): string {
   return sql;
 }
 
-/** Relações (schema.tabela) tocadas por um plano `EXPLAIN (FORMAT JSON)`. */
+/**
+ * Relações (schema.tabela) tocadas por um plano `EXPLAIN (VERBOSE, FORMAT JSON)`.
+ * O Postgres só põe "Schema" no nó com VERBOSE. Nó com "Relation Name" e sem "Schema" =
+ * plano em formato inesperado → recusa (fail-closed), nunca presume `public`.
+ */
 export function relacoesDoPlano(plano: unknown): { schema: string; nome: string }[] {
   const out: { schema: string; nome: string }[] = [];
   const visitar = (n: unknown) => {
@@ -158,7 +178,10 @@ export function relacoesDoPlano(plano: unknown): { schema: string; nome: string 
     if (!n || typeof n !== "object") return;
     const o = n as Record<string, unknown>;
     if (typeof o["Relation Name"] === "string") {
-      out.push({ schema: typeof o["Schema"] === "string" ? o["Schema"] : "public", nome: o["Relation Name"] });
+      if (typeof o["Schema"] !== "string") {
+        throw new ErroSql("tabela_nao_permitida", "Não consegui conferir as tabelas da consulta (plano sem schema).");
+      }
+      out.push({ schema: o["Schema"], nome: o["Relation Name"] });
     }
     for (const v of Object.values(o)) if (v && typeof v === "object") visitar(v);
   };
@@ -177,6 +200,26 @@ export type DepsSql = {
   permitidas: ReadonlySet<string>;
   log?: (msg: string, campos: Record<string, unknown>) => void;
 };
+
+/** Teto de uma linha (em caracteres de JSON) que sai do banco. */
+export const SQL_MAX_LINHA_CHARS = 1024 * 1024;
+
+/**
+ * Embrulha o SQL para o TAMANHO ser limitado no banco, não no Node (célula gigante não
+ * estoura a memória do serviço): cada linha volta como `row_to_json(...)::text` cortado em
+ * `left(…, teto)` (json, não jsonb: mantém a ordem das colunas), com o tamanho real em bytes
+ * e um acumulado; linhas depois de `maxBytes` nem saem do banco. O Node só confere e para.
+ */
+export function sqlEmbrulhado(sql: string, maxLinhas: number, maxBytes: number): string {
+  const teto = Math.min(maxBytes, SQL_MAX_LINHA_CHARS);
+  return [
+    "select j, n, cortada from (",
+    `  select left(t, ${teto}) as j, octet_length(t) as n, char_length(t) > ${teto} as cortada,`,
+    "         sum(octet_length(t)) over (rows between unbounded preceding and current row) as acumulado",
+    `  from (select row_to_json(consulta)::text as t from (${sql}\n) as consulta limit ${maxLinhas + 1}) as linhas`,
+    `) as w where acumulado - n < ${maxBytes}`,
+  ].join("\n");
+}
 
 export function hashSql(sql: string): string {
   return createHash("sha256").update(sql, "utf8").digest("hex").slice(0, 12);
@@ -211,10 +254,11 @@ export async function executarConsultaSegura(deps: DepsSql, sqlBruto: string, li
 
     let plano: unknown;
     try {
-      plano = (await cli.query(`EXPLAIN (FORMAT JSON) ${sql}`)).rows[0]?.["QUERY PLAN"];
+      plano = (await cli.query(`EXPLAIN (VERBOSE, FORMAT JSON) ${sql}`)).rows[0]?.["QUERY PLAN"];
     } catch (err) {
       throw erroDoBanco(err);
     }
+    if (!Array.isArray(plano)) throw new ErroSql("tabela_nao_permitida", "Não consegui conferir as tabelas da consulta (plano vazio).");
     const fora = relacoesDoPlano(plano).filter((r) => r.schema !== "public" || !deps.permitidas.has(r.nome));
     if (fora.length > 0) {
       const nomes = [...new Set(fora.map((r) => (r.schema === "public" ? r.nome : `${r.schema}.${r.nome}`)))];
@@ -223,7 +267,7 @@ export async function executarConsultaSegura(deps: DepsSql, sqlBruto: string, li
 
     let r: Awaited<ReturnType<ClienteSql["query"]>>;
     try {
-      r = await cli.query(`select * from (${sql}\n) as consulta limit ${maxLinhas + 1}`);
+      r = await cli.query(sqlEmbrulhado(sql, maxLinhas, maxBytes));
     } catch (err) {
       throw erroDoBanco(err);
     }
@@ -233,12 +277,14 @@ export async function executarConsultaSegura(deps: DepsSql, sqlBruto: string, li
     let motivo: ResultadoSql["motivo_truncado"] = null;
     for (const row of r.rows) {
       if (linhas.length >= maxLinhas) { motivo = "limite_linhas"; break; }
-      const tam = Buffer.byteLength(JSON.stringify(row)) + 1;
-      if (bytes + tam > maxBytes) { motivo = "limite_bytes"; break; }
-      bytes += tam;
-      linhas.push(row);
+      const json = typeof row.j === "string" ? row.j : "{}";
+      const tam = Number(row.n);
+      // Linha cortada pelo left() no banco (célula gigante) ou acima do total: para aqui.
+      if (row.cortada === true || !Number.isFinite(tam) || bytes + tam + 1 > maxBytes) { motivo = "limite_bytes"; break; }
+      bytes += tam + 1;
+      linhas.push(JSON.parse(json) as Record<string, unknown>);
     }
-    const colunas = r.fields?.map((f) => f.name) ?? Object.keys(r.rows[0] ?? {});
+    const colunas = Object.keys(linhas[0] ?? {});
     deps.log?.("consulta_sql", { sqlHash: hashSql(sql), sqlChars: sql.length, ms: Date.now() - t0, linhas: linhas.length, truncado: motivo });
     return { origem: "sql_bruto", colunas, linhas, qt_linhas: linhas.length, truncado: motivo !== null, motivo_truncado: motivo };
   } catch (err) {

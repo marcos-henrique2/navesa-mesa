@@ -49,6 +49,7 @@ export const consultaSql = definirTool({
   entrada: {
     sql: z.string().min(1).max(SQL_MAX_CHARS).describe("Um único SELECT ou WITH … SELECT, sem ';' no meio."),
   },
+  bruto: true,
   async executar(args, ctx) {
     const sql = ctx.servicos?.sql;
     if (!sql) return { erro: "sql_indisponivel", mensagem: "Consulta SQL não está disponível neste canal." };

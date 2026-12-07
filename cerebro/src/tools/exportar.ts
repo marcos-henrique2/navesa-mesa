@@ -18,7 +18,8 @@ import { gerarCsv, gerarXlsx, somarTotais, type ColunaPlanilha, type Planilha } 
 
 /** Teto de linhas exportadas por SQL (doc §3.1). */
 export const EXPORT_SQL_MAX_LINHAS = 50_000;
-const EXPORT_SQL_MAX_BYTES = 60 * 1024 * 1024;
+/** Teto do resultado em bytes (cortado no banco: ver sqlEmbrulhado). */
+const EXPORT_SQL_MAX_BYTES = 20 * 1024 * 1024;
 
 export const FONTES_EXPORTACAO = [
   "carros_parados",

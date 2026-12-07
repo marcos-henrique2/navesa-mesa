@@ -131,7 +131,8 @@ function numeroBr(v: number): string {
 function celulaCsv(v: unknown, formato: FormatoColuna): string {
   if (v == null) return "";
   let s: string;
-  if (typeof v === "number") s = formato === "inteiro" || formato === "km" ? String(v) : numeroBr(v);
+  // texto = valor bruto (ex.: consulta_sql): sem arredondar, só a vírgula decimal.
+  if (typeof v === "number") s = formato === "inteiro" || formato === "km" ? String(v) : formato === "texto" ? String(v).replace(".", ",") : numeroBr(v);
   else if (typeof v === "boolean") s = v ? "sim" : "não";
   else if (formato === "data" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) s = `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}`;
   else s = typeof v === "string" ? v : JSON.stringify(v);

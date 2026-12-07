@@ -19,6 +19,8 @@ export function definirTool<S extends z.ZodRawShape>(def: {
   descricao: string;
   entrada: S;
   executar: (args: z.output<z.ZodObject<S>>, ctx: ContextoTool) => unknown;
+  /** Não arredonda a saída (dado bruto do banco, ex.: consulta_sql). */
+  bruto?: boolean;
 }): ToolNavesa {
   const schema = z.object(def.entrada).strict();
   return {
@@ -27,7 +29,8 @@ export function definirTool<S extends z.ZodRawShape>(def: {
     entrada: def.entrada,
     executar: (input, ctx) => {
       const r = def.executar(schema.parse(input ?? {}), ctx);
-      return r instanceof Promise ? r.then(arredondar) : arredondar(r);
+      const pos = def.bruto ? <T>(x: T) => x : arredondar;
+      return r instanceof Promise ? r.then(pos) : pos(r);
     },
   };
 }

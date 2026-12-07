@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  ErroSql, SQL_MAX_LINHAS, executarConsultaSegura, relacoesDoPlano, validarFormaSql,
+  ErroSql, SQL_MAX_BYTES, SQL_MAX_LINHAS, executarConsultaSegura, relacoesDoPlano, sqlEmbrulhado, validarFormaSql,
   type ClienteSql, type DepsSql,
 } from "@cerebro/data/sql-seguro";
 import { CATALOGO, relacoesPermitidas } from "@cerebro/tools/catalogo-dados";
@@ -41,10 +41,16 @@ function clienteFalso(responder: (sql: string) => { rows: Record<string, unknown
 
 const erroPg = (code: string, message = "erro") => Object.assign(new Error(message), { code });
 
+/** Linhas no formato do SELECT embrulhado (sqlEmbrulhado): {j: json da linha, n: bytes, cortada}. */
+const embrulhadas = (linhas: Record<string, unknown>[]) =>
+  linhas.map((l) => { const j = JSON.stringify(l); return { j, n: String(Buffer.byteLength(j)), cortada: false }; });
+
+const EMBRULHO = "select j, n, cortada from (";
+
 function padrao(planoRels: string[], linhas: Record<string, unknown>[] = [{ n: 1 }]) {
   return (sql: string) => {
-    if (sql.startsWith("EXPLAIN")) return { rows: [{ "QUERY PLAN": plano(...planoRels) }] };
-    if (sql.startsWith("select * from (")) return { rows: linhas, fields: Object.keys(linhas[0] ?? { n: 1 }).map((name) => ({ name })) };
+    if (sql.startsWith("EXPLAIN (VERBOSE, FORMAT JSON) ")) return { rows: [{ "QUERY PLAN": plano(...planoRels) }] };
+    if (sql.startsWith(EMBRULHO)) return { rows: embrulhadas(linhas) };
     return { rows: [] };
   };
 }
@@ -119,8 +125,8 @@ test("sql: sequência BEGIN READ ONLY → SET LOCAL timeouts → EXPLAIN → SEL
     "BEGIN READ ONLY",
     "SET LOCAL statement_timeout = '8s'",
     "SET LOCAL lock_timeout = '1s'",
-    "EXPLAIN (FORMAT JSON) select placa, count(*) as qt from vendas group by placa",
-    `select * from (select placa, count(*) as qt from vendas group by placa\n) as consulta limit ${SQL_MAX_LINHAS + 1}`,
+    "EXPLAIN (VERBOSE, FORMAT JSON) select placa, count(*) as qt from vendas group by placa",
+    sqlEmbrulhado("select placa, count(*) as qt from vendas group by placa", SQL_MAX_LINHAS, SQL_MAX_BYTES),
     "ROLLBACK",
   ]);
   assert.equal(f.liberados(), 1);
@@ -135,7 +141,7 @@ test("sql: tabela fora do catálogo (leads, auth.users, custos_estoque_detalhado
     const e = await recusa(executarConsultaSegura(f.deps, `select * from vendas join ${rel} on true`));
     assert.equal(e.codigo, "tabela_nao_permitida");
     assert.match(e.message, new RegExp(rel));
-    assert.ok(!f.log.some((s) => s.startsWith("select * from (")), "SELECT não podia rodar");
+    assert.ok(!f.log.some((s) => s.startsWith(EMBRULHO)), "SELECT não podia rodar");
     assert.equal(f.log.at(-1), "ROLLBACK");
     assert.equal(f.liberados(), 1);
   }
@@ -158,7 +164,7 @@ test("sql: coluna sem GRANT (cliente_nome) → 42501 vira sem_permissao legível
 test("sql: consulta lenta (57014 statement_timeout) vira consulta_lenta e a conexão volta ao pool", async () => {
   const f = clienteFalso((sql) => {
     if (sql.startsWith("EXPLAIN")) return { rows: [{ "QUERY PLAN": plano("vendas") }] };
-    if (sql.startsWith("select * from (")) return erroPg("57014", "canceling statement due to statement timeout");
+    if (sql.startsWith(EMBRULHO)) return erroPg("57014", "canceling statement due to statement timeout");
     return { rows: [] };
   });
   const e = await recusa(executarConsultaSegura(f.deps, "select * from vendas v1, vendas v2"));
@@ -197,6 +203,61 @@ test("sql: logs só com hash/tamanho/tempo/linhas (nunca o SQL nem os dados)", a
 test("relacoesDoPlano: percorre Plans aninhados e InitPlan/SubPlan", () => {
   const p = [{ Plan: { Plans: [{ "Relation Name": "vendas", Schema: "public" }, { Plans: [{ "Relation Name": "lojas", Schema: "public" }] }] } }];
   assert.deepEqual(relacoesDoPlano(p).map((r) => r.nome).sort(), ["lojas", "vendas"]);
+});
+
+test("relacoesDoPlano: nó com Relation Name e sem Schema (plano sem VERBOSE) → recusa, nunca presume public", () => {
+  assert.throws(() => relacoesDoPlano([{ Plan: { "Relation Name": "users" } }]), (e: ErroSql) => e.codigo === "tabela_nao_permitida");
+});
+
+test("sql: plano sem Schema → tabela_nao_permitida e o SELECT não roda", async () => {
+  const f = clienteFalso((sql) => sql.startsWith("EXPLAIN")
+    ? { rows: [{ "QUERY PLAN": [{ Plan: { "Relation Name": "users" } }] }] }
+    : { rows: [] });
+  const e = await recusa(executarConsultaSegura(f.deps, "select * from users"));
+  assert.equal(e.codigo, "tabela_nao_permitida");
+  assert.ok(!f.log.some((s) => s.startsWith(EMBRULHO)));
+  const vazio = clienteFalso((sql) => (sql.startsWith("EXPLAIN") ? { rows: [] } : { rows: [] }));
+  assert.equal((await recusa(executarConsultaSegura(vazio.deps, "select 1"))).codigo, "tabela_nao_permitida");
+});
+
+test("sql: função perigosa com nome entre aspas (\"pg_sleep\"(1)) e identificador U&\"…\" recusados", () => {
+  for (const sql of [`select "pg_sleep"(1)`, `select "PG_SLEEP" (1)`, `select "lo_import"('x')`, `select "set_config"('a','b',false)`]) {
+    assert.throws(() => validarFormaSql(sql), (e: ErroSql) => e.codigo === "sql_proibido", sql);
+  }
+  assert.throws(() => validarFormaSql(`select U&"\\0070g_sleep"(1)`), (e: ErroSql) => e.codigo === "sql_proibido");
+  assert.throws(() => validarFormaSql(`select u&'\\0041' as x`), (e: ErroSql) => e.codigo === "sql_proibido");
+  // identificador entre aspas comum continua valendo
+  assert.ok(validarFormaSql(`select "placa", "valor_venda" as "pg_sleep" from vendas`));
+});
+
+test("sql: tamanho limitado no banco: embrulho com row_to_json + left + limit N+1 + acumulado", () => {
+  const e = sqlEmbrulhado("select 1", 500, 200 * 1024);
+  assert.match(e, /row_to_json\(consulta\)::text/);
+  assert.match(e, /left\(t, 204800\)/);
+  assert.match(e, /limit 501/);
+  assert.match(e, /acumulado - n < 204800/);
+  // teto por linha nunca passa de 1 MiB, mesmo com maxBytes maior (exportação)
+  assert.match(sqlEmbrulhado("select 1", 100, 20 * 1024 * 1024), /left\(t, 1048576\)/);
+});
+
+test("sql: linha cortada no banco (célula gigante) → para com limite_bytes, mantém as anteriores", async () => {
+  const f = clienteFalso((sql) => {
+    if (sql.startsWith("EXPLAIN")) return { rows: [{ "QUERY PLAN": plano("vendas") }] };
+    if (sql.startsWith(EMBRULHO)) return { rows: [...embrulhadas([{ a: 1 }]), { j: "{\"a\":\"xxxx", n: "99999999", cortada: true }] };
+    return { rows: [] };
+  });
+  const r = await executarConsultaSegura(f.deps, "select a from vendas");
+  assert.deepEqual(r.linhas, [{ a: 1 }]);
+  assert.equal(r.truncado, true);
+  assert.equal(r.motivo_truncado, "limite_bytes");
+});
+
+test("tool consulta_sql: payload bruto não é arredondado (1.23456 continua 1.23456)", async () => {
+  const snap = await snapshotPadrao();
+  const r = await TOOLS.consulta_sql.executar({ sql: "select 1" }, contexto(snap, {
+    servicos: { sql: async () => ({ origem: "sql_bruto", colunas: ["v"], linhas: [{ v: 1.23456 }], qt_linhas: 1, truncado: false, motivo_truncado: null }) },
+  })) as { linhas: { v: number }[] };
+  assert.equal(r.linhas[0].v, 1.23456);
 });
 
 test("tool consulta_sql: ErroSql vira {erro, mensagem} e sucesso traz o aviso de margem canônica", async () => {
