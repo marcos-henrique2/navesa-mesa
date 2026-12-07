@@ -1,13 +1,9 @@
 "use client";
 
 /**
- * PRIORIDADE FORD — Fase C
+ * BANNER DE PRIORIDADE FORD — Fase C
  *
- * Desde 07/12/2026 não é mais um banner: vira o chip "Ford: N subprecificados"
- * da faixa "Saúde dos dados" em /veiculos (SaudeDadosChips), que abre o
- * detalhe por loja + "Ver lista filtrada". Aqui ficam o hook e o card da loja.
- *
- * Destaca os carros subprecificados das 2 lojas Ford
+ * Destaca no topo de /veiculos os carros subprecificados das 2 lojas Ford
  * que concentram a maior perda histórica (CIAASA FORD + NAVESA FORD AEROPORTO,
  * ~70% da perda detectada pelo Alex).
  *
@@ -15,12 +11,13 @@
  *   - Roda diagnóstico em lote nos veículos das lojas-alvo
  *   - Conta carros com status subprecificado / subprecificado_grave / negativo
  *   - Soma R$ "na mesa" = Σ (precoEsperado - precoAtual) dos subprec
- *   - Some quando totalCarros === 0
+ *   - Some quando totalCarros === 0 OU usuário dispensa por sessão
  *
  * Não exibe nada se as lojas Ford não estiverem presentes no inventário.
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, X } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { isFipeConfirmado } from "@/lib/fipe/batch";
@@ -46,6 +43,8 @@ const STATUS_ATENCAO: ReadonlySet<DiagnosticoStatus> = new Set([
   "subprecificado_grave",
   "negativo",
 ]);
+
+const SESSION_KEY = "navesa-mesa:banner-ford-dispensado";
 
 type DadosLoja = {
   cod: number;
@@ -161,10 +160,100 @@ export function usePrioridadeFord(): PrioridadeFordResumo {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// CARD DA LOJA (usado no detalhe do chip)
+// COMPONENTE
 // ═══════════════════════════════════════════════════════════════════════════
 
-export function CardLojaFord({ loja }: { loja: DadosLoja }) {
+export type PrioridadeFordBannerProps = {
+  /** Callback quando user clica em "Ver lista filtrada". Recebe os cods das lojas. */
+  onAtivarFiltro?: (codsLoja: number[]) => void;
+};
+
+export function PrioridadeFordBanner({ onAtivarFiltro }: PrioridadeFordBannerProps) {
+  const { isHydrated } = useInventory();
+  const resumo = usePrioridadeFord();
+
+  // Dispensa por sessão. Lazy initializer evita useEffect + setState (que dispararia
+  // re-render extra). Em SSR (window indefinido) começa como false e o cliente
+  // re-renderiza com o valor real do sessionStorage no primeiro mount.
+  const [dispensado, setDispensado] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return sessionStorage.getItem(SESSION_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  if (!isHydrated) return null;
+  if (dispensado) return null;
+  if (resumo.totalCarros === 0) return null;
+
+  const handleDispensar = () => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+    setDispensado(true);
+  };
+
+  const handleVerFiltrado = () => {
+    onAtivarFiltro?.(resumo.lojas.map((l) => l.cod));
+  };
+
+  return (
+    <section
+      role="region"
+      aria-label="Banner de prioridade Ford"
+      className="overflow-hidden rounded-xl border-2 border-red-200 bg-gradient-to-br from-red-50 to-white shadow-sm dark:border-red-900/50 dark:from-red-950/20 dark:to-[var(--bg-surface)]"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-red-200/60 px-4 py-3 dark:border-red-900/40">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+          <div>
+            <h2 className="text-sm font-semibold text-red-900 dark:text-red-200">
+              Prioridade Ford · {formatInt(resumo.totalCarros)} carro{resumo.totalCarros === 1 ? "" : "s"} subprecificado{resumo.totalCarros === 1 ? "" : "s"}
+            </h2>
+            <p className="mt-0.5 text-xs text-red-800/80 dark:text-red-300/80">
+              <strong className="tabular-nums">{formatBRL(resumo.totalRSNaMesa)}</strong> deixados na mesa nas lojas que concentram a maior perda
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={handleDispensar}
+          className="rounded-md p-1 text-red-700 hover:bg-red-100 dark:text-red-300 dark:hover:bg-red-900/30"
+          aria-label="Esconder banner por essa sessão"
+          title="Esconder banner por essa sessão"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="grid gap-3 px-4 py-3 sm:grid-cols-2">
+        {resumo.lojas.map((loja) => (
+          <CardLoja key={loja.cod} loja={loja} />
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-red-200/60 bg-red-50/40 px-4 py-2.5 dark:border-red-900/40 dark:bg-red-950/20">
+        <button
+          onClick={handleVerFiltrado}
+          className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1"
+        >
+          Ver lista filtrada
+        </button>
+        <button
+          onClick={handleDispensar}
+          className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-50 dark:border-red-900/60 dark:bg-[var(--bg-surface)] dark:text-red-200 dark:hover:bg-red-950/30"
+        >
+          Esconder banner
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function CardLoja({ loja }: { loja: DadosLoja }) {
   return (
     <div className={cn(
       "flex items-start justify-between gap-3 rounded-lg border border-red-200/70 bg-white p-3 dark:border-red-900/40 dark:bg-[var(--bg-surface)]",

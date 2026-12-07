@@ -10,8 +10,8 @@ import { showErrorToast } from "@/components/ui/Toast";
 /**
  * "Excel consolidado (contabilidade)" — 1 .xlsx com 4 abas (Resumo, Estoque,
  * Vendas, Custos) a partir do estado atual da aplicação, que o Marcos manda pro
- * contador/sócio. Antes era o botão verde da tela /upload; desde 07/12/2026 é um
- * item do menu "Exportar" do Estoque. Mesma geração de antes.
+ * contador/sócio. Botão verde em /upload (ExportExcelButton) + item do dropdown
+ * "Relatório gerencial" do Estoque.
  */
 export function useExcelConsolidado() {
   const { veiculos, vendas, custosPorPlaca, lojas } = useInventory();
