@@ -188,3 +188,38 @@ export function anuncioAlertaSync(alerta: AlertaSync): string {
     ? `Atenção: ${texto.charAt(0).toLowerCase()}${texto.slice(1)} sem atualização do sistema NBS desde ${formatarDiaHora(alerta.desde)}. Avise o Marcos.`
     : `Atenção: a atualização ${deFontes(alerta.fontes)} a partir do sistema NBS não concluiu nenhuma vez. Avise o Marcos.`;
 }
+
+// ───── Indicador discreto do rodapé do menu ("● NBS atualizado há X min") ─────
+
+/**
+ * 3h = uma rodada de 2h perdida + 1h de folga. Mais sensível que o banner
+ * vermelho (5h, `LIMITE_PARADO_MS`): o rodapé fica âmbar antes do banner gritar.
+ */
+export const LIMITE_ATRASADO_MS = 3 * 60 * 60 * 1000;
+
+export type IndicadorSync =
+  | { estado: "desconhecido" }
+  | { estado: "ok" | "atrasado"; ultimo: Date; texto: string };
+
+/** "há 5 min" / "há 4h" / "há 3 dias" (arredonda pra baixo). */
+export function formatarHaCurto(desde: Date, agora: Date): string {
+  const min = Math.max(0, Math.floor((agora.getTime() - desde.getTime()) / 60_000));
+  if (min < 60) return `há ${min} min`;
+  const horas = Math.floor(min / 60);
+  if (horas < 48) return `há ${horas}h`;
+  return `há ${Math.floor(horas / 24)} dias`;
+}
+
+/**
+ * Estado do rodapé a partir do último `sucesso` do estoque (`veiculos`) no
+ * sync_log. Sem registro (ou RLS sem sessão) → "desconhecido" (não mostra nada).
+ */
+export function indicadorSync(registros: RegistroSync[], agora: Date): IndicadorSync {
+  const ultimo = ultimoSucesso(registros, "veiculos");
+  if (!ultimo) return { estado: "desconhecido" };
+  const ha = formatarHaCurto(ultimo, agora);
+  if (agora.getTime() - ultimo.getTime() > LIMITE_ATRASADO_MS) {
+    return { estado: "atrasado", ultimo, texto: `Sync atrasado ${ha}` };
+  }
+  return { estado: "ok", ultimo, texto: `NBS atualizado ${ha}` };
+}

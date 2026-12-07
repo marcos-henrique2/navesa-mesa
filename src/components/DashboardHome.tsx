@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Upload, Car, Building2, TrendingUp, FileSpreadsheet, ArrowRight } from "lucide-react";
+import { Car, TrendingUp, ArrowRight, RefreshCw } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { classificarPatio, type StatusVeiculo } from "@/lib/inventory/status";
@@ -54,11 +54,6 @@ export function DashboardHome() {
       <PageHeader
         title="Visão geral"
         subtitle="Resumo do estoque, vendas e atalhos para análises detalhadas"
-        action={
-          <Link href="/upload" className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--brand-800)]">
-            <Upload className="h-4 w-4" /> Novo upload
-          </Link>
-        }
       />
 
       <div className="mx-auto max-w-7xl px-6 py-8">
@@ -79,7 +74,7 @@ export function DashboardHome() {
             {isHydrated && veiculos.length > 0 && (
               <section>
                 <SectionHeader title="Estoque atual (custo de fábrica)" link={{ href: "/veiculos", label: "Ver estoque completo" }} />
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 md:grid-cols-2">
                   <BigKpi
                     accent="emerald"
                     label="Disponível pra venda"
@@ -179,11 +174,9 @@ export function DashboardHome() {
             {/* Atalhos */}
             <section>
               <SectionHeader title="Atalhos" />
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car className="h-5 w-5" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
                 <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Giro, margem, ranking"} />
-                <QuickCard href="/upload" icon={<FileSpreadsheet className="h-5 w-5" />} title="Upload" desc="Subir XLSX do NBS (estoque e/ou vendas)" />
-                <QuickCard href="/lojas" icon={<Building2 className="h-5 w-5" />} title="Lojas" desc="Cadastro e nomes das filiais" />
               </div>
             </section>
           </div>
@@ -252,15 +245,15 @@ function EmptyState() {
   return (
     <div className="mx-auto max-w-2xl rounded-2xl border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center shadow-[var(--shadow-sm)]">
       <div className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--brand-100)] to-[var(--brand-50)] text-[var(--brand-700)] dark:from-[var(--brand-800)]/60 dark:to-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
-        <Upload className="h-6 w-6" />
+        <RefreshCw className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h2 className="text-xl font-bold text-[var(--text-strong)]">Comece pelo upload</h2>
+      <h2 className="text-xl font-bold text-[var(--text-strong)]">Ainda sem dados do NBS</h2>
       <p className="mt-2 text-sm text-[var(--text-muted)]">
-        Exporte os relatórios do NBS (Veículos em Estoque e Veículos Vendidos) e suba aqui.
-        Tudo é processado no seu navegador — nenhum dado vai pra cloud sem você configurar.
+        Estoque e vendas chegam sozinhos pelo sync com o NBS, a cada 2h. Se nada aparecer depois disso,
+        confira o status do sync em Configurações.
       </p>
-      <Link href="/upload" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[var(--brand-800)]">
-        <Upload className="h-4 w-4" /> Ir para upload
+      <Link href="/configuracoes" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[var(--brand-800)]">
+        Abrir Configurações
       </Link>
     </div>
   );

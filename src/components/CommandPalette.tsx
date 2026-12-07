@@ -3,20 +3,16 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Car, ShoppingCart, Upload, BarChart3, MessageSquare, Sparkles } from "lucide-react";
+import { Search, Car, ShoppingCart } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { atalhosPalette } from "@/lib/navigation/menu";
+import { ICONE_MENU } from "./icones-menu";
 
 type ResultItem =
   | { tipo: "veiculo"; chassi: string; placa: string; modelo: string; marca: string; loja: string }
   | { tipo: "venda"; chassi: string; placa: string; modelo: string; cliente: string; valor: number; data: string }
   | { tipo: "atalho"; rota: string; label: string; icone: ReactNode };
 
-const ATALHOS: ResultItem[] = [
-  { tipo: "atalho", rota: "/upload", label: "Upload de relatórios", icone: <Upload className="h-4 w-4" /> },
-  { tipo: "atalho", rota: "/vendas", label: "Análise de vendas", icone: <BarChart3 className="h-4 w-4" /> },
-  { tipo: "atalho", rota: "/insights", label: "Insights operacionais", icone: <Sparkles className="h-4 w-4" /> },
-  { tipo: "atalho", rota: "/chat", label: "Chat IA", icone: <MessageSquare className="h-4 w-4" /> },
-];
 
 export function CommandPalette({ chatHabilitado }: { chatHabilitado: boolean }) {
   const router = useRouter();
@@ -25,9 +21,14 @@ export function CommandPalette({ chatHabilitado }: { chatHabilitado: boolean }) 
   const [q, setQ] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  // "Chat IA" só com o cérebro ligado (mesma regra do menu lateral).
-  const atalhos = useMemo(
-    () => (chatHabilitado ? ATALHOS : ATALHOS.filter((a) => a.tipo !== "atalho" || a.rota !== "/chat")),
+  // Todas as rotas do menu (inclusive Insights/Análise/Lojas/Importação, que saíram
+  // da barra lateral). "Chat IA" só com o cérebro ligado — ver `atalhosPalette`.
+  const atalhos = useMemo<ResultItem[]>(
+    () =>
+      atalhosPalette(chatHabilitado).map((a) => {
+        const Icone = ICONE_MENU[a.icone];
+        return { tipo: "atalho", rota: a.rota, label: a.label, icone: <Icone className="h-4 w-4" /> };
+      }),
     [chatHabilitado],
   );
 
