@@ -27,6 +27,8 @@ export async function GET(): Promise<Response> {
   } = await supabase.auth.getUser();
   if (!user) return texto(401, "Faça login no Navesa Mesa para abrir o Chat IA.");
   if (!user.email) return texto(403, "Seu usuário não tem e-mail cadastrado; o Chat IA precisa dele.");
+  // O cérebro libera por e-mail: só e-mail confirmado (ninguém entra com um e-mail que não é dele).
+  if (!user.email_confirmed_at) return texto(403, "Seu e-mail ainda não foi confirmado; peça ao administrador.");
 
   const segredo = process.env.CEREBRO_SSO_SEGREDO ?? "";
   const base = process.env.NEXT_PUBLIC_CEREBRO_LAN_URL ?? "";
