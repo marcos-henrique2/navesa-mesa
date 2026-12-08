@@ -72,8 +72,9 @@ export function parseEmailsSso(raw: string | undefined): Set<string> {
 /**
  * URL de entrada no cérebro: `<origem da LAN>/entrar#t=<token>`. O token vai no FRAGMENTO
  * (não sai em log de servidor nem em Referer). Só aceita https (ou http em localhost, dev).
+ * `embed` (Chat IA dentro do site, iframe): `/entrar?embed=1#t=<token>`.
  */
-export function urlEntradaCerebro(base: string, token: string): string | null {
+export function urlEntradaCerebro(base: string, token: string, embed = false): string | null {
   let u: URL;
   try {
     u = new URL(base);
@@ -83,5 +84,5 @@ export function urlEntradaCerebro(base: string, token: string): string | null {
   const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
   if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
   if (u.username || u.password) return null;
-  return `${u.origin}/entrar#t=${encodeURIComponent(token)}`;
+  return `${u.origin}/entrar${embed ? "?embed=1" : ""}#t=${encodeURIComponent(token)}`;
 }

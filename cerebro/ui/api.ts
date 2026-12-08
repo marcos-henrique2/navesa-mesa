@@ -1,4 +1,8 @@
-/** Chamadas à API do cérebro (mesma origem; cookie HttpOnly de sessão). */
+/**
+ * Chamadas à API do cérebro (mesma origem). Fora do site: cookie HttpOnly de sessão.
+ * Modo embed (Chat IA dentro do site, doc §12.2): a sessão fica SÓ nesta variável de módulo
+ * (nada de storage) e vai no header X-Cerebro-Sessao em toda chamada.
+ */
 import type { InfoArquivo } from "@cerebro/contrato";
 
 export type Modo = "rapido" | "avancado";
@@ -20,6 +24,19 @@ export type Status = {
 };
 export type { InfoArquivo };
 
+let sessaoEmbed: string | null = null;
+
+export function definirSessaoEmbed(valor: string | null): void {
+  sessaoEmbed = valor;
+}
+
+function cabecalhos(json: boolean): Record<string, string> {
+  return {
+    ...(json ? { "content-type": "application/json" } : {}),
+    ...(sessaoEmbed ? { "x-cerebro-sessao": sessaoEmbed } : {}),
+  };
+}
+
 export class ErroApi extends Error {
   constructor(readonly status: number, readonly codigo: string, mensagem: string) {
     super(mensagem);
@@ -30,7 +47,7 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
   const r = await fetch(caminho, {
     method: metodo,
     credentials: "same-origin",
-    headers: corpo === undefined ? {} : { "content-type": "application/json" },
+    headers: cabecalhos(corpo !== undefined),
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   });
   const dados = (await r.json().catch(() => ({}))) as { codigo?: string; mensagem?: string };
@@ -41,7 +58,8 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
 export const api = {
   eu: () => chamar<{ logado: boolean }>("GET", "/auth/eu"),
   entrar: (senha: string) => chamar<{ ok: true }>("POST", "/auth/login", { senha }),
-  entrarSso: (token: string) => chamar<{ ok: true }>("POST", "/api/sso", { token }),
+  entrarSso: (token: string, embed: boolean) =>
+    chamar<{ ok: true; sessao?: string }>("POST", "/api/sso", embed ? { token, embed: true } : { token }),
   sair: () => chamar<{ ok: true }>("POST", "/auth/logout", {}),
   status: () => chamar<Status>("GET", "/api/status"),
   conversas: () => chamar<{ conversas: ResumoConversa[] }>("GET", "/api/conversas").then((r) => r.conversas),
@@ -64,7 +82,7 @@ export async function perguntar(id: string, texto: string, modo: Modo, aoEvento:
   const r = await fetch(`/api/conversas/${id}/mensagens`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "content-type": "application/json" },
+    headers: cabecalhos(true),
     body: JSON.stringify({ texto, modo }),
     signal,
   });

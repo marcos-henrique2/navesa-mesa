@@ -131,7 +131,8 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
     } else if (r.tipo === "venda") {
       router.push(`/vendas/${r.chassi}`);
     } else if (r.externo) {
-      // Chat IA na LAN: rota de servidor que redireciona para o cérebro; nova aba, sem opener.
+      // Atalho externo (rota de servidor fora do app): nova aba, sem opener. O Chat IA da LAN
+      // não é mais externo: vai para /chat-ia pelo router, como as outras páginas.
       window.open(r.rota, "_blank", "noopener,noreferrer");
     } else {
       router.push(r.rota);

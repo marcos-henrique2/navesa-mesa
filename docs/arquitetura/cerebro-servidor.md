@@ -388,7 +388,11 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
    ```
    O script cria as pastas em `C:\ProgramData\NavesaCerebro` com as permissões certas, gera o certificado HTTPS, pede a senha da tela de login (e grava só o hash), abre o `cerebro.env` no Bloco de Notas para você colar o **token do passo 5** e a **URL do banco do passo 6**, compila e instala o serviço `NavesaCerebro` rodando como `svc-cerebro` (vai pedir a senha do passo 3).
 
-9. **Confiar no certificado no seu PC (uma vez).** Copie `C:\ProgramData\NavesaCerebro\cert\cerebro.cer` para o seu PC, clique duas vezes → Instalar certificado → Usuário atual → "Autoridades de Certificação Raiz Confiáveis".
+9. **Confiar no certificado no seu PC (uma vez). Obrigatório:** sem ele o Chat IA embutido no site não carrega (dentro do iframe não existe a tela "continuar mesmo assim", §12.5). Copie `C:\ProgramData\NavesaCerebro\cert\cerebro.cer` para a pasta Downloads do seu PC e rode no PowerShell (sem admin):
+   ```powershell
+   Import-Certificate -FilePath "$env:USERPROFILE\Downloads\cerebro.cer" -CertStoreLocation Cert:\CurrentUser\Root
+   ```
+   O Windows pede confirmação: responda Sim. Depois feche e abra o navegador. Alternativa gráfica: clique duas vezes no `.cer` → Instalar certificado → Usuário atual → "Autoridades de Certificação Raiz Confiáveis".
 
 10. **Testar.** No seu PC, abra `https://172.16.0.92:8787`, entre com a senha do passo 8 e pergunte "quantos carros estão parados há mais de 90 dias?". Compare com a tela de Estoque.
 
@@ -414,7 +418,7 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
 
        **Até a fatia 3, `CEREBRO_SSO_EMAILS` deve ter só o e-mail do Marcos.** A UI ainda não separa usuários: toda sessão (por senha ou por SSO) vê as mesmas conversas, os mesmos arquivos gerados e o mesmo limite diário. Liberar outro e-mail hoje = dar a essa pessoa acesso ao histórico do Marcos. Sessão por usuário (AD) entra na fatia 3; só depois disso a lista cresce.
     3. Na **Vercel** (o Gage configura; produção e preview): `CEREBRO_SSO_SEGREDO` = o mesmo segredo do passo 13.1 (variável só de servidor, **nunca** com `NEXT_PUBLIC_`) e `NEXT_PUBLIC_CEREBRO_LAN_URL=https://172.16.0.92:8787`. Precisa de um deploy novo para o menu mudar.
-    4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre uma aba nova já dentro do cérebro. Fora da rede da Navesa a aba não carrega (esperado: o item diz "Disponível na rede da Navesa"). Cada PC que for usar precisa do certificado do passo 9.
+    4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre `/chat-ia` **na mesma aba**, com o menu do site à esquerda e o chat do cérebro na área de conteúdo, já logado (§12). Se o navegador pedir permissão de "rede local", clique em **Permitir** (uma vez). Fora da rede da Navesa, sem o certificado do passo 9 ou com o serviço parado, em até 8 s aparece o aviso "Não consegui abrir o Chat IA aqui dentro." com **Tentar de novo** e **Abrir em nova aba** (o fluxo antigo, que mostra o erro real). Cada PC que for usar precisa do certificado do passo 9.
     5. **Trocar o segredo** (se vazar ou alguém sair): repita 13.1 a 13.3; o segredo antigo para de valer na hora em que os dois lados forem trocados.
 
 Comandos úteis: `Get-Service NavesaCerebro` (está rodando?), `Restart-Service NavesaCerebro` (reiniciar), logs em `C:\ProgramData\NavesaCerebro\logs\`.
@@ -450,3 +454,173 @@ Comandos úteis: `Get-Service NavesaCerebro` (está rodando?), `Restart-Service 
 - **@dex-dev:** 1a → 1b → 1c nessa ordem. Confirmar na 0.3.319: executável do CLI para Windows e `pathToClaudeCodeExecutable`, `CLAUDE_CODE_OAUTH_TOKEN` com o SDK, e o formato da opção `agents` (fatia 2).
 - **@quinn-qa:** foco em centavo-perfect (prejuízo × telas), `consulta_sql` (tentativas de escrita/PII/timeout), auth (CSRF, lockout, cookie) e ACLs.
 - **@gage-devops:** PRs; não há deploy de nuvem nesta fase (a instalação é pelo `instalar.ps1` no servidor).
+
+---
+
+## 12. Chat IA embutido no site (08/12/2026)
+
+**Pedido do Marcos:** o "Chat IA" do menu abre nova guia; ele quer o chat **dentro** do site (menu lateral do navesa-mesa à esquerda, chat na área de conteúdo). Usuário único, navegador Chromium (provavelmente Brave, que bloqueia cookie de terceiro por padrão), uso só na rede da empresa. Substitui o comportamento "nova aba" descrito em §8 passo 13.4.
+
+### 12.1 Abordagem: comparação
+
+| | **1. Iframe da UI do cérebro em `/chat-ia`** | **2. UI de chat nativa no Next chamando a API do cérebro do navegador** | **3. Proxy pela Vercel** |
+|---|---|---|---|
+| Esforço | **Baixo**: rota nova + modo `embed` na UI existente + sessão por header | Alto: reescrever lista de conversas, SSE, Markdown sanitizado, chips, banners de cota/status | Inviável: a Vercel não alcança 172.16.0.92 |
+| Manutenção | Uma UI só (a do cérebro) | Duas UIs do mesmo chat, contrato de API público entre domínios | — |
+| Cookie de terceiro | Evitado com sessão em memória (12.2) | Evitado com Bearer, mas exige CORS no cérebro | — |
+| Rede local (LNA) e certificado | Mesmos requisitos | Mesmos requisitos (+ preflight CORS em todo request) | — |
+| Visual integrado | Bom com modo `embed` (sem header próprio) | Perfeito | — |
+| Risco | Clickjacking (mitigado por `frame-ancestors`) | Superfície CORS + token acessível ao JS do site (que tem `unsafe-inline`) | — |
+
+**Decisão: 1 (iframe).** A 2 só compensa se o chat precisar conversar com o resto do site (ex.: abrir um carro do estoque a partir da resposta); hoje não precisa. Os requisitos de rede (LNA, certificado) são iguais nas duas, então a 2 não remove risco, só adiciona trabalho.
+
+### 12.2 Autenticação sem cookie de terceiro
+
+Dentro do iframe, o cérebro (`https://172.16.0.92:8787`) é contexto de terceiro em relação a `navesa-mesa.vercel.app`. O cookie atual é `SameSite=Strict`: não vai no iframe em nenhum navegador. Opções:
+
+| | **A. Cookie `SameSite=None; Secure; Partitioned` (CHIPS)** | **B. Sessão em memória do iframe, enviada por header** |
+|---|---|---|
+| Chrome | Funciona | Funciona |
+| Brave | **Incerto**: Brave bloqueia/efemeriza armazenamento de terceiro e o suporte a CHIPS sob os shields padrão não é garantido; e o usuário pode ligar "bloquear todos os cookies" | Funciona (não usa cookie nem storage) |
+| CSRF | Volta a ser preocupação (`SameSite=None`) | Header customizado não é enviado em ataque cross-site |
+| Recarregar a página | Mantém a sessão | Perde a sessão → o site emite novo token SSO (transparente) |
+
+**Decisão: B.** Fluxo:
+
+1. `/chat-ia` (client component) faz `POST /api/cerebro/sso-embed` no próprio site (mesma origem, cookie Supabase). A rota faz as mesmas checagens de `GET /api/cerebro/sso` (usuário, e-mail confirmado, envs) e responde `{ url }` com `url = ${NEXT_PUBLIC_CEREBRO_LAN_URL}/entrar?embed=1#t=<token>` (`cache-control: no-store`). **POST, não GET**: não é pré-carregado por `<Link prefetch>`, não fica em cache e não gasta token à toa.
+2. A página põe essa URL no `src` do iframe. **Não** usar o 303 de `/api/cerebro/sso` dentro do iframe: o site serve `frame-ancestors 'none'`/`X-Frame-Options: DENY` e o redirect dentro de frame complica o diagnóstico de erro.
+3. A UI do cérebro lê o `#t` (como hoje), limpa a barra, chama `POST /api/sso` com corpo `{ token, embed: true }`.
+4. Com `embed: true`, o cérebro **não** manda `Set-Cookie`; devolve `{ ok: true, sessao: "<sid.exp.mac>" }` (o mesmo valor assinado de `emitirSessao`).
+5. A UI guarda `sessao` **só em memória** (variável de módulo; nada de `sessionStorage`/`localStorage`) e manda em toda chamada `fetch` o header `X-Cerebro-Sessao: <valor>`.
+6. No cérebro, `sessaoDe(req)` aceita o cookie **ou** o header `X-Cerebro-Sessao` (mesma validação `validarSessao`, mesma revogação). `renovarSePreciso` não se aplica ao header: sessão embed vale 12 h; ao receber 401, a UI manda `postMessage({tipo:"cerebro:sessao_expirada"})` e o site emite novo token e recarrega o `src`.
+7. Logout dentro do iframe: `POST /auth/logout` revoga o `sid` do header; a UI mostra "Sessão encerrada" com botão "Entrar de novo" que pede novo token ao site via `postMessage({tipo:"cerebro:reentrar"})`.
+8. Em modo embed, a tela de **senha não aparece** (login por senha geraria cookie que o navegador descarta no iframe). Se o SSO falhar (e-mail fora da allowlist, token expirado), a UI mostra a mensagem e `postMessage({tipo:"cerebro:erro_sso", mensagem})`; o site mostra o painel de fallback (12.5).
+
+O modo "nova aba" atual (`GET /api/cerebro/sso` → 303 → cookie) continua funcionando sem mudança, como fallback.
+
+### 12.3 Headers no cérebro, CSRF e Host
+
+- **`frame-ancestors`**: trocar `'none'` por `frame-ancestors https://navesa-mesa.vercel.app` + origens extras de `CEREBRO_EMBED_ORIGENS` (env, lista separada por vírgula, validada no boot: só `https://` sem caminho e sem curinga). **Não** liberar `*.vercel.app` (qualquer um cria um projeto lá). Previews da Vercel ficam sem embed; usam a nova aba.
+- **`X-Frame-Options`**: remover de `CABECALHOS_SEGURANCA` (com `frame-ancestors` presente ele é ignorado pelos navegadores modernos, mas `DENY` confunde e quebra navegador antigo de forma silenciosa).
+- `cross-origin-opener-policy` e `cross-origin-resource-policy: same-origin`: manter (COOP não se aplica a documento em iframe; CORP não se aplica à navegação do iframe). `referrer-policy: no-referrer`: manter.
+- **CSRF (`origemOk`)**: **sem mudança.** As chamadas saem do documento do iframe, cuja origem é o próprio cérebro: `Origin: https://172.16.0.92:8787` e `Sec-Fetch-Site: same-origin`. Isso já passa. A sessão por header customizado é, por si só, imune a CSRF.
+- **Host check (`hostOk`)**: **sem mudança.** O `Host` continua `172.16.0.92:8787`.
+- **CORS**: nenhum. O site não chama a API do cérebro; só o iframe chama, na mesma origem.
+
+### 12.4 Rede local: Chromium Local Network Access (LNA)
+
+O que se sabe (até meados de 2026), e o que é incerto:
+
+- O Chrome substituiu o antigo Private Network Access (preflight com `Access-Control-Allow-Private-Network`) pelo **Local Network Access**: um site público que acessa endereço privado precisa de **permissão do usuário** ("procurar e conectar a dispositivos na rede local"), pedida uma vez para a origem de topo e lembrada. O header `Access-Control-Allow-Private-Network` **não** é mais o mecanismo e **não** será usado.
+- Os `fetch` que o iframe faz para a própria origem saem de um documento que já está no endereço privado: privado → privado, sem restrição.
+- **Incerto:** se a *navegação* do iframe de um site público para um IP privado já é bloqueada sem permissão na versão do Brave do Marcos. O Chrome anunciou estender o LNA a iframes; o Brave herda do Chromium com atraso e tem permissão própria para acesso a localhost. Por isso:
+  - o iframe leva `allow="local-network-access; local-network"` (delegação via Permissions Policy; nomes de recurso desconhecidos são ignorados sem erro, então declarar os dois cobre a renomeação prevista no Chromium);
+  - o `Permissions-Policy` do site **não** deve negar esses recursos (hoje não nega; não mexer);
+  - se o navegador pedir, o Marcos clica em **Permitir** uma vez em `navesa-mesa.vercel.app`. Se negou por engano: cadeado da barra → Configurações do site → "Rede local" → Permitir.
+- Esse comportamento é **critério de aceite testado no Brave real do Marcos** (12.8), não premissa.
+
+### 12.5 Certificado autoassinado e o que o site mostra quando não carrega
+
+- Dentro de iframe **não existe** a tela "continuar mesmo assim": com certificado não confiável o iframe simplesmente não carrega (e o `onload` do iframe dispara mesmo assim, então não serve para detectar).
+- **O Marcos precisa instalar o `cerebro.cer` como raiz confiável** (o passo 9 do §8 já pede; agora é obrigatório, não opcional). Chromium no Windows confia nas raízes instaladas no repositório do Windows. Pelo PowerShell do PC dele, sem admin:
+  ```powershell
+  Import-Certificate -FilePath "$env:USERPROFILE\Downloads\cerebro.cer" -CertStoreLocation Cert:\CurrentUser\Root
+  ```
+  (O Windows pede confirmação; responda Sim. Depois feche e abra o navegador.) Alternativa gráfica: clique duplo no `.cer` → Instalar certificado → Usuário atual → "Autoridades de Certificação Raiz Confiáveis".
+- **Detecção por `postMessage` + timeout:**
+  - Em modo embed, a UI do cérebro manda para `window.parent`, com `targetOrigin` = origem configurada do site (nunca `"*"`): `cerebro:carregou` (assim que o JS sobe), `cerebro:pronto` (sessão SSO aceita), `cerebro:erro_sso`, `cerebro:sessao_expirada`, `cerebro:reentrar`.
+  - O site espera `cerebro:carregou` por **8 s**. Sem ele, mostra o painel de fallback no lugar do iframe.
+  - Painel de fallback (texto pt-BR, sem jargão): "Não consegui abrir o Chat IA aqui dentro." Possíveis causas, em lista: fora da rede da Navesa; certificado do cérebro não instalado neste PC; permissão de rede local negada no navegador; serviço do cérebro parado. Botões: **Tentar de novo** (novo token, recria o iframe) e **Abrir em nova aba** (`/api/cerebro/sso`, `target="_blank"`: na aba nova o navegador mostra o erro real, ex. de certificado).
+  - `cerebro:erro_sso` mostra a mensagem recebida (truncada, como texto, nunca HTML) + os mesmos botões.
+
+### 12.6 Download do XLSX dentro do iframe
+
+- Hoje o chip é `<a href="/api/arquivos/:id" download>`, que depende do cookie: no embed não há cookie. Solução: **URL de download assinada**. Quando a requisição vem com sessão por header, o cérebro inclui em cada `InfoArquivo` (evento SSE `arquivo` e `GET /api/conversas/:id`) um campo `url` = `/api/arquivos/:id?d=<exp>.<hmac(id|exp|sid)>`, com `exp` = fim da sessão. `GET /api/arquivos/:id` aceita cookie **ou** `d` válido (HMAC com `segredoSessao`, tempo constante, `sid` não revogado, não expirado). O chip passa a usar `url` quando existir.
+- Assim o download é um clique comum em link (gesto do usuário), sem `fetch`+blob (que perde o gesto e pode ser barrado em iframe de outra origem).
+- **Sandbox:** o iframe usa `sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox"`. **`allow-downloads` é obrigatório** (sem ele o Chromium bloqueia o download do XLSX). O ganho do sandbox é impedir que o conteúdo do iframe navegue a aba do site (`allow-top-navigation` fica de fora de propósito).
+
+### 12.7 Layout
+
+- Rota nova **`/chat-ia`** dentro do AppShell. Iframe com `width: 100%` e altura = viewport menos o header do AppShell (`h-[calc(100dvh-<altura do header>)]`, medido no desktop e no header mobile), sem borda, sem padding da página e sem rolagem dupla (a rolagem fica dentro do iframe).
+- Modo `embed` na UI do cérebro (`?embed=1`, lido uma vez no boot): **sem** o cabeçalho próprio (marca/título/botão sair do topo); a lista de conversas e os banners de status/cota continuam; o "Sair" vai para o rodapé da lista. Fora do embed, nada muda.
+- Item "Chat IA" do menu vira link interno (`<Link href="/chat-ia">`, ativo quando o path é `/chat-ia`), sem `target="_blank"`. Mantém a dica "Disponível na rede da Navesa".
+- **Nenhuma outra tela do site muda.** O `/chat` antigo (providers) continua como está quando `NEXT_PUBLIC_CEREBRO_LAN_URL` não existe.
+
+### 12.8 Segurança: riscos e mitigações
+
+| Risco | Mitigação |
+|---|---|
+| Clickjacking (outro site emoldurar o cérebro) | `frame-ancestors` só com a origem de produção do site; sem curinga; `X-Frame-Options` removido só porque `frame-ancestors` assume |
+| Token SSO na URL | Vai no **fragmento** (`#t=`): não é enviado ao servidor, não aparece em log do cérebro nem em `Referer`; a UI limpa com `history.replaceState`; 60 s, uso único (nonce), allowlist de e-mail. Rota `sso-embed` responde `no-store` e o token vai no corpo, não em URL do site |
+| Referer vazando URL | Cérebro com `referrer-policy: no-referrer`; o iframe recebe `referrerPolicy="no-referrer"` |
+| Sessão roubável por XSS no iframe | Sessão só em memória do documento do cérebro (não acessível ao JS do site: origens diferentes); CSP do cérebro sem `unsafe-inline`; Markdown segue sanitizado com DOMPurify |
+| URL de download assinada vazar | Amarrada ao `sid` (logout revoga) e expira com a sessão; `no-referrer`; não é logada (logar só o id do arquivo) |
+| `postMessage` forjado | Site aceita mensagem só se `event.origin === new URL(NEXT_PUBLIC_CEREBRO_LAN_URL).origin` **e** `event.source === iframe.contentWindow`; tipos em allowlist; payload validado (string curta); nada vindo da mensagem vira HTML ou URL de navegação. Cérebro envia com `targetOrigin` explícito e **não escuta** mensagens do pai (não precisa) |
+| Site comprometido emoldurando o cérebro | Mesmo risco que já existe no SSO por nova aba (quem controla o site emite token). Aceito |
+| Site embute IP privado (fingerprint de rede) | Só a URL do cérebro, já pública via `NEXT_PUBLIC_`; fora da LAN não carrega nada |
+
+### 12.9 Mudanças por arquivo
+
+**Site (Next)**
+
+| Arquivo | Mudança |
+|---|---|
+| `src/app/(…)/chat-ia/page.tsx` (novo, no mesmo grupo de layout do AppShell) | Página que renderiza `<ChatIaEmbutido />`; se `NEXT_PUBLIC_CEREBRO_LAN_URL` ausente, `notFound()` |
+| `src/components/cerebro/ChatIaEmbutido.tsx` (novo, client) | `POST /api/cerebro/sso-embed` → `src` do iframe; atributos `sandbox`, `allow`, `referrerPolicy="no-referrer"`, `title="Chat IA"`; listener de `message` com as checagens de 12.8; timeout de 8 s; painel de fallback; reemissão de token em `sessao_expirada`/`reentrar` (no máximo 1 reemissão automática por minuto, para não entrar em laço) |
+| `src/app/api/cerebro/sso-embed/route.ts` (novo) | `POST`, mesmas checagens do `GET /api/cerebro/sso`, resposta `{ url }` com `no-store`. Extrair as checagens comuns para `src/lib/cerebro/sso-token.ts` (ou um helper ao lado) para as duas rotas não divergirem; `urlEntradaCerebro` ganha parâmetro `embed` |
+| `src/lib/navigation/menu.ts` | `chatLan` → item interno `href: "/chat-ia"`, sem `externo`; `match` por prefixo de `/chat-ia`. `ROTA_CHAT_LAN` continua exportada (fallback "nova aba") |
+| `src/components/AppShell.tsx` | Nada de lógica nova; o ramo `item.externo` fica (outros usos futuros). Só ajustar comentário |
+| `src/components/CommandPalette.tsx` | Resultado "Chat IA" com `chatLan` navega para `/chat-ia` (router), não `window.open` |
+| `next.config.ts` | CSP do site: acrescentar `frame-src 'self' <origem de NEXT_PUBLIC_CEREBRO_LAN_URL>` (calculada no build; ausente = não acrescenta). `frame-ancestors 'none'` do site **fica** |
+| `tests/` | Teste da rota `sso-embed` (401/403/503/200 sem cache), do `menuSecundario` (href interno) e da função pura de validação de mensagem (`origin`/`source`/tipo) |
+
+**Cérebro**
+
+| Arquivo | Mudança |
+|---|---|
+| `cerebro/src/web/rotas.ts` | CSP com `frame-ancestors` vindo de config; remove `x-frame-options`; `sessaoDe` aceita `X-Cerebro-Sessao`; `entrarSso` com `embed: true` devolve `sessao` no corpo, sem `Set-Cookie`; `CorpoSso` aceita `embed?: boolean`; logout revoga sid do header; `/api/arquivos/:id` aceita `?d=` assinado; `InfoArquivo.url` assinada quando a sessão veio por header |
+| `cerebro/src/web/auth-web.ts` | `assinarDownload(id, exp, sid, segredo)` / `validarDownload(...)` (HMAC, tempo constante) |
+| `cerebro/src/config.ts` + `.env.example` | `CEREBRO_EMBED_ORIGENS` (padrão `https://navesa-mesa.vercel.app`), validada no boot |
+| `cerebro/src/contrato.ts` | `InfoArquivo.url?: string` |
+| `cerebro/ui/api.ts` | Guarda a sessão em memória; injeta `X-Cerebro-Sessao` em `chamar` e `perguntar`; `entrarSso(token, embed)` |
+| `cerebro/ui/app.tsx` | Lê `embed=1` no boot; no embed: sem tela de senha, sem cabeçalho, "Sair" no rodapé, chips usam `url`, `postMessage` dos eventos de 12.5 para a origem do site (vinda do HTML servido pelo cérebro, ex. `<meta name="cerebro-site-origem">` preenchida pelo servidor a partir da config, sem script inline) |
+| `cerebro/ui/estilo.css` | Variante `.embed` (sem header, altura 100%) |
+| `cerebro/tests/` | Testes: header de sessão aceito/revogado; SSO embed sem `Set-Cookie`; CSP com `frame-ancestors` correto e sem XFO; download assinado (válido, expirado, sid revogado, HMAC errado); `origemOk` e `hostOk` inalterados |
+| `docs/arquitetura/cerebro-servidor.md` §8 passo 13.4 | Atualizar o "Testar" para a tela embutida e o passo 9 (certificado) para obrigatório com o comando `Import-Certificate` |
+
+### 12.10 Critérios de aceite
+
+1. No Brave do Marcos, na rede da Navesa, clicar em "Chat IA" abre `/chat-ia` **na mesma aba**, com o menu lateral do site visível e o chat ocupando toda a área de conteúdo, sem barra de rolagem dupla e sem o cabeçalho do cérebro.
+2. Entra direto (sem senha) e faz uma pergunta com resposta em streaming.
+3. Recarregar `/chat-ia` (F5) entra de novo sozinho; o histórico de conversas continua lá.
+4. Pedido de relatório gera o XLSX e o clique no chip baixa o arquivo pelo navegador, dentro do iframe.
+5. Com o Brave em "bloquear todos os cookies de terceiros" (padrão) o fluxo 1 a 4 funciona; nenhuma resposta do cérebro em modo embed traz `Set-Cookie`.
+6. Se o navegador pedir permissão de rede local, ela é pedida uma vez para `navesa-mesa.vercel.app` e lembrada. Registrar no PR o que o Brave do Marcos fez (pediu ou não) e a versão.
+7. Fora da rede, com o serviço parado ou com o certificado removido do Windows: em até 8 s aparece o painel de fallback com "Tentar de novo" e "Abrir em nova aba"; "Abrir em nova aba" faz o fluxo antigo.
+8. `curl -kI https://172.16.0.92:8787/` mostra `content-security-policy` com `frame-ancestors https://navesa-mesa.vercel.app` e **sem** `x-frame-options`. Uma página HTML de teste em outra origem **não** consegue emoldurar o cérebro.
+9. `https://172.16.0.92:8787/` aberto direto (fora do iframe) continua igual a hoje: login por senha, cookie, cabeçalho próprio.
+10. `postMessage` de outra origem ou de outra janela é ignorado (teste unitário da validação).
+11. Nenhuma outra tela do site muda (diff restrito aos arquivos de 12.9); testes do site e do cérebro verdes.
+
+### 12.11 Ajustes feitos na implementação (Dex, 08/12/2026)
+
+O que mudou em relação a 12.2–12.9, com o mínimo necessário:
+
+- **Formato do `?d=` (12.6):** `d=<sid>.<exp>.<mac>`, com `mac = HMAC(segredoSessao, "download|<id>|<sid>|<exp>")`. O doc previa só `<exp>.<hmac>`, mas sem o `sid` no link o servidor não consegue conferir a revogação (o download é um link comum, sem cookie nem header). O `sid` sozinho não autentica nada. O prefixo `download|` impede usar o valor da sessão como link e vice-versa (testado).
+- **Sandbox com `allow-modals` (12.6):** renomear e apagar conversa usam `prompt`/`confirm` na UI do cérebro. Sem `allow-modals`, o Chromium bloqueia os dois em silêncio dentro do iframe. Sandbox final: `allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox` (continua sem `allow-top-navigation`).
+- **Destino do `postMessage` (12.5):** o cérebro serve as origens de `CEREBRO_EMBED_ORIGENS` numa `<meta name="cerebro-site-origem">` (sem script inline) e manda cada aviso para **cada** origem da lista, sempre com `targetOrigin` explícito. O navegador entrega só à que for de fato a do pai. Assim não depende de `Referer` (no-referrer) nem de `location.ancestorOrigins` (só Chromium).
+- **Sem `.embed` no CSS (12.7):** a UI do cérebro já não tem cabeçalho próprio (o "Sair" já fica no rodapé da lista de conversas). O modo embed muda só o comportamento (sem tela de senha, sessão em memória, avisos ao site), não o layout.
+- **Altura do iframe (12.7):** em vez de um `calc(100dvh - <header>)` fixo, o componente mede o topo da área (header do AppShell e alerta de sync, quando aparece) e reajusta em `resize` e quando o corpo muda de tamanho. O resultado é o mesmo (sem rolagem dupla), sem número mágico por breakpoint.
+- **Embed sem token** (iframe recarregado sozinho, sem passar pelo site): a UI mostra "Sua sessão do Chat IA expirou. Reconectando…" e manda `cerebro:sessao_expirada`. O site emite um token novo (no máximo 1 reemissão automática por minuto; acima disso, painel de fallback). "Sair" no embed mostra "Sessão encerrada." com **Entrar de novo** (`cerebro:reentrar`), sem reemissão automática.
+- **`CEREBRO_EMBED_ORIGENS` vazia** (`CEREBRO_EMBED_ORIGENS=`): `frame-ancestors 'none'`, ninguém emoldura. Ausente: padrão `https://navesa-mesa.vercel.app`.
+- **`POST /api/cerebro/sso-embed`** recusa (403) pedido com `Sec-Fetch-Site` diferente de `same-origin`, antes de emitir token.
+- **Nenhuma env nova na Vercel:** usa só `NEXT_PUBLIC_CEREBRO_LAN_URL` e `CEREBRO_SSO_SEGREDO`, que já existem. A CSP `frame-src` é calculada no build a partir da primeira.
+
+Pendente de validação real (só dá para testar na LAN): critérios 1 a 7 no Brave do Marcos, incluindo se o Brave pede a permissão de rede local (registrar no PR) e se `prompt`/`confirm` aparecem dentro do iframe.
+
+### 12.12 Handoffs
+
+- **@dex-dev:** implementar 12.9 (cérebro primeiro, depois site), com os testes listados.
+- **@uma-ux:** só se o Marcos quiser revisar o painel de fallback e a posição do "Sair" no modo embed; o resto reaproveita a UI atual.
+- **@quinn-qa:** foco em 12.8 (origin do `postMessage`, `frame-ancestors`, download assinado, nenhum `Set-Cookie` no embed) e no critério 11.
+- **@gage-devops:** PR e deploy; conferir que `NEXT_PUBLIC_CEREBRO_LAN_URL` existe em produção no build (a CSP `frame-src` depende dela) e atualizar o serviço no servidor com `atualizar.ps1`.

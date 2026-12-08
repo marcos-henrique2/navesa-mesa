@@ -83,6 +83,30 @@ export function validarSessao(valor: string | undefined, segredo: string, revoga
   return { sid, exp };
 }
 
+// ───── Download assinado (modo embed, doc §12.6) ─────
+
+/**
+ * Dentro do iframe não há cookie: o chip do XLSX leva `?d=<sid>.<exp>.<mac>`, com
+ * mac = HMAC("download|id|sid|exp"). O prefixo de domínio impede confundir com o MAC da sessão.
+ * O `sid` vai junto para conferir a revogação (logout); sozinho ele não autentica nada.
+ */
+export function assinarDownload(id: string, sessao: Sessao, segredo: string): string {
+  return `${sessao.sid}.${sessao.exp}.${assinar(`download|${id}|${sessao.sid}|${sessao.exp}`, segredo)}`;
+}
+
+/** Assinatura em tempo constante, não expirado, sid não revogado. */
+export function validarDownload(id: string, d: string | null, segredo: string, revogadas: { has(sid: string): boolean }, agora: number = Date.now()): boolean {
+  if (!d || d.length > 200) return false;
+  const partes = d.split(".");
+  if (partes.length !== 3) return false;
+  const [sid, expStr, mac] = partes;
+  if (!/^[A-Za-z0-9_-]{24}$/.test(sid) || !/^\d{10,16}$/.test(expStr)) return false;
+  const esperado = Buffer.from(assinar(`download|${id}|${sid}|${expStr}`, segredo));
+  const recebido = Buffer.from(mac);
+  if (esperado.length !== recebido.length || !timingSafeEqual(esperado, recebido)) return false;
+  return Number(expStr) > agora && !revogadas.has(sid);
+}
+
 export function cookieSessao(valor: string, maxAgeSeg: number): string {
   return `${COOKIE_SESSAO}=${valor}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeg}`;
 }

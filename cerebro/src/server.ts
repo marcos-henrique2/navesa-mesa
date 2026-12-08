@@ -185,6 +185,7 @@ async function main() {
       https: !!config.CEREBRO_TLS_PFX,
       hostsPermitidos: hostsPermitidos(config),
       sso,
+      embedOrigens: config.embedOrigens,
       log,
     }).rotas;
   } else {

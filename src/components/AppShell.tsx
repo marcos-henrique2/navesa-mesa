@@ -32,8 +32,8 @@ import type { IndicadorSync } from "@/lib/sync/status-sync";
 
 const COLLAPSED_KEY = "navesa-mesa:sidebar-collapsed";
 /**
- * Cérebro na LAN (UI própria): com a URL definida, "Chat IA" abre em nova aba via
- * /api/cerebro/sso (entra sem segunda senha). Só a URL é pública; o segredo do SSO é server-only.
+ * Cérebro na LAN (UI própria): com a URL definida, "Chat IA" leva a /chat-ia, com o chat do
+ * cérebro embutido (entra sem segunda senha). Só a URL é pública; o segredo do SSO é server-only.
  */
 const CHAT_LAN = !!process.env.NEXT_PUBLIC_CEREBRO_LAN_URL;
 
@@ -258,13 +258,13 @@ function SidebarContent({
         )}
       </>
     );
-    // Externo (Chat IA do cérebro na LAN): navegação completa em nova aba, não rota do app.
+    // Externo: navegação completa em nova aba, não rota do app (hoje nenhum item usa).
     const link = item.externo ? (
       <a href={item.href} target="_blank" rel="noopener noreferrer" onClick={onItemClick} title={item.dica} className={classe}>
         {conteudo}
       </a>
     ) : (
-      <Link href={item.href} onClick={onItemClick} aria-current={ativo ? "page" : undefined} className={classe}>
+      <Link href={item.href} onClick={onItemClick} aria-current={ativo ? "page" : undefined} title={item.dica} className={classe}>
         {conteudo}
       </Link>
     );

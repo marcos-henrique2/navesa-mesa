@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import bundleAnalyzer from "@next/bundle-analyzer";
+import { diretivaFrameSrc } from "./src/lib/cerebro/embed";
 
 const withBundleAnalyzer = bundleAnalyzer({
   enabled: process.env.ANALYZE === "true",
@@ -39,7 +40,9 @@ const CONNECT_HOSTS = [
  *   e Tailwind 4 pra estilos inline. Migrar pra nonce-based no futuro.
  * - `unsafe-eval` em script-src: algumas libs (pdfjs-dist worker) usam.
  * - `blob:` em worker-src: pdfjs-dist precisa pra rodar worker.
- * - `frame-ancestors 'none'`: previne clickjacking via iframe.
+ * - `frame-src`: só o próprio site + o cérebro na LAN (Chat IA embutido em /chat-ia,
+ *   origem de NEXT_PUBLIC_CEREBRO_LAN_URL calculada no build; sem ela, só 'self').
+ * - `frame-ancestors 'none'`: previne clickjacking via iframe (o site não é emoldurado).
  * - `base-uri 'self'`: previne <base> tag injection.
  */
 const CSP = [
@@ -50,6 +53,7 @@ const CSP = [
   `font-src 'self' data:`,
   `connect-src ${CONNECT_HOSTS.join(" ")}`,
   `worker-src 'self' blob:`,
+  diretivaFrameSrc(process.env.NEXT_PUBLIC_CEREBRO_LAN_URL),
   `frame-ancestors 'none'`,
   `base-uri 'self'`,
   `form-action 'self'`,

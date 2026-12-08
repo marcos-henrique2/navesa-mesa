@@ -8,14 +8,17 @@
  *   - SSO do site: POST /api/sso troca token HMAC de 60 s, uso único, e-mail na allowlist;
  *   - Host conferido contra `hostsPermitidos` (DNS rebinding);
  *   - toda /api/* exige sessão (401); todo POST/PATCH/DELETE exige Origin = o próprio host (403);
- *   - CSP `default-src 'self'` (sem inline), X-Frame-Options DENY, nosniff, no-referrer;
+ *   - CSP `default-src 'self'` (sem inline), `frame-ancestors` só com as origens do site
+ *     (CEREBRO_EMBED_ORIGENS, doc §12.3; sem X-Frame-Options), nosniff, no-referrer;
+ *   - modo embed (Chat IA dentro do site, §12.2): sessão no corpo do SSO, guardada só em memória
+ *     pela UI e enviada no header `X-Cerebro-Sessao` (nunca Set-Cookie); download por URL assinada;
  *   - nenhum caminho de arquivo vem do cliente: ids validados por regex.
  */
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
-import { MAX_MENSAGENS, type EventoAgente, type ExecutorChat, type PedidoChat } from "@cerebro/contrato";
+import { MAX_MENSAGENS, type EventoAgente, type ExecutorChat, type InfoArquivo, type PedidoChat } from "@cerebro/contrato";
 import type { RotasExtras } from "@cerebro/http";
 import { encerrarIterador, json, lerCorpo, payloadEvento, proximo, sse } from "@cerebro/http";
 import type { Semaforo } from "@cerebro/semaforo";
@@ -26,9 +29,11 @@ import {
   LimitadorLogin,
   RENOVAR_ABAIXO_MS,
   SESSAO_MS,
+  assinarDownload,
   cookieSessao,
   emitirSessao,
   lerCookie,
+  validarDownload,
   validarSessao,
   type Sessao,
   type VerificadorSenha,
@@ -38,19 +43,35 @@ import { TIPOS_MIME, contentDisposition, type RepoArquivos } from "@cerebro/web/
 import type { RepoUso } from "@cerebro/web/uso";
 import { validarEntradaSso, type ConfigSso } from "@cerebro/web/sso";
 
-export const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
-  "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+/** CSP da UI. `frame-ancestors` = origens do site que podem emoldurar; lista vazia = 'none'. */
+export function montarCsp(embedOrigens: readonly string[] = []): string {
+  const ancestrais = embedOrigens.length ? embedOrigens.join(" ") : "'none'";
+  return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+    `connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors ${ancestrais}; form-action 'self'`;
+}
 
-export const CABECALHOS_SEGURANCA: Record<string, string> = {
-  "content-security-policy": CSP,
-  "x-frame-options": "DENY",
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
-  "cross-origin-opener-policy": "same-origin",
-  "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
-};
+/** CSP sem nenhuma origem de embed (servidor sem CEREBRO_EMBED_ORIGENS). */
+export const CSP = montarCsp();
+
+/**
+ * Sem X-Frame-Options de propósito (doc §12.3): `frame-ancestors` assume; `DENY` junto quebraria
+ * o embed em navegador antigo de forma silenciosa.
+ */
+export function cabecalhosSeguranca(embedOrigens: readonly string[] = []): Record<string, string> {
+  return {
+    "content-security-policy": montarCsp(embedOrigens),
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  };
+}
+
+/** Header da sessão em memória do modo embed (doc §12.2). */
+export const HEADER_SESSAO = "x-cerebro-sessao";
+/** Marcador no index.html trocado pelas origens do site (`<meta name="cerebro-site-origem">`). */
+export const MARCADOR_ORIGENS = "__CEREBRO_SITE_ORIGENS__";
 
 /** Intervalo do comentário SSE que mantém a conexão viva (doc §2.4). */
 export const PING_MS = 15_000;
@@ -85,16 +106,14 @@ export type DepsWeb = {
   hostsPermitidos?: readonly string[];
   /** SSO vindo do site (POST /api/sso). Ausente = rota responde 404 e só vale a senha. */
   sso?: ConfigSso & { limitador: LimitadorLogin };
+  /** Origens do site que podem emoldurar a UI (CEREBRO_EMBED_ORIGENS). Vazio = nenhuma. */
+  embedOrigens?: readonly string[];
 };
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; requestId: string };
 
-function enviar(res: ServerResponse, status: number, corpo: unknown, headers: Record<string, string> = {}): void {
-  json(res, status, corpo, { ...CABECALHOS_SEGURANCA, ...headers });
-}
-
-const erroJson = (res: ServerResponse, status: number, codigo: string, mensagem: string, headers: Record<string, string> = {}) =>
-  enviar(res, status, { codigo, mensagem }, headers);
+/** Sessão + de onde veio: `porHeader` = modo embed (sem cookie, sem renovação, download assinado). */
+type SessaoReq = Sessao & { porHeader: boolean };
 
 const TIPO_ESTATICO: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -106,7 +125,7 @@ const TIPO_ESTATICO: Record<string, string> = {
 };
 
 const CorpoLogin = z.object({ senha: z.string().min(1).max(512) }).strict();
-const CorpoSso = z.object({ token: z.string().min(1).max(2_048) }).strict();
+const CorpoSso = z.object({ token: z.string().min(1).max(2_048), embed: z.boolean().optional() }).strict();
 const CorpoConversa = z.object({ titulo: z.string().max(TITULO_MAX).optional() }).strict();
 const CorpoRenomear = z.object({ titulo: z.string().trim().min(1).max(TITULO_MAX) }).strict();
 const CorpoMensagem = z.object({
@@ -147,6 +166,16 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
   const estado: EstadoClaude = { semLogin: false, cotaAte: null, ultimoErro: null };
   const cacheEstatico = new Map<string, Buffer>();
   const hosts = new Set((deps.hostsPermitidos ?? []).map((h) => h.toLowerCase()));
+  const embedOrigens = deps.embedOrigens ?? [];
+  const CABECALHOS = cabecalhosSeguranca(embedOrigens);
+  const metaOrigens = embedOrigens.join(" ").replace(/[^A-Za-z0-9.:/ -]/g, "");
+
+  function enviar(res: ServerResponse, status: number, corpo: unknown, headers: Record<string, string> = {}): void {
+    json(res, status, corpo, { ...CABECALHOS, ...headers });
+  }
+
+  const erroJson = (res: ServerResponse, status: number, codigo: string, mensagem: string, headers: Record<string, string> = {}) =>
+    enviar(res, status, { codigo, mensagem }, headers);
 
   function revogar(s: Sessao): void {
     const t = agora();
@@ -160,8 +189,10 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     return !!h && hosts.has(h.toLowerCase());
   }
 
-  function novaSessao(res: ServerResponse): void {
+  /** Embed: a sessão volta no corpo (a UI guarda em memória) e NÃO há Set-Cookie (doc §12.2). */
+  function novaSessao(res: ServerResponse, embed = false): void {
     const s = emitirSessao(deps.segredoSessao, agora());
+    if (embed) return enviar(res, 200, { ok: true, sessao: s.valor }, { "cache-control": "no-store" });
     enviar(res, 200, { ok: true }, { "set-cookie": cookieSessao(s.valor, Math.floor(SESSAO_MS / 1000)) });
   }
 
@@ -178,13 +209,20 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     return !site || site === "same-origin";
   }
 
-  function sessaoDe(req: IncomingMessage): Sessao | null {
-    return validarSessao(lerCookie(req.headers.cookie, COOKIE_SESSAO), deps.segredoSessao, revogadas, agora());
+  /** Header do modo embed tem precedência: quem o manda não depende do cookie. */
+  function sessaoDe(req: IncomingMessage): SessaoReq | null {
+    const h = req.headers[HEADER_SESSAO];
+    if (typeof h === "string" && h) {
+      const s = validarSessao(h, deps.segredoSessao, revogadas, agora());
+      return s ? { ...s, porHeader: true } : null;
+    }
+    const s = validarSessao(lerCookie(req.headers.cookie, COOKIE_SESSAO), deps.segredoSessao, revogadas, agora());
+    return s ? { ...s, porHeader: false } : null;
   }
 
-  /** Renova o cookie quando passou da metade da validade. */
-  function renovarSePreciso(s: Sessao): Record<string, string> {
-    if (s.exp - agora() > RENOVAR_ABAIXO_MS) return {};
+  /** Renova o cookie quando passou da metade da validade. Sessão por header não renova (12 h fixas). */
+  function renovarSePreciso(s: SessaoReq): Record<string, string> {
+    if (s.porHeader || s.exp - agora() > RENOVAR_ABAIXO_MS) return {};
     revogar(s);
     const nova = emitirSessao(deps.segredoSessao, agora());
     return { "set-cookie": cookieSessao(nova.valor, Math.floor(SESSAO_MS / 1000)) };
@@ -199,10 +237,12 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         erroJson(res, 404, "nao_encontrado", "Arquivo não encontrado.");
         return;
       }
+      // Origens do site para o postMessage do modo embed: vão numa <meta>, sem script inline (CSP).
+      if (rel === "index.html") buf = Buffer.from(buf.toString("utf8").replaceAll(MARCADOR_ORIGENS, metaOrigens));
       cacheEstatico.set(rel, buf);
     }
     res.writeHead(200, {
-      ...CABECALHOS_SEGURANCA,
+      ...CABECALHOS,
       "content-type": TIPO_ESTATICO[extname(rel)] ?? "application/octet-stream",
       "content-length": buf.length,
       "cache-control": "no-cache",
@@ -236,7 +276,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     const ip = req.socket.remoteAddress ?? "?";
     const espera = sso.limitador.tentar(ip);
     if (espera > 0) return bloqueado(res, espera);
-    const { token } = await corpoJson(req, CorpoSso);
+    const { token, embed } = await corpoJson(req, CorpoSso);
     const r = validarEntradaSso(token, sso, agora());
     if (!r.ok) {
       deps.log.erro("sso recusado", { ip, motivo: r.motivo });
@@ -247,11 +287,16 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         : erroJson(res, 401, "sso_invalido", "Link de entrada expirado ou já usado. Abra o Chat IA de novo pelo site.");
     }
     sso.limitador.sucesso(ip);
-    deps.log.info("login sso ok", { ip, email: r.email });
-    novaSessao(res);
+    deps.log.info("login sso ok", { ip, email: r.email, embed: !!embed });
+    novaSessao(res, !!embed);
   }
 
-  async function mensagem(ctx: Ctx, id: string, s: Sessao): Promise<void> {
+  /** Embed: cada arquivo leva a URL assinada (amarrada ao sid, vale até o fim da sessão). */
+  function comUrl(a: InfoArquivo, s: SessaoReq): InfoArquivo {
+    return s.porHeader ? { ...a, url: `/api/arquivos/${a.id}?d=${assinarDownload(a.id, s, deps.segredoSessao)}` } : a;
+  }
+
+  async function mensagem(ctx: Ctx, id: string, s: SessaoReq): Promise<void> {
     const { req, res, requestId } = ctx;
     const corpo = await corpoJson(req, CorpoMensagem);
     const historico = await deps.conversas.mensagens(id);
@@ -286,7 +331,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     await deps.uso.registrarPergunta(modo);
 
     res.writeHead(200, {
-      ...CABECALHOS_SEGURANCA,
+      ...CABECALHOS,
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
       connection: "keep-alive",
@@ -319,7 +364,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         if (ev.tipo === "delta") texto += ev.texto;
         if (ev.tipo === "arquivo") arquivos.push(ev.arquivo);
         if (ev.tipo === "done") usage = ev.usage;
-        sse(res, ev.tipo, payloadEvento(ev));
+        sse(res, ev.tipo, ev.tipo === "arquivo" ? comUrl(ev.arquivo, s) : payloadEvento(ev));
       }
       estado.semLogin = false;
       estado.cotaAte = null;
@@ -356,9 +401,31 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
     }
   }
 
+  async function enviarArquivo(res: ServerResponse, id: string, headers: Record<string, string>): Promise<void> {
+    const a = await deps.arquivos.abrir(id);
+    if (!a) return erroJson(res, 404, "nao_encontrado", "Arquivo não encontrado ou expirado (guardamos 30 dias).");
+    res.writeHead(200, {
+      ...CABECALHOS,
+      "content-type": TIPOS_MIME[a.info.formato],
+      "content-length": a.conteudo.length,
+      "content-disposition": contentDisposition(a.info.nome),
+      "cache-control": "no-store",
+      ...headers,
+    });
+    res.end(a.conteudo);
+  }
+
   async function api(ctx: Ctx, url: URL): Promise<void> {
     const { req, res } = ctx;
     if (url.pathname === "/api/sso" && req.method === "POST") return entrarSso(ctx);
+    // Download do modo embed: link comum no iframe (sem cookie nem header), autenticado pelo `d`.
+    const dl = /^\/api\/arquivos\/([A-Za-z0-9]+)$/.exec(url.pathname);
+    if (dl && req.method === "GET" && url.searchParams.has("d")) {
+      if (!validarDownload(dl[1], url.searchParams.get("d"), deps.segredoSessao, revogadas, agora())) {
+        return erroJson(res, 401, "nao_autenticado", "Link de download expirado. Peça o arquivo de novo no Chat IA.");
+      }
+      return enviarArquivo(res, dl[1], {});
+    }
     const s = sessaoDe(req);
     if (!s) return erroJson(res, 401, "nao_autenticado", "Faça login para continuar.");
     const metodo = req.method ?? "GET";
@@ -397,7 +464,10 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         if (metodo === "GET") {
           const [resumo, mensagens] = await Promise.all([deps.conversas.obterResumo(id), deps.conversas.mensagens(id)]);
           if (!resumo || !mensagens) return erroJson(res, 404, "nao_encontrado", "Conversa não encontrada.");
-          return enviar(res, 200, { conversa: resumo, mensagens }, renovar());
+          const comLinks = s.porHeader
+            ? mensagens.map((m) => (m.arquivos?.length ? { ...m, arquivos: m.arquivos.map((a) => comUrl(a, s)) } : m))
+            : mensagens;
+          return enviar(res, 200, { conversa: resumo, mensagens: comLinks }, renovar());
         }
         if (metodo === "PATCH") {
           const c = await corpoJson(req, CorpoRenomear);
@@ -414,20 +484,7 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
       if (p.length === 4 && p[3] === "mensagens" && metodo === "POST") return mensagem(ctx, id, s);
     }
 
-    if (p[1] === "arquivos" && p.length === 3 && metodo === "GET") {
-      const a = await deps.arquivos.abrir(p[2]);
-      if (!a) return erroJson(res, 404, "nao_encontrado", "Arquivo não encontrado ou expirado (guardamos 30 dias).");
-      res.writeHead(200, {
-        ...CABECALHOS_SEGURANCA,
-        "content-type": TIPOS_MIME[a.info.formato],
-        "content-length": a.conteudo.length,
-        "content-disposition": contentDisposition(a.info.nome),
-        "cache-control": "no-store",
-        ...renovar(),
-      });
-      res.end(a.conteudo);
-      return;
-    }
+    if (p[1] === "arquivos" && p.length === 3 && metodo === "GET") return enviarArquivo(res, p[2], renovar());
 
     return erroJson(res, 404, "nao_encontrado", "Rota não encontrada.");
   }
@@ -459,7 +516,8 @@ export function criarRotasWeb(deps: DepsWeb): { rotas: RotasExtras; estado: Esta
         }
         const s = sessaoDe(req);
         if (s) revogar(s);
-        enviar(res, 200, { ok: true }, { "set-cookie": cookieSessao("", 0) });
+        // Embed: revoga o sid do header e não manda Set-Cookie (nenhuma resposta do embed manda).
+        enviar(res, 200, { ok: true }, s?.porHeader ? {} : { "set-cookie": cookieSessao("", 0) });
         return true;
       }
       if (url.pathname === "/auth/eu" && metodo === "GET") {
