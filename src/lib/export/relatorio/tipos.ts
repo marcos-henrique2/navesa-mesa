@@ -75,6 +75,11 @@ export type ColunaSaida =
 export type FiltroRelatorio = {
   /** Nome da loja filtrada na tela (ou "TODAS"). */
   loja?: string | null;
+  /**
+   * Nome do pátio filtrado (campo `veiculos.patio`), quando o filtro foi por
+   * pátio e não por loja. Opcional e aditivo: o site não preenche (só o cérebro).
+   */
+  patio?: string | null;
 };
 
 /** Formatos de saída suportados. Só "xlsx" nesta fatia. */

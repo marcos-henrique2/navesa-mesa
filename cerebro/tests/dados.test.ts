@@ -166,6 +166,29 @@ test("cache: single-flight e falha com cache antigo serve o antigo marcado desat
 const RAIZ = resolve(process.cwd(), "..", "src");
 const CEREBRO_SRC = resolve(process.cwd(), "src");
 
+/**
+ * Pacotes npm que ../src pode importar porque o tsconfig do cérebro os mapeia (`paths`) para
+ * cerebro/node_modules: tsc, tsx e esbuild resolvem por lá num clone limpo. Ex.: exceljs, usado
+ * pelo gerador do Relatório customizado do site (relatorio_estoque reusa o mesmo gerador).
+ */
+const TSCONFIG = JSON.parse(readFileSync(resolve(process.cwd(), "tsconfig.json"), "utf8")) as {
+  compilerOptions: { paths: Record<string, string[]> };
+};
+const PACOTES_MAPEADOS = new Set(
+  Object.entries(TSCONFIG.compilerOptions.paths)
+    .filter(([k, alvos]) => !k.includes("*") && alvos.every((a) => a.startsWith(`./node_modules/${k}/`)))
+    .map(([k]) => k),
+);
+
+test("tsconfig: exceljs mapeado para o main do pacote em cerebro/node_modules, com tipos e dependência declarada", () => {
+  const pkg = JSON.parse(readFileSync(resolve(process.cwd(), "package.json"), "utf8")) as { dependencies: Record<string, string> };
+  assert.deepEqual([...PACOTES_MAPEADOS], ["exceljs"]);
+  assert.deepEqual(TSCONFIG.compilerOptions.paths.exceljs, ["./node_modules/exceljs/excel.js"]);
+  assert.deepEqual(TSCONFIG.compilerOptions.paths["exceljs-tipos"], ["./node_modules/exceljs/index.d.ts"]);
+  assert.ok(existsSync(resolve(process.cwd(), "src", "tipos", "exceljs.d.ts")));
+  for (const nome of PACOTES_MAPEADOS) assert.ok(nome in pkg.dependencies, `${nome} fora das dependencies do cérebro`);
+});
+
 function importsDe(src: string, incluirTipos: boolean): string[] {
   const out: string[] = [];
   const re = /^\s*(import|export)\s+(type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/gm;
@@ -197,7 +220,7 @@ function percorrerGrafo(dirs: string[], incluirTipos: boolean) {
       if (spec.startsWith("@/")) fila.push(resolverArq(join(RAIZ, spec.slice(2))));
       else if (spec.startsWith("@cerebro/")) fila.push(resolverArq(join(CEREBRO_SRC, spec.slice(9))));
       else if (spec.startsWith(".") && doApp) fila.push(resolverArq(resolve(dirname(f), spec)));
-      else if (doApp && !spec.startsWith("node:")) npmEmSrc.push(`${spec} <- ${f.slice(RAIZ.length)}`);
+      else if (doApp && !spec.startsWith("node:") && !PACOTES_MAPEADOS.has(spec)) npmEmSrc.push(`${spec} <- ${f.slice(RAIZ.length)}`);
     }
   }
   return { visitados, npmEmSrc };
@@ -212,7 +235,8 @@ test("bundle: o grafo de imports de valor do cérebro em ../src só tem módulos
 });
 
 // Clone limpo (servidor) só tem cerebro/node_modules: o tsc segue também `import type`, então
-// nenhum arquivo de ../src alcançado por src/, tests/ ou ui/ pode importar pacote npm (xlsx, pdfjs...).
+// nenhum arquivo de ../src alcançado por src/, tests/ ou ui/ pode importar pacote npm (xlsx, pdfjs...),
+// exceto os mapeados em tsconfig.paths para cerebro/node_modules (PACOTES_MAPEADOS).
 // Tipos de parser vêm de @/lib/parsers/tipos-nbs, não dos parsers.
 test("typecheck: grafo completo (inclusive import type) do cérebro em ../src não importa pacote npm", () => {
   const { npmEmSrc } = percorrerGrafo([CEREBRO_SRC, resolve(process.cwd(), "tests"), resolve(process.cwd(), "ui")], true);

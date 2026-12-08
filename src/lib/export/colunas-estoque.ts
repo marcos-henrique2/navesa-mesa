@@ -16,7 +16,7 @@
  * (ver `construirDefEstoque` em `relatorio/estoque.ts`).
  */
 
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
+import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { ColunaAgregacao, ColunaDef } from "@/lib/export/relatorio/tipos";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 
