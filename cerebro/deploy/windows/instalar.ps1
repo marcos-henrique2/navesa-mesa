@@ -174,7 +174,10 @@ Write-Ok "$($Script:Conta) pode fazer logon como servico."
 $senhaConta = Read-Host -AsSecureString "Senha do usuario $($Script:Conta) (a do passo 3 do checklist)"
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($senhaConta)
 try {
-  $r = Invoke-CimMethod -ClassName Win32_Service -Filter "Name='$($Script:NomeServico)'" -MethodName Change -Arguments @{
+  # PowerShell 5.1: Invoke-CimMethod não tem -Filter; pega a instância antes e passa pelo pipeline.
+  $svcCim = Get-CimInstance -ClassName Win32_Service -Filter "Name='$($Script:NomeServico)'"
+  if (-not $svcCim) { throw "Servico $($Script:NomeServico) nao encontrado depois do install." }
+  $r = $svcCim | Invoke-CimMethod -MethodName Change -Arguments @{
     StartName = ".\$($Script:Conta)"; StartPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
   }
 } finally {
