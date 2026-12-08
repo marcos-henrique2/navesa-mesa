@@ -15,7 +15,14 @@
  *     caixa/acento/espaço duplo, para não perder grafia variante do mesmo pátio);
  *   - preparação: o padrão da tela é "Tudo" (statusFiltro = "all"), ou seja, carro em PREPARAÇÃO
  *     ENTRA. `status` replica o seletor "Tudo / Só estoque real / Só preparação";
- *   - empresa_nome = `lojas[cod].nome.trim()`; fipe = item do batch com plausibilidadeVerificada.
+ *   - empresa_nome = `lojas[cod].nome.trim()`; fipe = item do batch com plausibilidadeVerificada;
+ *   - DEMAIS FILTROS DA TELA (marca, busca, situação, cor, combustível, faixas de ano/km/preço/dias/
+ *     idade/margem, classe, FIPE, cautelar, repasse, reservado): `passaFiltrosEstoque`
+ *     (src/lib/inventory/filtros-estoque.ts), a MESMA função da tela. Os termos de texto são
+ *     resolvidos para os valores exatos do estoque por "contém" sem caixa/acento ("Ford" →
+ *     "Ford Autos"), e a resposta devolve o valor resolvido;
+ *   - ordenação/limite opcionais (a tela exporta na ordem do banco, sem limite).
+ * Não existe aqui o filtro de promoção/brinde da tela: as flags não estão no snapshot do cérebro.
  */
 import { z } from "zod";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
@@ -29,6 +36,10 @@ import { LIMITE_COLUNAS_BRANCO } from "@/lib/export/colunas-branco";
 import { construirDefEstoque, gerarRelatorioEstoque } from "@/lib/export/relatorio/estoque";
 import { montarRelatorio } from "@/lib/export/relatorio/motor";
 import { classificarPatio } from "@/lib/inventory/status";
+import { passaFiltrosEstoque, type FiltrosEstoque } from "@/lib/inventory/filtros-estoque";
+import { precoFipeConfiavel } from "@/lib/fipe/confianca";
+import { classificarVeiculo, contarPorModelo } from "@/lib/pricing/classificacao";
+import type { FiltroExtraRelatorio } from "@/lib/export/relatorio/tipos";
 import { normalizarIdentificador } from "@/lib/utils/placa";
 import { definirTool } from "@cerebro/tools/definicao";
 import {
@@ -50,6 +61,8 @@ const IDS_COLUNAS = COLUNAS_ESTOQUE.map((c) => c.key) as [ColunaKey, ...ColunaKe
 export const STATUS_RELATORIO = ["todos", "estoque_real", "preparacao"] as const;
 type StatusRelatorio = (typeof STATUS_RELATORIO)[number];
 
+const zFaixa = z.number().min(0).optional();
+
 export const ENTRADA_RELATORIO_ESTOQUE = {
   colunas: z.array(z.enum(IDS_COLUNAS)).min(1).max(IDS_COLUNAS.length)
     .describe("Ids do catálogo do site, NA ORDEM em que devem sair no Excel."),
@@ -60,6 +73,36 @@ export const ENTRADA_RELATORIO_ESTOQUE = {
     .describe("Filtro por PÁTIO (campo patio do veículo), ex. \"AEROPORTO\". Só quando o usuário disser pátio."),
   status: z.enum(STATUS_RELATORIO).default("todos")
     .describe("todos (padrão da tela, inclui PREPARAÇÃO) | estoque_real (sem preparação) | preparacao (só preparação)."),
+  marca: z.string().trim().min(1).max(60).optional()
+    .describe("Marca, por \"contém\" sem caixa/acento: \"Ford\" pega \"Ford Autos\". A resposta traz o valor resolvido."),
+  busca: z.string().trim().min(1).max(80).optional()
+    .describe("Busca da tela: placa, chassi, modelo ou marca (contém). Ex.: \"RANGER\", \"QAE2606\"."),
+  situacao: z.string().trim().min(1).max(80).optional()
+    .describe("Situação do NBS (campo Status/descricao_situacao), por \"contém\" sem caixa/acento."),
+  cor: z.string().trim().min(1).max(40).optional().describe("Cor externa, por \"contém\" sem caixa/acento."),
+  combustivel: z.string().trim().min(1).max(40).optional().describe("Combustível, por \"contém\" sem caixa/acento."),
+  dias_min: zFaixa.describe("Dias parado (dias_patio) mínimo, inclusivo."),
+  dias_max: zFaixa.describe("Dias parado máximo, inclusivo."),
+  ano_min: zFaixa.describe("Ano-modelo mínimo, inclusivo."),
+  ano_max: zFaixa.describe("Ano-modelo máximo, inclusivo."),
+  km_min: zFaixa.describe("KM mínimo, inclusivo."),
+  km_max: zFaixa.describe("KM máximo, inclusivo."),
+  preco_min: zFaixa.describe("Preço de venda anunciado mínimo (R$), inclusivo."),
+  preco_max: zFaixa.describe("Preço de venda anunciado máximo (R$), inclusivo."),
+  idade_min: zFaixa.describe("Idade mínima em anos (ano atual − ano de fabricação), inclusiva."),
+  idade_max: zFaixa.describe("Idade máxima em anos, inclusiva."),
+  margem_min: z.number().optional().describe("Margem % mínima da tela ((preço − custo total) / preço)."),
+  margem_max: z.number().optional().describe("Margem % máxima da tela."),
+  classe: z.enum(["A", "B", "C", "D", "E", "showroom", "repasse"]).optional()
+    .describe("Classe A–E ou canal (showroom/repasse) da política de classificação."),
+  fipe: z.enum(["acima", "abaixo", "sem"]).optional().describe("Preço anunciado acima/abaixo da FIPE confirmada, ou sem FIPE."),
+  cautelar: z.enum(["aprovado", "com_restricao", "reprovado", "sem"]).optional().describe("Laudo cautelar."),
+  repasse: z.enum(["sim", "nao"]).optional().describe("Critério \"pra repasse\" da tela (idade ≥ 10, km ≥ 100 mil ou ≥ 50 dias)."),
+  reservado: z.enum(["sim", "nao"]).optional().describe("Com proposta/reserva no NBS."),
+  ordenar_por: z.enum(IDS_COLUNAS).optional()
+    .describe("Ordena pela coluna do catálogo (ex. dias_patio). Sem isso, a ordem é a da tela (banco)."),
+  ordem: z.enum(["asc", "desc"]).default("desc").describe("Sentido da ordenação (padrão desc = maior primeiro)."),
+  limite: z.number().int().min(1).max(5000).optional().describe("Só os N primeiros (depois da ordenação). Só se o usuário pedir."),
   titulo: z.string().max(80).optional().describe("Título curto para o nome do arquivo (opcional)."),
 };
 
@@ -162,19 +205,138 @@ function outroCriterio(args: ArgsRelatorio, ctx: ContextoTool, vs: VeiculoParsed
   return null;
 }
 
+/** Filtro de texto que não casou com nenhum valor do estoque (nunca cai para "sem filtro"). */
+export type ErroValorFiltro = {
+  ok: false;
+  erro: "valor_filtro_nao_encontrado";
+  filtro: string;
+  termo: string;
+  candidatas: { valor: string; veiculos: number }[];
+};
+
+/**
+ * Resolve um termo para os valores EXATOS de um campo de texto do estoque (como os selects da
+ * tela): igualdade sem caixa/acento ganha; senão, todos os valores que CONTÊM o termo.
+ */
+export function resolverValores(
+  veiculos: readonly VeiculoParsed[],
+  campo: (v: VeiculoParsed) => string | null | undefined,
+  filtro: string,
+  termo: string,
+): { ok: true; valores: string[] } | ErroValorFiltro {
+  const contagem = new Map<string, number>();
+  for (const v of veiculos) {
+    const x = campo(v);
+    if (x) contagem.set(x, (contagem.get(x) ?? 0) + 1);
+  }
+  const t = normalizarTexto(termo);
+  const todos = [...contagem.keys()];
+  const exatos = todos.filter((x) => normalizarTexto(x) === t);
+  const valores = exatos.length > 0 ? exatos : todos.filter((x) => normalizarTexto(x).includes(t));
+  if (valores.length > 0) return { ok: true, valores: valores.sort((a, b) => a.localeCompare(b)) };
+  return {
+    ok: false,
+    erro: "valor_filtro_nao_encontrado",
+    filtro,
+    termo,
+    candidatas: [...contagem].map(([valor, n]) => ({ valor, veiculos: n })).sort((a, b) => b.veiculos - a.veiculos).slice(0, 40),
+  };
+}
+
+const ROTULO_STATUS: Record<StatusRelatorio, string> = {
+  todos: "Tudo",
+  estoque_real: "Só estoque real",
+  preparacao: "Só preparação",
+};
+
+const brl = (n: number) => `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const int = (n: number) => n.toLocaleString("pt-BR");
+
+/** "60 a 120" | "≥ 60" | "≤ 120" (null = sem filtro). */
+function faixa(min: number | undefined, max: number | undefined, fmt: (n: number) => string): string | null {
+  if (min != null && max != null) return `${fmt(min)} a ${fmt(max)}`;
+  if (min != null) return `≥ ${fmt(min)}`;
+  if (max != null) return `≤ ${fmt(max)}`;
+  return null;
+}
+
+/** Filtros resolvidos (fora loja/pátio, que a meta já mostra) para a linha de meta e a resposta. */
+function filtrosExtras(args: ArgsRelatorio, resolvidos: Partial<Record<CampoTexto, string[]>>): FiltroExtraRelatorio[] {
+  const lista = (x: string[] | undefined) => (x && x.length > 0 ? x.join(", ") : null);
+  const pares: [string, string | null][] = [
+    ["Marca", lista(resolvidos.marca)],
+    ["Busca", args.busca ?? null],
+    ["Situação", lista(resolvidos.situacao)],
+    ["Cor", lista(resolvidos.cor)],
+    ["Combustível", lista(resolvidos.combustivel)],
+    ["Dias parado", faixa(args.dias_min, args.dias_max, int)],
+    ["Ano/Modelo", faixa(args.ano_min, args.ano_max, String)],
+    ["KM", faixa(args.km_min, args.km_max, int)],
+    ["Preço", faixa(args.preco_min, args.preco_max, brl)],
+    ["Idade (anos)", faixa(args.idade_min, args.idade_max, int)],
+    ["Margem %", faixa(args.margem_min, args.margem_max, (n) => `${n.toLocaleString("pt-BR")}%`)],
+    ["Classe", args.classe ?? null],
+    ["FIPE", args.fipe ?? null],
+    ["Cautelar", args.cautelar ?? null],
+    ["Repasse", args.repasse ?? null],
+    ["Reservado", args.reservado ?? null],
+    ["Status", args.status === "todos" ? null : ROTULO_STATUS[args.status]],
+  ];
+  return pares.filter((p): p is [string, string] => p[1] != null).map(([rotulo, valor]) => ({ rotulo, valor }));
+}
+
+const CAMPOS_TEXTO = {
+  marca: (v: VeiculoParsed) => v.marca,
+  situacao: (v: VeiculoParsed) => v.descricao_situacao,
+  cor: (v: VeiculoParsed) => v.cor_externa,
+  combustivel: (v: VeiculoParsed) => v.combustivel,
+} as const;
+type CampoTexto = keyof typeof CAMPOS_TEXTO;
+
+/** Valor de ordenação: getter do catálogo; "ano" ordena pelo ano-modelo (o texto é "2021/2022"). */
+function valorOrdenacao(key: ColunaKey, v: VeiculoExportavel): string | number | null {
+  if (key === "ano") return v.ano_modelo ?? v.ano_fabricacao ?? null;
+  return CATALOGO_ESTOQUE.get(key)?.getValor(v) ?? null;
+}
+
+/** Ordenação estável; vazios sempre no fim. */
+function ordenar(vs: VeiculoExportavel[], key: ColunaKey, ordem: "asc" | "desc"): VeiculoExportavel[] {
+  const sinal = ordem === "asc" ? 1 : -1;
+  return vs
+    .map((v, i) => ({ v, i, x: valorOrdenacao(key, v) }))
+    .sort((a, b) => {
+      if (a.x == null || a.x === "") return b.x == null || b.x === "" ? a.i - b.i : 1;
+      if (b.x == null || b.x === "") return -1;
+      const c = typeof a.x === "number" && typeof b.x === "number" ? a.x - b.x : String(a.x).localeCompare(String(b.x), "pt-BR");
+      return c !== 0 ? c * sinal : a.i - b.i;
+    })
+    .map((o) => o.v);
+}
+
 export type RelatorioEstoqueMontado = {
   veiculos: VeiculoExportavel[];
+  /** Total que passou nos filtros, antes do `limite`. */
+  total_filtrado: number;
   loja: LojaResumo | null;
   patio: string | null;
   /** "parcial" quando o termo não era o nome exato do pátio (a resposta deve avisar). */
   patio_resolvido_por: "exato" | "parcial" | null;
   status: StatusRelatorio;
+  /** Valores exatos do estoque que cada termo de texto casou (ex. marca: ["Ford Autos"]). */
+  valores_resolvidos: Partial<Record<CampoTexto, string[]>>;
+  /** Filtros além de loja/pátio, como saem na linha de meta. */
+  filtros_extras: FiltroExtraRelatorio[];
+  ordenacao: { por: ColunaKey; ordem: "asc" | "desc" } | null;
+  limite: number | null;
   def: ReturnType<typeof construirDefEstoque>;
   outro_criterio: ReturnType<typeof outroCriterio>;
 };
 
 /** Filtra e monta o `RelatorioDef` do site. Exportado para teste. */
-export function montarRelatorioEstoque(args: ArgsRelatorio, ctx: ContextoTool): RelatorioEstoqueMontado | ErroLoja | ErroPatio {
+export function montarRelatorioEstoque(
+  args: ArgsRelatorio,
+  ctx: ContextoTool,
+): RelatorioEstoqueMontado | ErroLoja | ErroPatio | ErroValorFiltro {
   const d = ctx.snapshot.datasets;
   const fl = filtroLoja(ctx.snapshot, args.loja);
   if (ehErroLoja(fl)) return fl;
@@ -186,16 +348,58 @@ export function montarRelatorioEstoque(args: ArgsRelatorio, ctx: ContextoTool): 
     patio = rp.patio;
     patioPor = rp.por;
   }
+  const resolvidos: Partial<Record<CampoTexto, string[]>> = {};
+  for (const campo of Object.keys(CAMPOS_TEXTO) as CampoTexto[]) {
+    const termo = args[campo];
+    if (termo == null) continue;
+    const r = resolverValores(d.veiculos, CAMPOS_TEXTO[campo], campo, termo);
+    if (!r.ok) return r;
+    resolvidos[campo] = r.valores;
+  }
+
+  const anoRef = ctx.agora.getFullYear();
+  const contagem = contarPorModelo(d.veiculos);
+  const filtros: FiltrosEstoque = {
+    loja: fl.cod,
+    // Pátio: as grafias (trim) do grupo resolvido, comparadas como a tela compara.
+    patios: patio === null ? null : [...new Set(d.veiculos.filter((v) => mesmoPatio(v, patio)).map((v) => v.patio.trim()))],
+    marcas: resolvidos.marca ?? null,
+    situacoes: resolvidos.situacao ?? null,
+    cores: resolvidos.cor ?? null,
+    combustiveis: resolvidos.combustivel ?? null,
+    busca: args.busca ?? null,
+    classe: args.classe ?? null,
+    fipe: args.fipe ?? null,
+    cautelar: args.cautelar ?? null,
+    repasse: args.repasse ?? null,
+    reservado: args.reservado ?? null,
+    anoMin: args.ano_min ?? null, anoMax: args.ano_max ?? null,
+    kmMin: args.km_min ?? null, kmMax: args.km_max ?? null,
+    precoMin: args.preco_min ?? null, precoMax: args.preco_max ?? null,
+    diasMin: args.dias_min ?? null, diasMax: args.dias_max ?? null,
+    idadeMin: args.idade_min ?? null, idadeMax: args.idade_max ?? null,
+    margemMin: args.margem_min ?? null, margemMax: args.margem_max ?? null,
+  };
   const filtrados = filtrarStatus(
-    d.veiculos.filter((v) => (fl.cod === null || v.cod_empresa === fl.cod) && (patio === null || mesmoPatio(v, patio))),
+    d.veiculos.filter((v) =>
+      passaFiltrosEstoque(v, filtros, {
+        anoRef,
+        classificacao: (x) => classificarVeiculo(x, { anoReferencia: anoRef, contagemPorModelo: contagem, cautelar: d.cautelares[x.chassi] ?? null }),
+        cautelares: d.cautelares,
+        precoFipe: (chassi) => precoFipeConfiavel(d.fipe, chassi),
+      })),
     args.status,
   );
   const fipe = fipePorChassi(ctx);
-  const veiculos: VeiculoExportavel[] = filtrados.map((v) => ({
+  const enriquecidos: VeiculoExportavel[] = filtrados.map((v) => ({
     ...v,
     empresa_nome: d.lojas[v.cod_empresa]?.nome?.trim() ?? null,
     fipe: fipe.get(normalizarIdentificador(v.chassi)) ?? null,
   }));
+  const ordenados = args.ordenar_por ? ordenar(enriquecidos, args.ordenar_por, args.ordem) : enriquecidos;
+  const veiculos = args.limite != null ? ordenados.slice(0, args.limite) : ordenados;
+
+  const extras = filtrosExtras(args, resolvidos);
   // Nome da loja na linha de meta: o mesmo que a tela mostra (cadastro, senão "Loja N").
   const nomeLojaMeta = fl.cod === null ? undefined : d.lojas[fl.cod]?.nome?.trim() || `Loja ${fl.cod}`;
   const colunas = [...new Set(args.colunas)];
@@ -205,13 +409,25 @@ export function montarRelatorioEstoque(args: ArgsRelatorio, ctx: ContextoTool): 
     ordem: [...colunas.map((k) => `col:${k}`), ...args.colunas_em_branco.map((_, i) => `branco:${i}`)],
     filtroLoja: nomeLojaMeta,
     filtroPatio: patio ?? undefined,
+    filtrosExtras: [
+      ...extras,
+      ...(args.ordenar_por
+        ? [{ rotulo: "Ordem", valor: `${COLUNAS_ESTOQUE.find((c) => c.key === args.ordenar_por)?.label ?? args.ordenar_por} (${args.ordem === "desc" ? "maior primeiro" : "menor primeiro"})` }]
+        : []),
+      ...(args.limite != null ? [{ rotulo: "Limite", valor: `${args.limite} primeiros de ${enriquecidos.length}` }] : []),
+    ],
   });
   return {
     veiculos,
+    total_filtrado: enriquecidos.length,
     loja: fl.loja,
     patio,
     patio_resolvido_por: patioPor,
     status: args.status,
+    valores_resolvidos: resolvidos,
+    filtros_extras: extras,
+    ordenacao: args.ordenar_por ? { por: args.ordenar_por, ordem: args.ordem } : null,
+    limite: args.limite ?? null,
     def,
     outro_criterio: outroCriterio(args, ctx, d.veiculos, fl.loja),
   };
@@ -223,15 +439,31 @@ export async function gerarXlsxRelatorioEstoque(m: RelatorioEstoqueMontado): Pro
   return Buffer.from(await blob.arrayBuffer());
 }
 
-function recusaDe(e: ErroLoja | ErroPatio): Recusa {
+function recusaDe(e: ErroLoja | ErroPatio | ErroValorFiltro): Recusa {
   if (e.erro === "loja_ambigua" || e.erro === "loja_nao_encontrada") {
     return { erro: e.erro, mensagem: `Loja "${e.termo}" ambígua ou inexistente. Opções: ${e.candidatas.map((c) => c.nome).join(", ")}` };
+  }
+  if (e.erro === "valor_filtro_nao_encontrado") {
+    return {
+      erro: e.erro,
+      mensagem: `Nenhum carro do estoque tem ${e.filtro} contendo "${e.termo}". Valores existentes em candidatas. Não gere planilha sem esse filtro.`,
+      candidatas: e.candidatas,
+    };
   }
   return {
     erro: e.erro,
     mensagem: `Pátio "${e.termo}" ${e.erro === "patio_ambiguo" ? "ambíguo" : "não encontrado"}. Pátios possíveis em candidatas.`,
     candidatas: e.candidatas.slice(0, 40),
   };
+}
+
+/** Data/hora do snapshot de estoque, crua (ISO) e em pt-BR (America/Sao_Paulo). */
+export function snapshotEstoque(ctx: ContextoTool): { gerado_em: string | null; gerado_em_br: string | null } {
+  const iso = ctx.snapshot.estoqueGeradoEm;
+  const br = iso
+    ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(iso))
+    : null;
+  return { gerado_em: iso, gerado_em_br: br };
 }
 
 export const relatorioEstoque = definirTool({
@@ -242,7 +474,12 @@ export const relatorioEstoque = definirTool({
     "editáveis em amarelo). Use para QUALQUER planilha de estoque. Colunas por id do catálogo: " +
     COLUNAS_ESTOQUE.map((c) => `${c.key}="${c.label}"`).join(", ") +
     ". Custo de entrada sem Valoriza = custo_real; Valoriza = valoriza; dias parado = dias_patio; ano/modelo = ano. " +
-    "Filtros separados: `patio` (campo pátio) e `loja` (cod_empresa). O servidor gera o arquivo; a tela mostra o download.",
+    "Filtros = os MESMOS da tela de Estoque: `patio` (campo pátio) e `loja` (cod_empresa) separados; `marca`, " +
+    "`situacao`, `cor`, `combustivel` (\"contém\" sem caixa/acento: \"Ford\" → \"Ford Autos\"); `busca` (placa/chassi/" +
+    "modelo); faixas dias_min/max, ano_min/max, km_min/max, preco_min/max, idade_min/max, margem_min/max; classe, " +
+    "fipe, cautelar, repasse, reservado; status (preparação). Também ordenar_por/ordem e limite. Não há filtro de " +
+    "promoção/brinde. A resposta traz os filtros aplicados com o valor resolvido, o total e a data do snapshot. " +
+    "O servidor gera o arquivo; a tela mostra o download.",
   entrada: ENTRADA_RELATORIO_ESTOQUE,
   async executar(args, ctx) {
     const salvar = ctx.servicos?.salvarArquivo;
@@ -250,7 +487,11 @@ export const relatorioEstoque = definirTool({
     const m = montarRelatorioEstoque(args, ctx);
     if ("ok" in m) return recusaDe(m);
     const conteudo = await gerarXlsxRelatorioEstoque(m);
-    const recorte = m.patio ? `patio-${m.patio}` : m.loja ? `loja-${m.loja.nome}` : "todas-as-lojas";
+    const marca = m.valores_resolvidos.marca?.[0];
+    const recorte = [
+      m.patio ? `patio-${m.patio}` : m.loja ? `loja-${m.loja.nome}` : "todas-as-lojas",
+      ...(marca ? [marca] : []),
+    ].join("-");
     const info = await salvar({
       nomeBase: slugArquivo(args.titulo ?? `relatorio-estoque-${recorte}`),
       formato: "xlsx",
@@ -273,11 +514,17 @@ export const relatorioEstoque = definirTool({
         patio: m.patio,
         patio_resolvido_por: m.patio_resolvido_por,
         status: m.status,
+        valores_resolvidos: m.valores_resolvidos,
+        demais: m.filtros_extras,
+        ordenacao: m.ordenacao,
+        limite: m.limite,
       },
       total_veiculos: m.veiculos.length,
+      total_antes_do_limite: m.total_filtrado,
       colunas: montado.colunas.map((c) => c.label),
       totais,
       outro_criterio: m.outro_criterio,
+      snapshot_estoque: snapshotEstoque(ctx),
       dados: frescorDados(ctx),
       mensagem: "Arquivo pronto: a tela já mostra o botão de download. Não escreva link nem caminho.",
     };

@@ -13,10 +13,12 @@
  * análise no Auto Avaliar (fora deste sistema).
  */
 
-import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import type { BatchResult } from "@/lib/fipe/batch";
-import { precoFipeConfiavel } from "@/lib/fipe/batch";
-import type { StatusCautelar } from "@/lib/inventory/cautelar";
+import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
+import type { BatchResult } from "@/lib/fipe/batch-tipos";
+// Imports só de módulos puros (os mesmos que `@/lib/fipe/batch`, `cautelar` e `nbs-xlsx`
+// re-exportam): o cérebro (Node) usa `ehPraRepasse` via `@/lib/inventory/filtros-estoque`.
+import { precoFipeConfiavel } from "@/lib/fipe/confianca";
+import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 
 const LIMITE_IDADE_ANOS = 10;
 const LIMITE_KM = 100_000;

@@ -6,12 +6,10 @@ import { classificarPatio } from "@/lib/inventory/status";
 import { classificarVeiculo, contarPorModelo, type Classe } from "@/lib/pricing/classificacao";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
-import { calcularDesvioFipe, isFipeConfirmado, precoFipeConfiavel } from "@/lib/fipe/batch";
+import { isFipeConfirmado, precoFipeConfiavel } from "@/lib/fipe/batch";
 import { useCautelares, type StatusCautelar } from "@/lib/inventory/cautelar";
 import { useFlagsTodas } from "@/lib/data/flags-veiculo";
-import { ehPraRepasse } from "@/lib/analytics/carros-pra-repassar";
-import { estaReservado } from "@/lib/inventory/reservado";
-import { placaCasa } from "@/lib/utils/placa";
+import { filtrosDaTela, passaFiltrosEstoque, type ApoioFiltrosEstoque } from "@/lib/inventory/filtros-estoque";
 import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { computarDiagnosticoLista, type DiagnosticoStatus } from "@/lib/pricing/diagnostico";
 import { calcularMedianasKm } from "@/lib/pricing/medianas";
@@ -111,11 +109,6 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
   const patios = useMemo(() => [...new Set(veiculos.map((v) => v.patio.trim()))].sort(), [veiculos]);
   const situacoes = useMemo(() => [...new Set(veiculos.map((v) => v.descricao_situacao).filter((s): s is string => !!s))].sort(), [veiculos]);
 
-  const num = (s: string): number | null => {
-    const n = Number(s);
-    return s.trim() === "" || !Number.isFinite(n) ? null : n;
-  };
-
   const classifMap = useMemo(() => {
     const contagem = contarPorModelo(veiculos);
     const m = new Map<string, ReturnType<typeof classificarVeiculo>>();
@@ -162,13 +155,21 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
   }, [modoPrioridade, veiculos, vendas, classifMap, fipeBatch, cautelares]);
 
   const filteredExceptStatus = useMemo(() => {
-    const aMin = num(anoMin), aMax = num(anoMax);
-    const kMin = num(kmMin), kMax = num(kmMax);
-    const pMin = num(precoMin), pMax = num(precoMax);
-    const dMin = num(diasMin), dMax = num(diasMax);
-    const idMin = num(idadeMin), idMax = num(idadeMax);
-    const mgMin = num(margemMin), mgMax = num(margemMax);
     const anoRef = new Date().getFullYear();
+    // Regra dos filtros: `passaFiltrosEstoque` (puro, compartilhado com o cérebro).
+    const filtros = filtrosDaTela({
+      filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
+      filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+      anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
+      idadeMin, idadeMax, margemMin, margemMax, search,
+    });
+    const apoio: ApoioFiltrosEstoque = {
+      anoRef,
+      classificacao: (v) => classifMap.get(v.chassi),
+      cautelares,
+      flags,
+      precoFipe: (chassi) => precoFipeConfiavel(fipeBatch, chassi),
+    };
 
     return veiculos.filter((v) => {
       if (modoPrioridade) {
@@ -176,94 +177,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
         const st = diagnosticosPrioridade?.get(v.chassi);
         if (!st || !STATUS_ATENCAO_DIAG.has(st)) return false;
       }
-      if (filtroLoja !== "all" && String(v.cod_empresa) !== filtroLoja) return false;
-      if (filtroMarca !== "all" && v.marca !== filtroMarca) return false;
-      if (filtroCor !== "all" && v.cor_externa !== filtroCor) return false;
-      if (filtroComb !== "all" && v.combustivel !== filtroComb) return false;
-      if (filtroSituacao !== "all" && v.descricao_situacao !== filtroSituacao) return false;
-      if (filtroPatio !== "all" && v.patio.trim() !== filtroPatio) return false;
-      if (filtroClasse !== "all") {
-        const c = classifMap.get(v.chassi);
-        if (!c) return false;
-        if (filtroClasse === "showroom" || filtroClasse === "repasse") {
-          if (c.canal !== filtroClasse) return false;
-        } else {
-          if (c.classe !== filtroClasse) return false;
-        }
-      }
-      if (filtroCautelar !== "all") {
-        const c = cautelares[v.chassi] ?? null;
-        if (filtroCautelar === "sem") {
-          if (c !== null) return false;
-        } else if (c !== filtroCautelar) {
-          return false;
-        }
-      }
-      if (filtroFlag !== "all") {
-        const f = flags[v.chassi];
-        if (filtroFlag === "promocao" && !f?.em_promocao) return false;
-        if (filtroFlag === "brinde" && !f?.brinde_acessorios) return false;
-        if (filtroFlag === "qualquer" && !(f?.em_promocao || f?.brinde_acessorios)) return false;
-      }
-      if (filtroFipe !== "all") {
-        // Match não confirmado conta como "sem FIPE" — o filtro precisa refletir
-        // o mesmo que a tabela exibe.
-        const precoConfiavel = precoFipeConfiavel(fipeBatch, v.chassi);
-        const desv = calcularDesvioFipe(v.preco_venda, precoConfiavel);
-        if (filtroFipe === "sem") {
-          if (precoConfiavel != null) return false;
-        } else if (!desv) {
-          return false;
-        } else if (filtroFipe === "acima" && desv.pct <= 0) {
-          return false;
-        } else if (filtroFipe === "abaixo" && desv.pct >= 0) {
-          return false;
-        }
-      }
-      if (aMin !== null && (v.ano_modelo ?? -Infinity) < aMin) return false;
-      if (aMax !== null && (v.ano_modelo ?? Infinity) > aMax) return false;
-      if (kMin !== null && (v.km ?? -Infinity) < kMin) return false;
-      if (kMax !== null && (v.km ?? Infinity) > kMax) return false;
-      if (pMin !== null && (v.preco_venda ?? -Infinity) < pMin) return false;
-      if (pMax !== null && (v.preco_venda ?? Infinity) > pMax) return false;
-      if (dMin !== null && (v.dias_patio ?? -Infinity) < dMin) return false;
-      if (dMax !== null && (v.dias_patio ?? Infinity) > dMax) return false;
-      if (filtroRepasse !== "all") {
-        const ehRepasse = ehPraRepasse(v);
-        if (filtroRepasse === "sim" && !ehRepasse) return false;
-        if (filtroRepasse === "nao" && ehRepasse) return false;
-      }
-      if (filtroReservado !== "all") {
-        const reservado = estaReservado(v);
-        if (filtroReservado === "sim" && !reservado) return false;
-        if (filtroReservado === "nao" && reservado) return false;
-      }
-      if (idMin !== null || idMax !== null) {
-        const anoVeic = v.ano_fabricacao ?? v.ano_modelo;
-        if (anoVeic == null || anoVeic <= 0) {
-          // Sem ano → exclui se há qualquer filtro de idade
-          return false;
-        }
-        const idade = anoRef - anoVeic;
-        if (idMin !== null && idade < idMin) return false;
-        if (idMax !== null && idade > idMax) return false;
-      }
-      if (mgMin !== null || mgMax !== null) {
-        if (v.preco_venda == null || v.custo_total == null || v.preco_venda <= 0) {
-          // Sem dados pra calcular margem → exclui se há filtro
-          return false;
-        }
-        const margemPct = ((v.preco_venda - v.custo_total) / v.preco_venda) * 100;
-        if (mgMin !== null && margemPct < mgMin) return false;
-        if (mgMax !== null && margemPct > mgMax) return false;
-      }
-      if (search) {
-        const q = search.toLowerCase();
-        const hay = `${v.placa} ${v.chassi} ${v.modelo} ${v.marca ?? ""}`.toLowerCase();
-        // placaCasa ignora hífen/espaço: "QAE2606" acha "QAE-2606" (placa formato antigo).
-        if (!hay.includes(q) && !placaCasa(v.placa, search)) return false;
-      }
-      return true;
+      return passaFiltrosEstoque(v, filtros, apoio);
     });
   }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, search, modoPrioridade, diagnosticosPrioridade]);
 

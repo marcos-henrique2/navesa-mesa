@@ -80,7 +80,16 @@ export type FiltroRelatorio = {
    * pátio e não por loja. Opcional e aditivo: o site não preenche (só o cérebro).
    */
   patio?: string | null;
+  /**
+   * Demais filtros aplicados (marca, dias parado, ano…), já com rótulo e valor legíveis, na
+   * ordem em que entram na linha de meta (ex. { rotulo: "Marca", valor: "Ford Autos" }).
+   * Opcional e aditivo: o site não preenche (só o cérebro); sem ele a meta fica igual.
+   */
+  extras?: readonly FiltroExtraRelatorio[];
 };
+
+/** Um filtro adicional da linha de meta: "Rótulo: valor". */
+export type FiltroExtraRelatorio = { rotulo: string; valor: string };
 
 /** Formatos de saída suportados. Só "xlsx" nesta fatia. */
 export type SaidaFormato = "xlsx" | "pdf";

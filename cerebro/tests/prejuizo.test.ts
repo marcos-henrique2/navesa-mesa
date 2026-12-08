@@ -228,8 +228,22 @@ test("exportar_planilha (tool): grava no servidor, avisa a UI e devolve só nome
     assert.deepEqual(arquivos.sort(), [`${avisados[0].id}.json`, `${avisados[0].id}.xlsx`].sort());
     assert.ok(!JSON.stringify(r).includes(dir), "não devolve caminho");
 
-    const ruim = await TOOLS.exportar_planilha.executar({ fonte: "carros_parados", argumentos: { dias_min: 30, caminho: "C:\\x" } }, ctx) as Obj;
+    const ruim = await TOOLS.exportar_planilha.executar({ fonte: "vendas_periodo", argumentos: { caminho: "C:\\x" } }, ctx) as Obj;
     assert.equal(ruim.erro, "entrada_invalida");
+
+    // Planilha de estoque é só relatorio_estoque: carros_parados e SQL sobre veiculos são recusados.
+    const sqlChamado: string[] = [];
+    const ctxSql = { ...ctx, servicos: { ...ctx.servicos, sql: async (q: string) => { sqlChamado.push(q); return { origem: "sql_bruto" as const, colunas: ["vendedor"], linhas: [{ vendedor: "X" }], qt_linhas: 1, truncado: false, motivo_truncado: null }; } } };
+    const parados = await TOOLS.exportar_planilha.executar({ fonte: "carros_parados", argumentos: { dias_min: 30 } }, ctxSql) as Obj;
+    assert.equal(parados.erro, "use_relatorio_estoque");
+    for (const sql of ["select placa from veiculos_atual where marca ilike '%ford%'", "SELECT * FROM public.VEICULOS", "select 1 from veiculos_origem"]) {
+      const r = await TOOLS.exportar_planilha.executar({ fonte: "consulta_sql", sql }, ctxSql) as Obj;
+      assert.equal(r.erro, "use_relatorio_estoque", sql);
+    }
+    assert.deepEqual(sqlChamado, [], "SQL de estoque nem chega ao banco");
+    assert.equal(avisados.length, 1, "nenhum arquivo novo");
+    const analise = await TOOLS.exportar_planilha.executar({ fonte: "consulta_sql", sql: "select vendedor, count(*) from vendas group by 1" }, ctxSql) as Obj;
+    assert.equal(analise.ok, true, "SQL fora do estoque continua exportando");
     const semCanal = await TOOLS.exportar_planilha.executar({ fonte: "carros_parados" }, contexto(await snapshotPadrao())) as Obj;
     assert.equal(semCanal.erro, "exportacao_indisponivel");
   } finally {
