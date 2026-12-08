@@ -12,12 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  LimitadorLogin, LOGIN_JANELA_MS, SESSAO_MS, criarVerificadorSenha, emitirSessao, hashSenha, hashValido, lerCookie, validarSessao,
+  LimitadorLogin, LOGIN_JANELA_MS, SESSAO_MS, assinarDownload, criarVerificadorSenha, emitirSessao, hashSenha, hashValido, lerCookie,
+  validarDownload, validarSessao,
 } from "@cerebro/web/auth-web";
 import { RepoConversas } from "@cerebro/web/conversas";
 import { RepoArquivos } from "@cerebro/web/arquivos";
 import { RepoUso } from "@cerebro/web/uso";
-import { CSP, criarRotasWeb, historicoParaPrompt } from "@cerebro/web/rotas";
+import { CSP, MARCADOR_ORIGENS, criarRotasWeb, historicoParaPrompt, montarCsp } from "@cerebro/web/rotas";
 import { criarHandler } from "@cerebro/http";
 import { Semaforo } from "@cerebro/semaforo";
 import { ErroCerebro } from "@cerebro/erros";
@@ -27,7 +28,7 @@ import { markdownParaHtml } from "../ui/markdown";
 import { NoncesSso } from "@cerebro/web/sso";
 import { criarTokenSso } from "@/lib/cerebro/sso-token";
 import type { VerificadorSenha } from "@cerebro/web/auth-web";
-import { hostsPermitidos, carregarConfig } from "@cerebro/config";
+import { EMBED_ORIGEM_PADRAO, hostsPermitidos, carregarConfig, parseEmbedOrigens } from "@cerebro/config";
 
 const SEGREDO = "s".repeat(40);
 const SENHA = "senha-certa-123";
@@ -143,13 +144,14 @@ type OpcoesSubir = {
   verificarSenha?: VerificadorSenha;
   hostsPermitidos?: (porta: number) => string[];
   sso?: { emails: string[]; agora?: () => number };
+  embedOrigens?: string[];
 };
 
 async function subir(opts: OpcoesSubir = {}): Promise<Ambiente> {
   const dir = opts.dir ?? await mkdtemp(join(tmpdir(), "cerebro-web-"));
   const ui = join(dir, "ui");
   await mkdir(join(ui, "assets"), { recursive: true });
-  await writeFile(join(ui, "index.html"), "<!doctype html><title>x</title>");
+  await writeFile(join(ui, "index.html"), `<!doctype html><meta name="cerebro-site-origem" content="${MARCADOR_ORIGENS}"><title>x</title>`);
   await writeFile(join(ui, "assets", "app.js"), "console.log(1)");
   const pedidos: PedidoChat[] = [];
   const perfis: string[] = [];
@@ -193,6 +195,7 @@ async function subir(opts: OpcoesSubir = {}): Promise<Ambiente> {
     log: logMudo,
     pingMs: 20,
     hostsPermitidos: hosts,
+    ...(opts.embedOrigens ? { embedOrigens: opts.embedOrigens } : {}),
     ...(opts.sso ? {
       sso: {
         segredo: SEGREDO_SSO,
@@ -264,7 +267,8 @@ test("http: sem cookie toda /api/* dá 401; estáticos e /auth/eu respondem com 
     assert.equal(home.headers.get("content-security-policy"), CSP);
     assert.match(CSP, /default-src 'self'/);
     assert.ok(!/unsafe-inline/.test(CSP));
-    assert.equal(home.headers.get("x-frame-options"), "DENY");
+    assert.match(CSP, /frame-ancestors 'none'/, "sem origens de embed ninguém emoldura");
+    assert.equal(home.headers.get("x-frame-options"), null, "frame-ancestors substitui o X-Frame-Options (doc §12.3)");
     assert.equal(home.headers.get("x-content-type-options"), "nosniff");
     assert.equal(home.headers.get("referrer-policy"), "no-referrer");
     const js = await fetch(a.url + "/assets/app.js");
@@ -579,6 +583,169 @@ test("http SSO: sem configuração a rota responde 404 e o login por senha conti
     const token = criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO });
     assert.equal((await c.req("POST", "/api/sso", { token })).status, 404);
     assert.equal((await c.entrar()).status, 200);
+  } finally {
+    await a.fechar();
+  }
+});
+
+// ───── Chat IA embutido no site (doc §12) ─────
+
+const SITE = "https://navesa-mesa.vercel.app";
+
+test("config: CEREBRO_EMBED_ORIGENS padrão = produção; só https sem caminho, sem curinga", () => {
+  assert.equal(EMBED_ORIGEM_PADRAO, SITE);
+  assert.deepEqual(carregarConfig({}).embedOrigens, [SITE]);
+  assert.deepEqual(carregarConfig({ CEREBRO_EMBED_ORIGENS: "" }).embedOrigens, []);
+  assert.deepEqual(parseEmbedOrigens(`${SITE}, https://mesa.navesa.com.br:8443, ${SITE}`), [SITE, "https://mesa.navesa.com.br:8443"]);
+  for (const ruim of ["http://navesa-mesa.vercel.app", `${SITE}/`, `${SITE}/chat`, "https://*.vercel.app", "*", "navesa-mesa.vercel.app", "https://u:s@x.com"]) {
+    assert.throws(() => parseEmbedOrigens(ruim), /CEREBRO_EMBED_ORIGENS/, ruim);
+  }
+  assert.throws(() => carregarConfig({ CEREBRO_EMBED_ORIGENS: "https://*.vercel.app" }), /CEREBRO_EMBED_ORIGENS/);
+});
+
+test("http embed: CSP com frame-ancestors das origens do site, sem X-Frame-Options; index.html leva as origens na <meta>", async () => {
+  const a = await subir({ embedOrigens: [SITE, "https://mesa.navesa.com.br"] });
+  try {
+    for (const caminho of ["/", "/entrar", "/auth/eu", "/api/conversas"]) {
+      const r = await fetch(a.url + caminho);
+      const csp = r.headers.get("content-security-policy") ?? "";
+      assert.match(csp, /frame-ancestors https:\/\/navesa-mesa\.vercel\.app https:\/\/mesa\.navesa\.com\.br;/, caminho);
+      assert.ok(!/frame-ancestors[^;]*\*/.test(csp), "sem curinga");
+      assert.equal(r.headers.get("x-frame-options"), null, caminho);
+      await r.arrayBuffer();
+    }
+    const html = await (await fetch(a.url + "/entrar")).text();
+    assert.match(html, /<meta name="cerebro-site-origem" content="https:\/\/navesa-mesa\.vercel\.app https:\/\/mesa\.navesa\.com\.br">/);
+    assert.ok(!html.includes(MARCADOR_ORIGENS));
+    assert.equal(montarCsp([SITE]), CSP.replace("frame-ancestors 'none'", `frame-ancestors ${SITE}`));
+  } finally {
+    await a.fechar();
+  }
+});
+
+/** Cliente do modo embed: nunca guarda cookie; manda a sessão no header. */
+function clienteEmbed(a: Ambiente) {
+  let sessao = "";
+  const setCookies: string[] = [];
+  const req = async (metodo: string, caminho: string, corpo?: unknown) => {
+    const r = await fetch(a.url + caminho, {
+      method: metodo,
+      headers: {
+        ...(metodo !== "GET" ? { origin: a.url } : {}),
+        ...(sessao ? { "x-cerebro-sessao": sessao } : {}),
+        ...(corpo !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+    const sc = r.headers.get("set-cookie");
+    if (sc) setCookies.push(`${metodo} ${caminho}: ${sc}`);
+    return r;
+  };
+  return { req, setCookies, definir: (v: string) => { sessao = v; }, sessao: () => sessao };
+}
+
+test("http embed: SSO com embed:true devolve a sessão no corpo, sem Set-Cookie; header vale como sessão; logout revoga o sid do header", async () => {
+  const t = Date.now();
+  const a = await subir({ sso: { emails: ["marcos@navesa.com.br"], agora: () => t } });
+  try {
+    const c = clienteEmbed(a);
+    const r = await c.req("POST", "/api/sso", { token: criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO, agora: t }), embed: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    const corpo = await r.json() as { ok: boolean; sessao: string };
+    assert.equal(corpo.ok, true);
+    assert.ok(validarSessao(corpo.sessao, SEGREDO, new Set(), t), "mesmo valor assinado do cookie");
+    c.definir(corpo.sessao);
+
+    assert.deepEqual(await (await c.req("GET", "/auth/eu")).json(), { logado: true });
+    const conv = (await (await c.req("POST", "/api/conversas", {})).json() as { conversa: { id: string } }).conversa;
+    await lerSse(await c.req("POST", `/api/conversas/${conv.id}/mensagens`, { texto: "oi" }));
+    assert.equal((await c.req("GET", "/api/status")).status, 200);
+
+    // header adulterado não vale (e não cai para cookie)
+    const sessaoBoa = c.sessao();
+    c.definir(`${sessaoBoa.slice(0, -2)}xx`);
+    assert.equal((await c.req("GET", "/api/conversas")).status, 401);
+    c.definir(sessaoBoa);
+
+    // CSRF continua: header de sessão não dispensa Origin no POST
+    const semOrigem = await fetch(a.url + "/api/conversas", { method: "POST", headers: { "x-cerebro-sessao": sessaoBoa, "content-type": "application/json" }, body: "{}" });
+    assert.equal(semOrigem.status, 403);
+
+    assert.equal((await c.req("POST", "/auth/logout", {})).status, 200);
+    assert.equal((await c.req("GET", "/api/conversas")).status, 401, "sid do header revogado");
+    assert.deepEqual(c.setCookies, [], "nenhuma resposta do modo embed traz Set-Cookie");
+
+    // token inválido no embed: 401, sem sessão
+    const reuso = await c.req("POST", "/api/sso", { token: "x.y", embed: true });
+    assert.equal(reuso.status, 401);
+  } finally {
+    await a.fechar();
+  }
+});
+
+test("download assinado: válido; id, MAC ou sid errados, expirado e revogado não valem", () => {
+  const t0 = 1_800_000_000_000;
+  const { sessao } = emitirSessao(SEGREDO, t0);
+  const id = "a".repeat(32);
+  const d = assinarDownload(id, sessao, SEGREDO);
+  const nada = new Set<string>();
+  assert.equal(validarDownload(id, d, SEGREDO, nada, t0 + 1000), true);
+  assert.equal(validarDownload("b".repeat(32), d, SEGREDO, nada, t0), false, "outro arquivo");
+  assert.equal(validarDownload(id, d, "outro".repeat(10), nada, t0), false, "outro segredo");
+  const [sid, exp, mac] = d.split(".");
+  const outroSid = emitirSessao(SEGREDO, t0).sessao.sid;
+  assert.equal(validarDownload(id, `${outroSid}.${exp}.${mac}`, SEGREDO, nada, t0), false, "sid errado");
+  assert.equal(validarDownload(id, `${sid}.${Number(exp) + 1}.${mac}`, SEGREDO, nada, t0), false, "exp adulterado");
+  assert.equal(validarDownload(id, `${sid}.${exp}.${mac.slice(0, -1)}A`, SEGREDO, nada, t0), false, "MAC errado");
+  assert.equal(validarDownload(id, d, SEGREDO, nada, sessao.exp), false, "expirado");
+  assert.equal(validarDownload(id, d, SEGREDO, new Set([sid]), t0), false, "sid revogado");
+  assert.equal(validarDownload(id, null, SEGREDO, nada, t0), false);
+  assert.equal(validarDownload(id, "lixo", SEGREDO, nada, t0), false);
+  // o valor da sessão não serve como link de download (e vice-versa)
+  const valorSessao = emitirSessao(SEGREDO, t0).valor;
+  assert.equal(validarDownload(id, valorSessao, SEGREDO, nada, t0), false);
+  assert.equal(validarSessao(d, SEGREDO, nada, t0), null);
+});
+
+test("http embed: arquivo ganha URL assinada (SSE e histórico) só com sessão por header; o link baixa sem cookie; logout invalida", async () => {
+  const t = Date.now();
+  const a = await subir({ sso: { emails: ["marcos@navesa.com.br"], agora: () => t } });
+  try {
+    const repo = new RepoArquivos(join(a.dir, "relatorios"));
+    const info = await repo.salvar({ nomeBase: "parados", formato: "xlsx", conteudo: Buffer.from("PK-planilha"), linhas: 3 });
+
+    const c = clienteEmbed(a);
+    const r = await c.req("POST", "/api/sso", { token: criarTokenSso({ email: "marcos@navesa.com.br", segredo: SEGREDO_SSO, agora: t }), embed: true });
+    c.definir((await r.json() as { sessao: string }).sessao);
+    const conv = (await (await c.req("POST", "/api/conversas", {})).json() as { conversa: { id: string } }).conversa;
+    const { eventos } = await lerSse(await c.req("POST", `/api/conversas/${conv.id}/mensagens`, { texto: "planilha" }));
+    const arq = eventos.find(([e]) => e === "arquivo")?.[1] as { id: string; url?: string };
+    assert.match(arq.url ?? "", new RegExp(`^/api/arquivos/${arq.id}\\?d=[A-Za-z0-9_-]{24}\\.\\d+\\.[A-Za-z0-9_-]{43}$`));
+
+    const det = await (await c.req("GET", `/api/conversas/${conv.id}`)).json() as { mensagens: { arquivos?: { url?: string }[] }[] };
+    assert.ok(det.mensagens[1].arquivos?.[0].url?.startsWith(`/api/arquivos/${arq.id}?d=`));
+
+    // link com d do arquivo real (o executor de teste devolve um id fictício): sem cookie nem header
+    const url = `/api/arquivos/${info.id}?d=${assinarDownload(info.id, validarSessao(c.sessao(), SEGREDO, new Set(), t)!, SEGREDO)}`;
+    const baixa = await fetch(a.url + url);
+    assert.equal(baixa.status, 200);
+    assert.match(baixa.headers.get("content-disposition") ?? "", /attachment; filename="parados-/);
+    assert.equal(baixa.headers.get("set-cookie"), null);
+    assert.equal(await baixa.text(), "PK-planilha");
+
+    // d de outro arquivo / adulterado: 401
+    assert.equal((await fetch(a.url + `/api/arquivos/${info.id}?d=${arq.url!.split("?d=")[1]}`)).status, 401);
+    assert.equal((await fetch(a.url + `/api/arquivos/${info.id}?d=x`)).status, 401);
+
+    // gravado em disco sem url (a URL é da sessão, não do arquivo)
+    const cookieCli = cliente(a);
+    await cookieCli.entrar();
+    const detCookie = await (await cookieCli.req("GET", `/api/conversas/${conv.id}`)).json() as { mensagens: { arquivos?: { url?: string }[] }[] };
+    assert.equal(detCookie.mensagens[1].arquivos?.[0].url, undefined, "sessão por cookie não recebe url");
+
+    await c.req("POST", "/auth/logout", {});
+    assert.equal((await fetch(a.url + url)).status, 401, "logout revoga o link");
   } finally {
     await a.fechar();
   }

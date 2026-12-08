@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import DOMPurify from "dompurify";
 import { markdownParaHtml } from "./markdown";
+import { EMBED, avisarSite } from "./embed";
 import {
-  ErroApi, api, perguntar,
+  ErroApi, api, definirSessaoEmbed, perguntar,
   type InfoArquivo, type MensagemConversa, type Modo, type ResumoConversa, type Status,
 } from "./api";
 
@@ -31,7 +32,7 @@ function Arquivos({ arquivos }: { arquivos?: InfoArquivo[] }) {
   return (
     <div className="arquivos">
       {arquivos.map((a) => (
-        <a key={a.id} className="chip" href={`/api/arquivos/${a.id}`} download={a.nome}>
+        <a key={a.id} className="chip" href={a.url ?? `/api/arquivos/${a.id}`} download={a.nome}>
           <span className="chip-fmt">{a.formato.toUpperCase()}</span>
           <span>{a.nome}</span>
           <span className="chip-linhas">{a.linhas.toLocaleString("pt-BR")} linhas</span>
@@ -73,9 +74,26 @@ function Login({ aoEntrar, avisoInicial }: { aoEntrar: () => void; avisoInicial?
   );
 }
 
-type MsgTela = MensagemConversa & { pendente?: boolean; ferramenta?: string | null };
+/**
+ * Embed sem sessão (expirou, saiu ou SSO falhou): nunca mostra a senha (o cookie seria
+ * descartado no iframe). "Entrar de novo" pede um token novo ao site.
+ */
+function ForaEmbed({ mensagem }: { mensagem: string }) {
+  return (
+    <div className="login">
+      <div className="login-caixa">
+        <h1>Chat IA</h1>
+        <p className="mudo">{mensagem}</p>
+        <button className="primario" onClick={() => avisarSite("cerebro:reentrar")}>Entrar de novo</button>
+      </div>
+    </div>
+  );
+}
 
-function Chat({ aoSair }: { aoSair: () => void }) {
+type MsgTela = MensagemConversa & { pendente?: boolean; ferramenta?: string | null };
+type MotivoSaida = "expirou" | "saiu";
+
+function Chat({ aoSair }: { aoSair: (motivo: MotivoSaida) => void }) {
   const [conversas, setConversas] = useState<ResumoConversa[]>([]);
   const [atual, setAtual] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<MsgTela[]>([]);
@@ -88,7 +106,7 @@ function Chat({ aoSair }: { aoSair: () => void }) {
   const fim = useRef<HTMLDivElement>(null);
 
   const tratarErro = useCallback((err: unknown) => {
-    if (err instanceof ErroApi && err.status === 401) return aoSair();
+    if (err instanceof ErroApi && err.status === 401) return aoSair("expirou");
     setAviso(err instanceof Error ? err.message : "Algo deu errado.");
   }, [aoSair]);
 
@@ -140,7 +158,7 @@ function Chat({ aoSair }: { aoSair: () => void }) {
   async function sair() {
     abort.current?.abort();
     await api.sair().catch(() => {});
-    aoSair();
+    aoSair("saiu");
   }
 
   async function enviar() {
@@ -175,7 +193,7 @@ function Chat({ aoSair }: { aoSair: () => void }) {
         else if (ev.tipo === "error") mudarUltima((m) => ({ ...m, erro: ev.dados }));
       }, ac.signal);
     } catch (err) {
-      if (err instanceof ErroApi && err.status === 401) return aoSair();
+      if (err instanceof ErroApi && err.status === 401) return aoSair("expirou");
       const mensagem = ac.signal.aborted ? "Pergunta cancelada." : err instanceof Error ? err.message : "Falha ao enviar.";
       mudarUltima((m) => ({ ...m, erro: { codigo: err instanceof ErroApi ? err.codigo : "falha", mensagem } }));
     } finally {
@@ -278,30 +296,70 @@ function Chat({ aoSair }: { aoSair: () => void }) {
 function lerTokenSso(): string | null {
   if (location.pathname !== "/entrar") return null;
   const t = new URLSearchParams(location.hash.slice(1)).get("t");
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", EMBED ? "/?embed=1" : "/");
   return t || null;
 }
 let tokenSso = lerTokenSso();
+// O site espera este aviso por 8 s; sem ele mostra o painel de fallback (doc §12.5).
+avisarSite("cerebro:carregou");
+
+const SAIU_EMBED = "Sessão encerrada.";
+const EXPIROU_EMBED = "Sua sessão do Chat IA expirou. Reconectando…";
 
 export function App() {
-  const [estado, setEstado] = useState<"carregando" | "fora" | "dentro">("carregando");
-  const [aviso, setAviso] = useState<string | null>(null);
+  // Embed sem token (iframe recarregado sozinho): não há sessão em memória; já nasce "fora".
+  const semTokenEmbed = EMBED && !tokenSso;
+  const [estado, setEstado] = useState<"carregando" | "fora" | "dentro">(semTokenEmbed ? "fora" : "carregando");
+  const [aviso, setAviso] = useState<string | null>(semTokenEmbed ? EXPIROU_EMBED : null);
   useEffect(() => {
     const verSessao = () => api.eu().then((r) => setEstado(r.logado ? "dentro" : "fora")).catch(() => setEstado("fora"));
     const token = tokenSso;
     tokenSso = null; // uso único também do lado do navegador: um remount não reenvia o token
+    if (EMBED) {
+      // Embed: só SSO, sessão em memória. Sem token não há sessão: pede outra ao site.
+      if (!token) {
+        avisarSite("cerebro:sessao_expirada");
+        return;
+      }
+      api.entrarSso(token, true)
+        .then((r) => {
+          if (!r.sessao) throw new Error("O cérebro não devolveu a sessão.");
+          definirSessaoEmbed(r.sessao);
+          setEstado("dentro");
+          avisarSite("cerebro:pronto");
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : "Não foi possível entrar pelo site.";
+          setAviso(msg);
+          setEstado("fora");
+          avisarSite("cerebro:erro_sso", msg);
+        });
+      return;
+    }
     if (!token) {
       verSessao();
       return;
     }
-    api.entrarSso(token)
+    api.entrarSso(token, false)
       .then(() => setEstado("dentro"))
       .catch((err: unknown) => {
         setAviso(err instanceof ErroApi ? err.message : "Não foi possível entrar pelo site. Use a senha.");
         verSessao();
       });
   }, []);
+  const sair = useCallback((motivo: MotivoSaida) => {
+    if (EMBED) {
+      definirSessaoEmbed(null);
+      setAviso(motivo === "saiu" ? SAIU_EMBED : EXPIROU_EMBED);
+      if (motivo === "expirou") avisarSite("cerebro:sessao_expirada");
+    }
+    setEstado("fora");
+  }, []);
   if (estado === "carregando") return null;
-  if (estado === "fora") return <Login aoEntrar={() => setEstado("dentro")} avisoInicial={aviso} />;
-  return <Chat aoSair={() => setEstado("fora")} />;
+  if (estado === "fora") {
+    return EMBED
+      ? <ForaEmbed mensagem={aviso ?? SAIU_EMBED} />
+      : <Login aoEntrar={() => setEstado("dentro")} avisoInicial={aviso} />;
+  }
+  return <Chat aoSair={sair} />;
 }

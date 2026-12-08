@@ -88,19 +88,24 @@ export const LINKS_CONFIGURACOES: LinkMenu[] = [
 ];
 
 const ROTA_CHAT = "/chat";
-/** Rota do site que confere a sessão e manda, com token de 60 s, para o cérebro na LAN. */
+/** Página do site com o Chat IA do cérebro embutido (iframe, doc cerebro-servidor §12). */
+export const ROTA_CHAT_IA = "/chat-ia";
+/**
+ * Rota do site que confere a sessão e manda, com token de 60 s, para o cérebro na LAN em
+ * nova aba. Fallback do /chat-ia ("Abrir em nova aba").
+ */
 export const ROTA_CHAT_LAN = "/api/cerebro/sso";
 export const DICA_CHAT_LAN = "Disponível na rede da Navesa";
 
 /**
  * Itens depois do menu principal. Com o cérebro na LAN (`chatLan`, NEXT_PUBLIC_CEREBRO_LAN_URL
- * definida) o "Chat IA" abre a UI própria do cérebro em nova aba, entrando sem segunda senha;
- * substitui o /chat antigo do site.
+ * definida) o "Chat IA" leva a /chat-ia, na mesma aba, com a UI do cérebro embutida e entrando
+ * sem segunda senha; substitui o /chat antigo do site.
  */
 export function menuSecundario(chatHabilitado: boolean, chatLan = false): LinkMenu[] {
   const itens: LinkMenu[] = [];
   if (chatLan) {
-    itens.push({ tipo: "link", href: ROTA_CHAT_LAN, label: "Chat IA", icone: "chat", externo: true, dica: DICA_CHAT_LAN, match: () => false });
+    itens.push({ tipo: "link", href: ROTA_CHAT_IA, label: "Chat IA", icone: "chat", dica: DICA_CHAT_LAN });
   } else if (chatHabilitado) {
     itens.push({ tipo: "link", href: ROTA_CHAT, label: "Chat IA", icone: "chat" });
   }

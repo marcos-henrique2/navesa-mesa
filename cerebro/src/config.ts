@@ -45,6 +45,30 @@ const inteiro = (def: number, min: number, max: number) =>
 /** String opcional: vazia ("CHAVE=" no .env) conta como ausente. */
 const opcional = () => z.string().optional().transform((v) => (v && v.trim() ? v.trim() : undefined));
 
+/** Origem de produção do site (Chat IA embutido). Previews da Vercel ficam de fora de propósito. */
+export const EMBED_ORIGEM_PADRAO = "https://navesa-mesa.vercel.app";
+
+/**
+ * `CEREBRO_EMBED_ORIGENS` → lista de origens. Cada uma precisa ser exatamente uma origem https
+ * (sem caminho, query, usuário ou curinga); qualquer outra coisa derruba o boot (fail-closed).
+ */
+export function parseEmbedOrigens(raw: string): string[] {
+  const out: string[] = [];
+  for (const parte of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+    let u: URL;
+    try {
+      u = new URL(parte);
+    } catch {
+      throw new Error(`CEREBRO_EMBED_ORIGENS: "${parte}" não é uma URL`);
+    }
+    if (u.protocol !== "https:" || parte.includes("*") || u.origin !== parte) {
+      throw new Error(`CEREBRO_EMBED_ORIGENS: "${parte}" deve ser só https://host[:porta], sem caminho nem curinga`);
+    }
+    if (!out.includes(parte)) out.push(parte);
+  }
+  return out;
+}
+
 /** Tamanho mínimo do segredo que assina o cookie de sessão da UI. */
 export const SEGREDO_SESSAO_MIN_CHARS = 32;
 
@@ -102,6 +126,11 @@ const EnvSchema = z.object({
    * Sem valor: `<CEREBRO_HOST>:<CEREBRO_PORT>` (conferência desligada se o host for 0.0.0.0/::).
    */
   CEREBRO_HOSTS_PERMITIDOS: opcional(),
+  /**
+   * Origens do site que podem emoldurar a UI (Chat IA embutido, doc §12.3), separadas por vírgula.
+   * Só `https://host[:porta]`, sem caminho e sem curinga. Validado no boot.
+   */
+  CEREBRO_EMBED_ORIGENS: z.string().default(EMBED_ORIGEM_PADRAO),
   /** Executável do Claude Code. Sem valor: o binário nativo que vem com o Agent SDK (versão pinada). */
   CEREBRO_CLAUDE_BIN: opcional(),
   SUPABASE_DB_URL: z.string().min(1).optional(),
@@ -116,6 +145,8 @@ const EnvSchema = z.object({
 
 export type Config = Omit<z.infer<typeof EnvSchema>, "CEREBRO_CWD"> & {
   CEREBRO_CWD: string;
+  /** CEREBRO_EMBED_ORIGENS já validada. */
+  embedOrigens: string[];
   /** Tokens do /v1/* (Bearer). Vazio = /v1 sempre 401 (a UI própria não usa). */
   tokens: TokenPerfil[];
 };
@@ -137,7 +168,7 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const cwd = d.CEREBRO_CWD ?? (d.CEREBRO_DADOS_DIR ? join(d.CEREBRO_DADOS_DIR, "vazio") : CWD_DOCKER);
   const tokens = env.CEREBRO_TOKENS?.trim() ? parseTokens(env.CEREBRO_TOKENS) : [];
-  return { ...d, CEREBRO_CWD: cwd, tokens };
+  return { ...d, CEREBRO_CWD: cwd, tokens, embedOrigens: parseEmbedOrigens(d.CEREBRO_EMBED_ORIGENS) };
 }
 
 /** A UI própria só liga com pasta de dados, hash da senha e segredo de sessão. */

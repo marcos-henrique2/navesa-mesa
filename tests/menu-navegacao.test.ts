@@ -4,6 +4,7 @@ import {
   MENU_PRINCIPAL,
   LINKS_CONFIGURACOES,
   DICA_CHAT_LAN,
+  ROTA_CHAT_IA,
   ROTA_CHAT_LAN,
   atalhosPalette,
   grupoAtivo,
@@ -52,17 +53,22 @@ describe("menu lateral enxuto", () => {
     assert.equal(linkAtivo(config, "/veiculos"), false);
   });
 
-  it("Chat IA da LAN substitui o /chat: abre /api/cerebro/sso em nova aba, com a dica da rede", () => {
+  it("Chat IA da LAN substitui o /chat: link interno /chat-ia (mesma aba), com a dica da rede", () => {
     for (const chatHabilitado of [true, false]) {
       const itens = menuSecundario(chatHabilitado, true);
-      assert.deepEqual(itens.map((l) => l.href), [ROTA_CHAT_LAN, "/configuracoes"]);
+      assert.deepEqual(itens.map((l) => l.href), [ROTA_CHAT_IA, "/configuracoes"]);
       const chat = itens[0];
+      assert.equal(ROTA_CHAT_IA, "/chat-ia");
       assert.equal(chat.label, "Chat IA");
-      assert.equal(chat.externo, true);
+      assert.equal(chat.externo, undefined, "não abre nova aba");
       assert.equal(chat.dica, DICA_CHAT_LAN);
       assert.equal(DICA_CHAT_LAN, "Disponível na rede da Navesa");
-      assert.equal(linkAtivo(chat, ROTA_CHAT_LAN), false, "rota de redirecionamento nunca fica ativa");
+      assert.equal(linkAtivo(chat, "/chat-ia"), true);
+      assert.equal(linkAtivo(chat, "/chat"), false);
+      assert.equal(linkAtivo(chat, ROTA_CHAT_LAN), false);
     }
+    // a rota de nova aba continua existindo como fallback do painel do /chat-ia
+    assert.equal(ROTA_CHAT_LAN, "/api/cerebro/sso");
   });
 });
 
@@ -84,9 +90,9 @@ describe("atalhos do Ctrl+K", () => {
     assert.equal(atalhosPalette(false).some((a) => a.rota === "/chat"), false);
   });
 
-  it("com o cérebro na LAN, Ctrl+K abre o Chat IA externo (sem /chat duplicado)", () => {
+  it("com o cérebro na LAN, Ctrl+K leva ao /chat-ia na mesma aba (sem /chat duplicado)", () => {
     const a = atalhosPalette(true, true);
-    assert.deepEqual(a.filter((x) => x.label === "Chat IA"), [{ rota: ROTA_CHAT_LAN, label: "Chat IA", icone: "chat", externo: true }]);
+    assert.deepEqual(a.filter((x) => x.label === "Chat IA"), [{ rota: ROTA_CHAT_IA, label: "Chat IA", icone: "chat" }]);
     assert.equal(a.some((x) => x.rota === "/chat"), false);
   });
 

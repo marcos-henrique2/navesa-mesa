@@ -388,7 +388,11 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
    ```
    O script cria as pastas em `C:\ProgramData\NavesaCerebro` com as permissões certas, gera o certificado HTTPS, pede a senha da tela de login (e grava só o hash), abre o `cerebro.env` no Bloco de Notas para você colar o **token do passo 5** e a **URL do banco do passo 6**, compila e instala o serviço `NavesaCerebro` rodando como `svc-cerebro` (vai pedir a senha do passo 3).
 
-9. **Confiar no certificado no seu PC (uma vez).** Copie `C:\ProgramData\NavesaCerebro\cert\cerebro.cer` para o seu PC, clique duas vezes → Instalar certificado → Usuário atual → "Autoridades de Certificação Raiz Confiáveis".
+9. **Confiar no certificado no seu PC (uma vez). Obrigatório:** sem ele o Chat IA embutido no site não carrega (dentro do iframe não existe a tela "continuar mesmo assim", §12.5). Copie `C:\ProgramData\NavesaCerebro\cert\cerebro.cer` para a pasta Downloads do seu PC e rode no PowerShell (sem admin):
+   ```powershell
+   Import-Certificate -FilePath "$env:USERPROFILE\Downloads\cerebro.cer" -CertStoreLocation Cert:\CurrentUser\Root
+   ```
+   O Windows pede confirmação: responda Sim. Depois feche e abra o navegador. Alternativa gráfica: clique duas vezes no `.cer` → Instalar certificado → Usuário atual → "Autoridades de Certificação Raiz Confiáveis".
 
 10. **Testar.** No seu PC, abra `https://172.16.0.92:8787`, entre com a senha do passo 8 e pergunte "quantos carros estão parados há mais de 90 dias?". Compare com a tela de Estoque.
 
@@ -414,7 +418,7 @@ Abra o **PowerShell como Administrador** no servidor `172.16.0.92`. Onde aparece
 
        **Até a fatia 3, `CEREBRO_SSO_EMAILS` deve ter só o e-mail do Marcos.** A UI ainda não separa usuários: toda sessão (por senha ou por SSO) vê as mesmas conversas, os mesmos arquivos gerados e o mesmo limite diário. Liberar outro e-mail hoje = dar a essa pessoa acesso ao histórico do Marcos. Sessão por usuário (AD) entra na fatia 3; só depois disso a lista cresce.
     3. Na **Vercel** (o Gage configura; produção e preview): `CEREBRO_SSO_SEGREDO` = o mesmo segredo do passo 13.1 (variável só de servidor, **nunca** com `NEXT_PUBLIC_`) e `NEXT_PUBLIC_CEREBRO_LAN_URL=https://172.16.0.92:8787`. Precisa de um deploy novo para o menu mudar.
-    4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre uma aba nova já dentro do cérebro. Fora da rede da Navesa a aba não carrega (esperado: o item diz "Disponível na rede da Navesa"). Cada PC que for usar precisa do certificado do passo 9.
+    4. **Testar:** no site, clique em "Chat IA" no menu lateral. Abre `/chat-ia` **na mesma aba**, com o menu do site à esquerda e o chat do cérebro na área de conteúdo, já logado (§12). Se o navegador pedir permissão de "rede local", clique em **Permitir** (uma vez). Fora da rede da Navesa, sem o certificado do passo 9 ou com o serviço parado, em até 8 s aparece o aviso "Não consegui abrir o Chat IA aqui dentro." com **Tentar de novo** e **Abrir em nova aba** (o fluxo antigo, que mostra o erro real). Cada PC que for usar precisa do certificado do passo 9.
     5. **Trocar o segredo** (se vazar ou alguém sair): repita 13.1 a 13.3; o segredo antigo para de valer na hora em que os dois lados forem trocados.
 
 Comandos úteis: `Get-Service NavesaCerebro` (está rodando?), `Restart-Service NavesaCerebro` (reiniciar), logs em `C:\ProgramData\NavesaCerebro\logs\`.
@@ -598,7 +602,23 @@ O que se sabe (até meados de 2026), e o que é incerto:
 10. `postMessage` de outra origem ou de outra janela é ignorado (teste unitário da validação).
 11. Nenhuma outra tela do site muda (diff restrito aos arquivos de 12.9); testes do site e do cérebro verdes.
 
-### 12.11 Handoffs
+### 12.11 Ajustes feitos na implementação (Dex, 08/12/2026)
+
+O que mudou em relação a 12.2–12.9, com o mínimo necessário:
+
+- **Formato do `?d=` (12.6):** `d=<sid>.<exp>.<mac>`, com `mac = HMAC(segredoSessao, "download|<id>|<sid>|<exp>")`. O doc previa só `<exp>.<hmac>`, mas sem o `sid` no link o servidor não consegue conferir a revogação (o download é um link comum, sem cookie nem header). O `sid` sozinho não autentica nada. O prefixo `download|` impede usar o valor da sessão como link e vice-versa (testado).
+- **Sandbox com `allow-modals` (12.6):** renomear e apagar conversa usam `prompt`/`confirm` na UI do cérebro. Sem `allow-modals`, o Chromium bloqueia os dois em silêncio dentro do iframe. Sandbox final: `allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox` (continua sem `allow-top-navigation`).
+- **Destino do `postMessage` (12.5):** o cérebro serve as origens de `CEREBRO_EMBED_ORIGENS` numa `<meta name="cerebro-site-origem">` (sem script inline) e manda cada aviso para **cada** origem da lista, sempre com `targetOrigin` explícito. O navegador entrega só à que for de fato a do pai. Assim não depende de `Referer` (no-referrer) nem de `location.ancestorOrigins` (só Chromium).
+- **Sem `.embed` no CSS (12.7):** a UI do cérebro já não tem cabeçalho próprio (o "Sair" já fica no rodapé da lista de conversas). O modo embed muda só o comportamento (sem tela de senha, sessão em memória, avisos ao site), não o layout.
+- **Altura do iframe (12.7):** em vez de um `calc(100dvh - <header>)` fixo, o componente mede o topo da área (header do AppShell e alerta de sync, quando aparece) e reajusta em `resize` e quando o corpo muda de tamanho. O resultado é o mesmo (sem rolagem dupla), sem número mágico por breakpoint.
+- **Embed sem token** (iframe recarregado sozinho, sem passar pelo site): a UI mostra "Sua sessão do Chat IA expirou. Reconectando…" e manda `cerebro:sessao_expirada`. O site emite um token novo (no máximo 1 reemissão automática por minuto; acima disso, painel de fallback). "Sair" no embed mostra "Sessão encerrada." com **Entrar de novo** (`cerebro:reentrar`), sem reemissão automática.
+- **`CEREBRO_EMBED_ORIGENS` vazia** (`CEREBRO_EMBED_ORIGENS=`): `frame-ancestors 'none'`, ninguém emoldura. Ausente: padrão `https://navesa-mesa.vercel.app`.
+- **`POST /api/cerebro/sso-embed`** recusa (403) pedido com `Sec-Fetch-Site` diferente de `same-origin`, antes de emitir token.
+- **Nenhuma env nova na Vercel:** usa só `NEXT_PUBLIC_CEREBRO_LAN_URL` e `CEREBRO_SSO_SEGREDO`, que já existem. A CSP `frame-src` é calculada no build a partir da primeira.
+
+Pendente de validação real (só dá para testar na LAN): critérios 1 a 7 no Brave do Marcos, incluindo se o Brave pede a permissão de rede local (registrar no PR) e se `prompt`/`confirm` aparecem dentro do iframe.
+
+### 12.12 Handoffs
 
 - **@dex-dev:** implementar 12.9 (cérebro primeiro, depois site), com os testes listados.
 - **@uma-ux:** só se o Marcos quiser revisar o painel de fallback e a posição do "Sair" no modo embed; o resto reaproveita a UI atual.
