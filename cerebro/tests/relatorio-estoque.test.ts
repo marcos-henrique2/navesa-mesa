@@ -38,6 +38,7 @@ function tabelas(): Tabelas {
   t.veiculos.push(
     veiculoRow({ placa: "ACS0A01", patio: "AEROPORTO/ACESSORIO", valoriza: 99.99 }),
     veiculoRow({ placa: "GWM0A01", cod_empresa: 5, marca: "GWM", modelo: "TANK 300", patio: " AEROPORTO ", valoriza: 500.5 }),
+    veiculoRow({ placa: "VAR0A01", cod_empresa: 2, patio: "Aeroporto" }), // grafia variante do mesmo pátio
   );
   return t;
 }
@@ -70,8 +71,10 @@ test("relatorio_estoque: pátio filtra pelo campo patio (exato, sem caixa/acento
   const todos = ctx.snapshot.datasets.veiculos;
 
   const porPatio = montar({ ...PEDIDO_MARCOS, patio: "aeroporto" }, ctx);
-  const esperadoPatio = todos.filter((v) => v.patio.trim() === "AEROPORTO");
+  const esperadoPatio = todos.filter((v) => v.patio.trim().toUpperCase() === "AEROPORTO");
   assert.equal(porPatio.patio, "AEROPORTO");
+  assert.equal(porPatio.patio_resolvido_por, "exato");
+  assert.ok(porPatio.veiculos.some((v) => v.placa === "VAR0A01"), "grafia variante do mesmo pátio entra");
   assert.equal(porPatio.loja, null);
   assert.deepEqual(porPatio.veiculos.map((v) => v.chassi), esperadoPatio.map((v) => v.chassi));
   assert.ok(porPatio.veiculos.some((v) => v.cod_empresa !== 2), "pátio pega carros de outras lojas");
@@ -85,7 +88,7 @@ test("relatorio_estoque: pátio filtra pelo campo patio (exato, sem caixa/acento
   assert.notEqual(porLoja.veiculos.length, porPatio.veiculos.length);
 
   const ambos = montar({ ...PEDIDO_MARCOS, loja: 2, patio: "AEROPORTO" }, ctx);
-  assert.deepEqual(ambos.veiculos.map((v) => v.chassi), esperadoLoja.filter((v) => v.patio === "AEROPORTO").map((v) => v.chassi));
+  assert.deepEqual(ambos.veiculos.map((v) => v.chassi), esperadoLoja.filter((v) => v.patio.toUpperCase() === "AEROPORTO").map((v) => v.chassi));
 
   // Outro critério, para a resposta avisar
   assert.equal(porPatio.outro_criterio?.criterio, "loja");
@@ -93,6 +96,27 @@ test("relatorio_estoque: pátio filtra pelo campo patio (exato, sem caixa/acento
   assert.equal(lojas.find((l) => l.cod_empresa === 2)?.total, esperadoLoja.length);
   const porNomeLoja = montar({ ...PEDIDO_MARCOS, loja: "navesa ford aeroporto" }, ctx);
   assert.equal(porNomeLoja.loja?.cod_empresa, 2);
+  assert.equal(porNomeLoja.outro_criterio?.criterio, "patio");
+});
+
+test("relatorio_estoque: loja pelo CÓDIGO (o erro do incidente) também avisa quantos daria pelo pátio", async () => {
+  const ctx = await ctxPadrao();
+  const m = montar({ ...PEDIDO_MARCOS, loja: 2 }, ctx);
+  assert.equal(m.outro_criterio?.criterio, "patio");
+  const patios = (m.outro_criterio as { patios: { patio: string; total: number }[] }).patios;
+  const esperado = ctx.snapshot.datasets.veiculos.filter((v) => v.patio.trim().toUpperCase() === "AEROPORTO").length;
+  assert.deepEqual(patios, [{ patio: "AEROPORTO", total: esperado }]);
+  assert.notEqual(esperado, m.veiculos.length);
+  // Nome completo da loja dá o mesmo aviso
+  const porNome = montar({ ...PEDIDO_MARCOS, loja: "NAVESA FORD AEROPORTO" }, ctx);
+  assert.deepEqual((porNome.outro_criterio as { patios: unknown }).patios, patios);
+});
+
+test("relatorio_estoque: match parcial único de pátio é marcado como parcial", async () => {
+  const ctx = await ctxPadrao();
+  const m = montar({ ...PEDIDO_MARCOS, patio: "central" }, ctx);
+  assert.equal(m.patio, "OFICINA CENTRAL");
+  assert.equal(m.patio_resolvido_por, "parcial");
 });
 
 test("relatorio_estoque: preparação entra por padrão (tela em \"Tudo\"); status replica o seletor da tela", async () => {
@@ -214,9 +238,9 @@ test("relatorio_estoque (tool): grava no servidor, avisa a UI, devolve filtro us
     assert.match(avisados[0].nome, /^relatorio-estoque-patio-aeroporto-\d{8}-\d{4}\.xlsx$/);
     assert.deepEqual((await readdir(dir)).sort(), [`${avisados[0].id}.json`, `${avisados[0].id}.xlsx`].sort());
     assert.ok(!JSON.stringify(r).includes(dir), "não devolve caminho");
-    const esperado = ctx.snapshot.datasets.veiculos.filter((v) => v.patio.trim() === "AEROPORTO");
+    const esperado = ctx.snapshot.datasets.veiculos.filter((v) => v.patio.trim().toUpperCase() === "AEROPORTO");
     assert.equal(r.total_veiculos, esperado.length);
-    assert.deepEqual(r.filtros, { criterio: "pátio", loja: null, patio: "AEROPORTO", status: "todos" });
+    assert.deepEqual(r.filtros, { criterio: "pátio", loja: null, patio: "AEROPORTO", patio_resolvido_por: "exato", status: "todos" });
     assert.deepEqual(r.colunas, ["Placa", "Modelo", "Ano/Modelo", "Dias parado", "Custo Real (Entrada − Valoriza)", "Valoriza (ganhos indiretos)", "Preço para venda"]);
     const valoriza = esperado.reduce((a, v) => a + (v.valoriza ?? 0), 0);
     assert.equal((r.totais as Obj)["Valoriza (ganhos indiretos)"], Math.round(valoriza * 100) / 100);

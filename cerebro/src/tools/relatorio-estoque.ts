@@ -11,7 +11,8 @@
  *   - base = `datasets.veiculos` (mesmo prepararDatasets do site, lojas ignoradas já fora), na
  *     ordem do banco (a tela exporta `filtered`, sem a ordenação da tabela);
  *   - loja  = `cod_empresa` exato (filtro "Loja" da tela);
- *   - pátio = `veiculos.patio` exato após trim (filtro "Pátio" da tela; aqui sem caixa/acento);
+ *   - pátio = `veiculos.patio` (filtro "Pátio" da tela, que é exato após trim; aqui também sem
+ *     caixa/acento/espaço duplo, para não perder grafia variante do mesmo pátio);
  *   - preparação: o padrão da tela é "Tudo" (statusFiltro = "all"), ou seja, carro em PREPARAÇÃO
  *     ENTRA. `status` replica o seletor "Tudo / Só estoque real / Só preparação";
  *   - empresa_nome = `lojas[cod].nome.trim()`; fipe = item do batch com plausibilidadeVerificada.
@@ -73,27 +74,46 @@ export type ErroPatio = {
   candidatas: { patio: string; veiculos: number }[];
 };
 
-/** Pátios existentes no estoque (trim), com a contagem de carros, maior primeiro. */
+/** Mesmo pátio, sem caixa/acento/espaços sobrando (grafias variantes contam como um pátio só). */
+export function mesmoPatio(v: VeiculoParsed, patio: string): boolean {
+  return normalizarTexto(v.patio) === normalizarTexto(patio);
+}
+
+/**
+ * Pátios existentes no estoque, agrupados pelo nome normalizado, com a contagem de carros (maior
+ * primeiro). O nome exibido é a grafia mais frequente do grupo.
+ */
 export function patiosDoEstoque(veiculos: readonly VeiculoParsed[]): { patio: string; veiculos: number }[] {
-  const cont = new Map<string, number>();
+  const grupos = new Map<string, Map<string, number>>();
   for (const v of veiculos) {
-    const p = v.patio.trim();
-    if (p) cont.set(p, (cont.get(p) ?? 0) + 1);
+    const chave = normalizarTexto(v.patio);
+    if (!chave) continue;
+    const grafias = grupos.get(chave) ?? new Map<string, number>();
+    grafias.set(v.patio.trim(), (grafias.get(v.patio.trim()) ?? 0) + 1);
+    grupos.set(chave, grafias);
   }
-  return [...cont].map(([patio, n]) => ({ patio, veiculos: n })).sort((a, b) => b.veiculos - a.veiculos || a.patio.localeCompare(b.patio));
+  return [...grupos.values()]
+    .map((grafias) => {
+      const [patio] = [...grafias].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+      return { patio, veiculos: [...grafias.values()].reduce((a, n) => a + n, 0) };
+    })
+    .sort((a, b) => b.veiculos - a.veiculos || a.patio.localeCompare(b.patio));
 }
 
 /**
  * Resolve o nome do pátio: igualdade sem caixa/acento (como o filtro da tela, que é exato).
  * Sem igualdade, um único pátio que contenha o termo vale; vários viram `patio_ambiguo`.
  */
-export function resolverPatio(veiculos: readonly VeiculoParsed[], termo: string): { ok: true; patio: string } | ErroPatio {
+export function resolverPatio(
+  veiculos: readonly VeiculoParsed[],
+  termo: string,
+): { ok: true; patio: string; por: "exato" | "parcial" } | ErroPatio {
   const patios = patiosDoEstoque(veiculos);
   const t = normalizarTexto(termo);
   const exato = patios.find((p) => normalizarTexto(p.patio) === t);
-  if (exato) return { ok: true, patio: exato.patio };
+  if (exato) return { ok: true, patio: exato.patio, por: "exato" };
   const parciais = patios.filter((p) => normalizarTexto(p.patio).includes(t));
-  if (parciais.length === 1) return { ok: true, patio: parciais[0].patio };
+  if (parciais.length === 1) return { ok: true, patio: parciais[0].patio, por: "parcial" };
   return parciais.length > 1
     ? { ok: false, erro: "patio_ambiguo", termo, candidatas: parciais }
     : { ok: false, erro: "patio_nao_encontrado", termo, candidatas: patios };
@@ -117,7 +137,7 @@ function fipePorChassi(ctx: ContextoTool): Map<string, number> {
 }
 
 /** Quantos carros daria pelo OUTRO critério (pátio ↔ loja), para a resposta avisar. */
-function outroCriterio(args: ArgsRelatorio, ctx: ContextoTool, vs: VeiculoParsed[]) {
+function outroCriterio(args: ArgsRelatorio, ctx: ContextoTool, vs: VeiculoParsed[], loja: LojaResumo | null) {
   const contar = (f: (v: VeiculoParsed) => boolean) => filtrarStatus(vs.filter(f), args.status).length;
   if (args.patio != null && args.loja === undefined) {
     const t = normalizarTexto(args.patio);
@@ -128,11 +148,16 @@ function outroCriterio(args: ArgsRelatorio, ctx: ContextoTool, vs: VeiculoParsed
       lojas: lojas.map((l) => ({ ...l, total: contar((v) => v.cod_empresa === l.cod_empresa) })),
     };
   }
-  if (typeof args.loja === "string" && args.patio == null && !/^\d+$/.test(args.loja.trim())) {
-    const r = resolverPatio(vs, args.loja);
-    return r.ok
-      ? { criterio: "patio", termo: args.loja, patio: r.patio, total: contar((v) => v.patio.trim() === r.patio) }
-      : { criterio: "patio", termo: args.loja, patio: null, total: null };
+  if (loja != null && args.patio == null) {
+    // Loja já resolvida (código ou nome): pátios cujo nome está CONTIDO no nome da loja
+    // ("aeroporto" ⊂ "02 navesa ford aeroporto").
+    const nomeLoja = normalizarTexto(loja.nome);
+    const patios = patiosDoEstoque(vs).filter((p) => nomeLoja.includes(normalizarTexto(p.patio)));
+    return {
+      criterio: "patio",
+      termo: loja.nome,
+      patios: patios.map((p) => ({ patio: p.patio, total: contar((v) => mesmoPatio(v, p.patio)) })),
+    };
   }
   return null;
 }
@@ -141,6 +166,8 @@ export type RelatorioEstoqueMontado = {
   veiculos: VeiculoExportavel[];
   loja: LojaResumo | null;
   patio: string | null;
+  /** "parcial" quando o termo não era o nome exato do pátio (a resposta deve avisar). */
+  patio_resolvido_por: "exato" | "parcial" | null;
   status: StatusRelatorio;
   def: ReturnType<typeof construirDefEstoque>;
   outro_criterio: ReturnType<typeof outroCriterio>;
@@ -152,13 +179,15 @@ export function montarRelatorioEstoque(args: ArgsRelatorio, ctx: ContextoTool): 
   const fl = filtroLoja(ctx.snapshot, args.loja);
   if (ehErroLoja(fl)) return fl;
   let patio: string | null = null;
+  let patioPor: "exato" | "parcial" | null = null;
   if (args.patio != null) {
     const rp = resolverPatio(d.veiculos, args.patio);
     if (!rp.ok) return rp;
     patio = rp.patio;
+    patioPor = rp.por;
   }
   const filtrados = filtrarStatus(
-    d.veiculos.filter((v) => (fl.cod === null || v.cod_empresa === fl.cod) && (patio === null || v.patio.trim() === patio)),
+    d.veiculos.filter((v) => (fl.cod === null || v.cod_empresa === fl.cod) && (patio === null || mesmoPatio(v, patio))),
     args.status,
   );
   const fipe = fipePorChassi(ctx);
@@ -177,7 +206,15 @@ export function montarRelatorioEstoque(args: ArgsRelatorio, ctx: ContextoTool): 
     filtroLoja: nomeLojaMeta,
     filtroPatio: patio ?? undefined,
   });
-  return { veiculos, loja: fl.loja, patio, status: args.status, def, outro_criterio: outroCriterio(args, ctx, d.veiculos) };
+  return {
+    veiculos,
+    loja: fl.loja,
+    patio,
+    patio_resolvido_por: patioPor,
+    status: args.status,
+    def,
+    outro_criterio: outroCriterio(args, ctx, d.veiculos, fl.loja),
+  };
 }
 
 /** XLSX idêntico ao do site (mesma função), como Buffer para o repositório de arquivos. */
@@ -234,6 +271,7 @@ export const relatorioEstoque = definirTool({
         criterio: m.patio && m.loja ? "loja e pátio" : m.patio ? "pátio" : m.loja ? "loja" : "todas as lojas",
         loja: m.loja,
         patio: m.patio,
+        patio_resolvido_por: m.patio_resolvido_por,
         status: m.status,
       },
       total_veiculos: m.veiculos.length,
