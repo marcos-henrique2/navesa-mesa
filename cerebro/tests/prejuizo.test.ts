@@ -236,14 +236,27 @@ test("exportar_planilha (tool): grava no servidor, avisa a UI e devolve só nome
     const ctxSql = { ...ctx, servicos: { ...ctx.servicos, sql: async (q: string) => { sqlChamado.push(q); return { origem: "sql_bruto" as const, colunas: ["vendedor"], linhas: [{ vendedor: "X" }], qt_linhas: 1, truncado: false, motivo_truncado: null }; } } };
     const parados = await TOOLS.exportar_planilha.executar({ fonte: "carros_parados", argumentos: { dias_min: 30 } }, ctxSql) as Obj;
     assert.equal(parados.erro, "use_relatorio_estoque");
-    for (const sql of ["select placa from veiculos_atual where marca ilike '%ford%'", "SELECT * FROM public.VEICULOS", "select 1 from veiculos_origem"]) {
+    for (const sql of [
+      "select placa from veiculos_atual where marca ilike '%ford%'",
+      "SELECT * FROM public.VEICULOS",
+      "select 1 from veiculos_origem",
+      "select chassi from veiculos_flags",
+      "select v.placa from vendas x join public.veiculos v on v.placa = x.placa",
+      'select * from "public"."veiculos_atual"',
+    ]) {
       const r = await TOOLS.exportar_planilha.executar({ fonte: "consulta_sql", sql }, ctxSql) as Obj;
       assert.equal(r.erro, "use_relatorio_estoque", sql);
     }
     assert.deepEqual(sqlChamado, [], "SQL de estoque nem chega ao banco");
     assert.equal(avisados.length, 1, "nenhum arquivo novo");
-    const analise = await TOOLS.exportar_planilha.executar({ fonte: "consulta_sql", sql: "select vendedor, count(*) from vendas group by 1" }, ctxSql) as Obj;
-    assert.equal(analise.ok, true, "SQL fora do estoque continua exportando");
+    for (const sql of [
+      "select vendedor, count(*) from vendas group by 1",
+      "select vendedor, count(*) as veiculos from vendas group by 1",
+      "select * from vendas -- cruzar com veiculos depois",
+    ]) {
+      const analise = await TOOLS.exportar_planilha.executar({ fonte: "consulta_sql", sql }, ctxSql) as Obj;
+      assert.equal(analise.ok, true, `SQL fora do estoque continua exportando: ${sql}`);
+    }
     const semCanal = await TOOLS.exportar_planilha.executar({ fonte: "carros_parados" }, contexto(await snapshotPadrao())) as Obj;
     assert.equal(semCanal.erro, "exportacao_indisponivel");
   } finally {

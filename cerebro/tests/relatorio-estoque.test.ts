@@ -17,8 +17,11 @@ import { TOOLS } from "@cerebro/tools";
 import { PERFIS } from "@cerebro/perfis";
 import {
   ENTRADA_RELATORIO_ESTOQUE,
+  casaPorPalavra,
   gerarXlsxRelatorioEstoque,
   montarRelatorioEstoque,
+  ordemPadrao,
+  snapshotEstoque,
   type RelatorioEstoqueMontado,
 } from "@cerebro/tools/relatorio-estoque";
 import { RepoArquivos } from "@cerebro/web/arquivos";
@@ -287,16 +290,16 @@ async function ctxFiltros(over: Partial<ContextoTool> = {}) {
 
 const placas = (m: RelatorioEstoqueMontado) => m.veiculos.map((v) => v.placa);
 
-test("relatorio_estoque: marca casa por \"contém\" sem caixa/acento e devolve o valor resolvido", async () => {
+test("relatorio_estoque: marca casa por palavra, soma exatos e parciais e devolve os valores resolvidos", async () => {
   const ctx = await ctxFiltros();
   const todos = ctx.snapshot.datasets.veiculos;
   const fordAutos = montar({ ...PEDIDO_MARCOS, marca: "ford autos" }, ctx);
   assert.deepEqual(fordAutos.valores_resolvidos.marca, ["Ford Autos"]);
   assert.deepEqual(placas(fordAutos), ["FAU0001", "FAU0002", "FAU0003"]);
-  // Igualdade ganha de "contém": "FORD" é exatamente a marca FORD (sem Ford Autos/Caminhao).
+  // Marca SOMA: o exato "FORD" e os parciais "Ford Autos"/"Ford Caminhao".
   const ford = montar({ ...PEDIDO_MARCOS, marca: "Ford" }, ctx);
-  assert.deepEqual(ford.valores_resolvidos.marca, ["FORD"]);
-  // Sem igualdade, todos que contêm o termo.
+  assert.deepEqual(ford.valores_resolvidos.marca, ["FORD", "Ford Autos", "Ford Caminhao"]);
+  assert.equal(ford.veiculos.length, todos.filter((v) => /^ford/i.test(v.marca ?? "")).length);
   const fo = montar({ ...PEDIDO_MARCOS, marca: "ford a" }, ctx);
   assert.deepEqual(fo.valores_resolvidos.marca, ["Ford Autos"]);
   const cam = montar({ ...PEDIDO_MARCOS, marca: "CAMINHÃO" }, ctx);
@@ -334,7 +337,8 @@ test("relatorio_estoque: busca, situação, cor, combustível e faixas (dias, an
   assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, ano_min: 2015, ano_max: 2020 }, ctx)), entre(2015, 2020, (v) => v.ano_modelo));
   assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, km_min: 80000 }, ctx)), entre(80000, Infinity, (v) => v.km));
   assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, preco_min: 150000.5, preco_max: 150000.5 }, ctx)), ["FAU0001"], "limite inclusivo no centavo");
-  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, preco_min: 150000.51, preco_max: 150000.99 }, ctx)), []);
+  const vazio = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, preco_min: 150000.51, preco_max: 150000.99 }), ctx) as Obj;
+  assert.equal(vazio.erro, "nenhum_veiculo", "um centavo acima não pega");
   // Idade: ano de referência = ano do snapshot (2026); Jeep 2014 → 12 anos.
   assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, idade_min: 10 }, ctx)), ["JEE0001"]);
   // Repasse da tela: idade ≥ 10, km ≥ 100 mil ou ≥ 50 dias.
@@ -389,7 +393,7 @@ test("relatorio_estoque: linha de meta mostra os filtros aplicados (Pátio | Mar
   const meta = String((await abrir(await gerarXlsxRelatorioEstoque(m))).getCell(2, 1).value);
   assert.match(
     meta,
-    /^Data: \d{2}\/\d{2}\/\d{4} {3}\| {3}Pátio: AEROPORTO {3}\| {3}Marca: Ford Autos {3}\| {3}Dias parado: ≥ 10 {3}\| {3}Ordem: Dias parado \(maior primeiro\) {3}\| {3}Limite: 1 primeiros de 2 {3}\| {3}Total de veículos: 1$/,
+    /^Data: \d{2}\/\d{2}\/\d{4} {3}\| {3}Pátio: AEROPORTO {3}\| {3}Marca: Ford Autos {3}\| {3}Dias parado: ≥ 10 {3}\| {3}Ordem: Dias parado \(decrescente\) {3}\| {3}Limite: 1 primeiros de 2 {3}\| {3}Total de veículos: 1$/,
   );
   const preco = montar({ ...PEDIDO_MARCOS, preco_min: 50000, preco_max: 150000.5 }, ctx);
   assert.deepEqual(preco.filtros_extras, [{ rotulo: "Preço", valor: "R$ 50.000,00 a R$ 150.000,50" }]);
@@ -431,4 +435,96 @@ test("relatorio_estoque (tool): resposta traz filtros resolvidos, total, snapsho
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// ───── Ajustes do QA (palavra, ambíguo, recorte, vazio, padrões, snapshot) ─────
+
+test("casaPorPalavra: início do valor ou depois de espaço/pontuação; nunca no meio da palavra", () => {
+  assert.equal(casaPorPalavra("DISPONIVEL", "disponível"), true);
+  assert.equal(casaPorPalavra("PRONTO/DISPONIVEL", "disponivel"), true);
+  assert.equal(casaPorPalavra("INDISPONIVEL", "disponivel"), false);
+  assert.equal(casaPorPalavra("Ford Caminhao", "caminhão"), true);
+  assert.equal(casaPorPalavra("Ford Autos", "aut"), true);
+  assert.equal(casaPorPalavra("Ford Autos", "utos"), false);
+  assert.equal(casaPorPalavra("X (Y)", "(y"), true, "termo com caractere de regex é literal");
+});
+
+function tabelasSituacao(): Tabelas {
+  const t = tabelasFiltros();
+  t.veiculos.push(
+    veiculoRow({ placa: "IND0001", descricao_situacao: "INDISPONIVEL", cor_externa: "PRETO FOSCO", combustivel: "GASOLINA" }),
+    veiculoRow({ placa: "VER0001", cor_externa: "VERMELHO", combustivel: "FLEX/GNV" }),
+    veiculoRow({ placa: "VER0002", cor_externa: "VERDE" }),
+  );
+  return t;
+}
+
+test("relatorio_estoque: situação \"disponivel\" não pega INDISPONIVEL; cor/combustível ambíguos viram valor_ambiguo", async () => {
+  const ctx = contexto(await snapshotPadrao(tabelasSituacao()));
+  const disp = montar({ ...PEDIDO_MARCOS, situacao: "disponivel" }, ctx);
+  assert.deepEqual(disp.valores_resolvidos.situacao, ["DISPONIVEL"]);
+  assert.ok(!disp.veiculos.some((v) => v.placa === "IND0001"));
+  // Exato ganha: "preto" é PRETO, não PRETO FOSCO.
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, cor: "preto" }, ctx).valores_resolvidos.cor, ["PRETO"]);
+  const amb = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, cor: "ver" }), ctx) as Obj;
+  assert.equal(amb.erro, "valor_ambiguo");
+  assert.deepEqual((amb.candidatas as { valor: string }[]).map((c) => c.valor).sort(), ["VERDE", "VERMELHO"]);
+  const comb = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, combustivel: "gnv" }), ctx);
+  assert.ok(!("ok" in comb) && comb.valores_resolvidos.combustivel?.[0] === "FLEX/GNV", "depois de pontuação");
+});
+
+test("relatorio_estoque: marca é resolvida dentro do recorte (sem Ford Caminhao num pátio sem caminhão)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ ...PEDIDO_MARCOS, patio: "AEROPORTO", marca: "ford" }, ctx);
+  assert.deepEqual(m.valores_resolvidos.marca, ["FORD", "Ford Autos"]);
+  assert.ok(!m.filtros_extras[0].valor.includes("Caminhao"));
+  const cam = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, patio: "AEROPORTO", marca: "caminhao" }), ctx) as Obj;
+  assert.equal(cam.erro, "valor_filtro_nao_encontrado", "não existe caminhão no AEROPORTO");
+});
+
+test("relatorio_estoque: nenhum carro → nenhum_veiculo com os filtros e SEM arquivo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cerebro-rel-"));
+  try {
+    const repo = new RepoArquivos(dir);
+    const avisados: InfoArquivo[] = [];
+    const ctx = await ctxFiltros({ servicos: { salvarArquivo: (a) => repo.salvar(a), aoGerarArquivo: (a) => avisados.push(a) } });
+    const r = await TOOLS.relatorio_estoque.executar({ patio: "AEROPORTO", marca: "jeep", dias_min: 1000 }, ctx) as Obj;
+    assert.equal(r.erro, "nenhum_veiculo");
+    const f = r.filtros as Obj;
+    assert.equal(f.patio, "AEROPORTO");
+    assert.deepEqual(f.valores_resolvidos, { marca: ["Jeep"] });
+    assert.deepEqual(f.demais, [{ rotulo: "Marca", valor: "Jeep" }, { rotulo: "Dias parado", valor: "≥ 1.000" }]);
+    assert.equal(avisados.length, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("relatorio_estoque: sem colunas usa o pedido típico (placa, modelo, ano/modelo, km, dias parado)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ patio: "AEROPORTO" }, ctx);
+  const ws = await abrir(await gerarXlsxRelatorioEstoque(m));
+  assert.deepEqual(Array.from({ length: 6 }, (_, i) => ws.getCell(3, i + 1).value), ["Placa", "Modelo", "Ano/Modelo", "KM", "Dias parado", null]);
+});
+
+test("relatorio_estoque: ordem padrão A→Z em texto e maior primeiro em número; pedido explícito prevalece", async () => {
+  const ctx = await ctxFiltros();
+  const porPlaca = montar({ ...PEDIDO_MARCOS, ordenar_por: "placa" }, ctx);
+  assert.deepEqual(porPlaca.ordenacao, { por: "placa", ordem: "asc" });
+  const ps = placas(porPlaca);
+  assert.deepEqual(ps, [...ps].sort((a, b) => a.localeCompare(b, "pt-BR")));
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "km" }, ctx).ordenacao, { por: "km", ordem: "desc" });
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "ano" }, ctx).ordenacao, { por: "ano", ordem: "desc" });
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "placa", ordem: "desc" }, ctx).ordenacao, { por: "placa", ordem: "desc" });
+  assert.equal(ordemPadrao("modelo"), "asc");
+  assert.equal(ordemPadrao("preco_venda"), "desc");
+});
+
+test("snapshotEstoque: ISO inválido ou ausente não quebra (data em branco)", async () => {
+  const ctx = await ctxPadrao();
+  const com = (iso: string | null) => snapshotEstoque({ ...ctx, snapshot: { ...ctx.snapshot, estoqueGeradoEm: iso } });
+  assert.deepEqual(com("lixo"), { gerado_em: "lixo", gerado_em_br: null });
+  assert.deepEqual(com(null), { gerado_em: null, gerado_em_br: null });
+  assert.equal(com("2026-12-08T17:01:01.855Z").gerado_em_br, "08/12/2026, 14:01");
 });

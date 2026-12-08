@@ -209,12 +209,12 @@ export async function montarPlanilha(fonte: Fonte, argumentos: unknown, sql: str
   }
 }
 
-/** Tabelas de veículos (estoque) do catálogo de consulta_sql. */
-const RE_TABELA_ESTOQUE = /\bveiculos(?:_atual|_origem)?\b/i;
+/** FROM/JOIN numa tabela de veículos (estoque) do catálogo de consulta_sql (alias/comentário não contam). */
+const RE_TABELA_ESTOQUE = /\b(from|join)\s+("?public"?\.)?"?veiculos(_atual|_origem|_flags)?"?\b/i;
 
 /**
  * Planilha de ESTOQUE só sai pelo relatorio_estoque (modelo do site, filtros da tela). Recusa a
- * fonte carros_parados e SQL sobre as tabelas de veículos; as análises (vendas, prejuízo) seguem.
+ * fonte carros_parados e SQL que lê (FROM/JOIN) as tabelas de veículos; as análises (vendas, prejuízo) seguem.
  */
 export function recusaPlanilhaEstoque(fonte: Fonte, sql: string | undefined): Recusa | null {
   const estoque = fonte === "carros_parados" || (fonte === "consulta_sql" && sql != null && RE_TABELA_ESTOQUE.test(sql));
