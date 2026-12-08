@@ -209,6 +209,24 @@ export async function montarPlanilha(fonte: Fonte, argumentos: unknown, sql: str
   }
 }
 
+/** FROM/JOIN numa tabela de veículos (estoque) do catálogo de consulta_sql (alias/comentário não contam). */
+const RE_TABELA_ESTOQUE = /\b(from|join)\s+("?public"?\.)?"?veiculos(_atual|_origem|_flags)?"?\b/i;
+
+/**
+ * Planilha de ESTOQUE só sai pelo relatorio_estoque (modelo do site, filtros da tela). Recusa a
+ * fonte carros_parados e SQL que lê (FROM/JOIN) as tabelas de veículos; as análises (vendas, prejuízo) seguem.
+ */
+export function recusaPlanilhaEstoque(fonte: Fonte, sql: string | undefined): Recusa | null {
+  const estoque = fonte === "carros_parados" || (fonte === "consulta_sql" && sql != null && RE_TABELA_ESTOQUE.test(sql));
+  return estoque
+    ? recusa(
+      "use_relatorio_estoque",
+      "Planilha de estoque só sai pelo relatorio_estoque (modelo do site, com os filtros da tela: pátio, loja, marca, " +
+        "dias parado, ano, km…). Refaça com ele. Se o filtro pedido não existir lá, diga isso ao usuário em vez de gerar planilha crua.",
+    )
+    : null;
+}
+
 /** Nome amigável de arquivo (sem acento, sem caminho): só [a-z0-9-]. */
 export function slugArquivo(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
@@ -219,8 +237,10 @@ export const exportarPlanilha = definirTool({
   nome: "exportar_planilha",
   descricao:
     "Gera um arquivo XLSX (ou CSV) NO SERVIDOR para o usuário baixar, recalculando os dados sem limite de linhas. " +
-    "fonte = carros_parados | vendas_periodo | carros_prejuizo_vendidos | carros_prejuizo_estoque (argumentos = os " +
-    "MESMOS da ferramenta, sem `limite`) ou consulta_sql (passe o SQL em `sql`, até 50 mil linhas). Você não digita " +
+    "fonte = vendas_periodo | carros_prejuizo_vendidos | carros_prejuizo_estoque (argumentos = os " +
+    "MESMOS da ferramenta, sem `limite`) ou consulta_sql (passe o SQL em `sql`, até 50 mil linhas). NÃO serve para " +
+    "planilha de estoque (lista de carros, parados, por pátio/loja/marca): isso é SEMPRE relatorio_estoque, e aqui é " +
+    "recusado (fonte carros_parados ou SQL sobre veiculos). Você não digita " +
     "números nem nome de arquivo: o servidor gera tudo. A tela mostra o botão de download sozinha.",
   entrada: {
     fonte: z.enum(FONTES_EXPORTACAO),
@@ -232,6 +252,8 @@ export const exportarPlanilha = definirTool({
   async executar(args, ctx) {
     const salvar = ctx.servicos?.salvarArquivo;
     if (!salvar) return recusa("exportacao_indisponivel", "Exportação de arquivo não está disponível neste canal.");
+    const proibida = recusaPlanilhaEstoque(args.fonte, args.sql);
+    if (proibida) return proibida;
     let p: Planilha | Recusa;
     try {
       p = await montarPlanilha(args.fonte, args.argumentos, args.sql, ctx);

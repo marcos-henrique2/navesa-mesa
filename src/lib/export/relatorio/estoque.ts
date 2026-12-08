@@ -20,6 +20,7 @@ import { validarFonteImplementada } from "@/lib/export/relatorio/registry";
 import {
   RELATORIO_DEF_VERSION,
   type ColunaSaida,
+  type FiltroExtraRelatorio,
   type RelatorioDef,
 } from "@/lib/export/relatorio/tipos";
 
@@ -52,6 +53,11 @@ export type ConstruirDefEstoqueOpcoes = {
    * por pátio, e a linha de meta mostra "Pátio: …".
    */
   filtroPatio?: string;
+  /**
+   * Demais filtros aplicados (marca, dias parado…), na ordem da linha de meta, depois de
+   * Loja/Pátio. Opcional e aditivo: o site não passa; sem ele a meta sai idêntica à de sempre.
+   */
+  filtrosExtras?: readonly FiltroExtraRelatorio[];
   /** Default true — linhas de agregação no rodapé. */
   incluirTotais?: boolean;
   incluirMedia?: boolean;
@@ -105,6 +111,7 @@ export function construirDefEstoque(opcoes: ConstruirDefEstoqueOpcoes): Relatori
     filtros: {
       loja: opcoes.filtroLoja ?? null,
       ...(opcoes.filtroPatio?.trim() ? { patio: opcoes.filtroPatio.trim() } : {}),
+      ...(opcoes.filtrosExtras?.length ? { extras: [...opcoes.filtrosExtras] } : {}),
     },
     colunas: colunasSaida,
     totais: {
@@ -122,6 +129,7 @@ function fmtDataBR(): string {
 /**
  * Sem pátio: "Data | Loja: X (ou TODAS) | Total" — formato de sempre do site.
  * Com pátio: o pátio substitui o "Loja: TODAS"; com loja E pátio, mostra os dois.
+ * Filtros extras (só o cérebro passa) vêm depois, ex. "Pátio: AEROPORTO | Marca: Ford Autos".
  */
 function montarMeta(def: RelatorioDef, total: number): RenderMetaXLSX {
   const loja = def.filtros.loja?.trim() || "";
@@ -129,6 +137,7 @@ function montarMeta(def: RelatorioDef, total: number): RenderMetaXLSX {
   const filtros = [
     ...(loja || !patio ? [`Loja: ${loja || "TODAS"}`] : []),
     ...(patio ? [`Pátio: ${patio}`] : []),
+    ...(def.filtros.extras ?? []).map((e) => `${e.rotulo}: ${e.valor}`),
   ];
   return {
     sheetName: "Estoque",

@@ -17,8 +17,11 @@ import { TOOLS } from "@cerebro/tools";
 import { PERFIS } from "@cerebro/perfis";
 import {
   ENTRADA_RELATORIO_ESTOQUE,
+  casaPorPalavra,
   gerarXlsxRelatorioEstoque,
   montarRelatorioEstoque,
+  ordemPadrao,
+  snapshotEstoque,
   type RelatorioEstoqueMontado,
 } from "@cerebro/tools/relatorio-estoque";
 import { RepoArquivos } from "@cerebro/web/arquivos";
@@ -240,7 +243,12 @@ test("relatorio_estoque (tool): grava no servidor, avisa a UI, devolve filtro us
     assert.ok(!JSON.stringify(r).includes(dir), "não devolve caminho");
     const esperado = ctx.snapshot.datasets.veiculos.filter((v) => v.patio.trim().toUpperCase() === "AEROPORTO");
     assert.equal(r.total_veiculos, esperado.length);
-    assert.deepEqual(r.filtros, { criterio: "pátio", loja: null, patio: "AEROPORTO", patio_resolvido_por: "exato", status: "todos" });
+    assert.deepEqual(r.filtros, {
+      criterio: "pátio", loja: null, patio: "AEROPORTO", patio_resolvido_por: "exato", status: "todos",
+      valores_resolvidos: {}, demais: [], ordenacao: null, limite: null,
+    });
+    assert.equal(r.total_antes_do_limite, esperado.length);
+    assert.deepEqual(r.snapshot_estoque, { gerado_em: ctx.snapshot.estoqueGeradoEm, gerado_em_br: "06/11/2026, 06:00" });
     assert.deepEqual(r.colunas, ["Placa", "Modelo", "Ano/Modelo", "Dias parado", "Custo Real (Entrada − Valoriza)", "Valoriza (ganhos indiretos)", "Preço para venda"]);
     const valoriza = esperado.reduce((a, v) => a + (v.valoriza ?? 0), 0);
     assert.equal((r.totais as Obj)["Valoriza (ganhos indiretos)"], Math.round(valoriza * 100) / 100);
@@ -259,4 +267,264 @@ test("relatorio_estoque (tool): grava no servidor, avisa a UI, devolve filtro us
 test("relatorio_estoque: só na UI da LAN (perfil web do site não gera arquivo)", () => {
   assert.ok(PERFIS["web-lan"].tools.includes("relatorio_estoque"));
   assert.ok(!PERFIS.web.tools.includes("relatorio_estoque"));
+});
+
+// ───── Filtros da tela (marca, busca, faixas, ordenação, limite) ─────
+
+/** Estoque com a grafia real das marcas ("Ford Autos", "Ford Caminhao") e campos variados. */
+function tabelasFiltros(): Tabelas {
+  const t = tabelasPadrao();
+  t.veiculos.push(
+    veiculoRow({ placa: "FAU0001", marca: "Ford Autos", modelo: "RANGER XLT", patio: "AEROPORTO", dias_patio: 120, km: 80000, ano_fabricacao: 2019, ano_modelo: 2020, preco_venda: 150000.5, combustivel: "FLEX", cor_externa: "PRETO", descricao_situacao: "EM NEGOCIAÇÃO" }),
+    veiculoRow({ placa: "FAU0002", marca: "Ford Autos", modelo: "KA SE", patio: "AEROPORTO", dias_patio: 15, km: 20000, ano_fabricacao: 2023, ano_modelo: 2023, preco_venda: 70000 }),
+    veiculoRow({ placa: "FAU0003", marca: "Ford Autos", modelo: "TERRITORY", patio: "CIAASA", dias_patio: 200, km: 10000 }),
+    veiculoRow({ placa: "FCA0001", marca: "Ford Caminhao", modelo: "CARGO 816", patio: "CAMINHÕES GOIÂNIA", dias_patio: 60 }),
+    veiculoRow({ placa: "JEE0001", marca: "Jeep", modelo: "COMPASS", patio: "AEROPORTO", dias_patio: 90, km: 120000, ano_fabricacao: 2014, ano_modelo: 2015 }),
+  );
+  return t;
+}
+
+async function ctxFiltros(over: Partial<ContextoTool> = {}) {
+  return contexto(await snapshotPadrao(tabelasFiltros()), over);
+}
+
+const placas = (m: RelatorioEstoqueMontado) => m.veiculos.map((v) => v.placa);
+
+test("relatorio_estoque: marca casa por palavra, soma exatos e parciais e devolve os valores resolvidos", async () => {
+  const ctx = await ctxFiltros();
+  const todos = ctx.snapshot.datasets.veiculos;
+  const fordAutos = montar({ ...PEDIDO_MARCOS, marca: "ford autos" }, ctx);
+  assert.deepEqual(fordAutos.valores_resolvidos.marca, ["Ford Autos"]);
+  assert.deepEqual(placas(fordAutos), ["FAU0001", "FAU0002", "FAU0003"]);
+  // Marca SOMA: o exato "FORD" e os parciais "Ford Autos"/"Ford Caminhao".
+  const ford = montar({ ...PEDIDO_MARCOS, marca: "Ford" }, ctx);
+  assert.deepEqual(ford.valores_resolvidos.marca, ["FORD", "Ford Autos", "Ford Caminhao"]);
+  assert.equal(ford.veiculos.length, todos.filter((v) => /^ford/i.test(v.marca ?? "")).length);
+  const fo = montar({ ...PEDIDO_MARCOS, marca: "ford a" }, ctx);
+  assert.deepEqual(fo.valores_resolvidos.marca, ["Ford Autos"]);
+  const cam = montar({ ...PEDIDO_MARCOS, marca: "CAMINHÃO" }, ctx);
+  assert.deepEqual(cam.valores_resolvidos.marca, ["Ford Caminhao"], "sem acento");
+  assert.equal(montar({ ...PEDIDO_MARCOS, marca: "jeep" }, ctx).veiculos.length, todos.filter((v) => v.marca === "Jeep").length);
+
+  const nada = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, marca: "Ferrari" }), ctx) as Obj;
+  assert.equal(nada.erro, "valor_filtro_nao_encontrado");
+  assert.equal(nada.filtro, "marca");
+  assert.ok((nada.candidatas as { valor: string }[]).some((c) => c.valor === "Ford Autos"));
+});
+
+test("relatorio_estoque: pátio + marca combinados (o pedido do Marcos)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ colunas: ["placa", "modelo", "ano", "km", "dias_patio"], patio: "aeroporto", marca: "Ford Autos" }, ctx);
+  const esperado = ctx.snapshot.datasets.veiculos.filter((v) => v.patio.trim() === "AEROPORTO" && v.marca === "Ford Autos");
+  assert.deepEqual(m.veiculos.map((v) => v.chassi), esperado.map((v) => v.chassi));
+  assert.deepEqual(placas(m), ["FAU0001", "FAU0002"]);
+  assert.equal(m.patio, "AEROPORTO");
+  assert.deepEqual(m.filtros_extras, [{ rotulo: "Marca", valor: "Ford Autos" }]);
+});
+
+test("relatorio_estoque: busca, situação, cor, combustível e faixas (dias, ano, km, preço, idade)", async () => {
+  const ctx = await ctxFiltros();
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, busca: "ranger xlt" }, ctx)), ["FAU0001"]);
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, busca: "FAU-0002" }, ctx)), ["FAU0002"], "placa sem hífen, igual à tela");
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, situacao: "negociacao" }, ctx)), ["FAU0001"]);
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, cor: "preto" }, ctx)), ["FAU0001"]);
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, combustivel: "flex" }, ctx)), ["FAU0001"]);
+
+  const todos = ctx.snapshot.datasets.veiculos;
+  const entre = (min: number, max: number, f: (v: (typeof todos)[number]) => number | null) =>
+    todos.filter((v) => { const x = f(v); return x != null && x >= min && x <= max; }).map((v) => v.placa);
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, dias_min: 90, dias_max: 120 }, ctx)), entre(90, 120, (v) => v.dias_patio));
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, ano_min: 2015, ano_max: 2020 }, ctx)), entre(2015, 2020, (v) => v.ano_modelo));
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, km_min: 80000 }, ctx)), entre(80000, Infinity, (v) => v.km));
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, preco_min: 150000.5, preco_max: 150000.5 }, ctx)), ["FAU0001"], "limite inclusivo no centavo");
+  const vazio = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, preco_min: 150000.51, preco_max: 150000.99 }), ctx) as Obj;
+  assert.equal(vazio.erro, "nenhum_veiculo", "um centavo acima não pega");
+  // Idade: ano de referência = ano do snapshot (2026); Jeep 2014 → 12 anos.
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, idade_min: 10 }, ctx)), ["JEE0001"]);
+  // Repasse da tela: idade ≥ 10, km ≥ 100 mil ou ≥ 50 dias.
+  const repasse = montar({ ...PEDIDO_MARCOS, repasse: "sim", marca: "Ford Autos" }, ctx);
+  assert.deepEqual(placas(repasse), ["FAU0001", "FAU0003"]);
+});
+
+test("relatorio_estoque: classe, FIPE, cautelar e reservado usam as mesmas regras da tela", async () => {
+  const ctx = await ctxPadrao();
+  const d = ctx.snapshot.datasets;
+  const reservados = montar({ ...PEDIDO_MARCOS, reservado: "sim" }, ctx);
+  assert.deepEqual(reservados.veiculos.map((v) => v.chassi), d.veiculos.filter((v) => v.cod_proposta != null).map((v) => v.chassi));
+  const reprovados = montar({ ...PEDIDO_MARCOS, cautelar: "reprovado" }, ctx);
+  assert.deepEqual(reprovados.veiculos.map((v) => v.chassi), d.veiculos.filter((v) => d.cautelares[v.chassi] === "reprovado").map((v) => v.chassi));
+  const acima = montar({ ...PEDIDO_MARCOS, fipe: "acima" }, ctx);
+  assert.ok(acima.veiculos.some((v) => v.preco_venda === 200000), "+11,1% vs FIPE 180k");
+  const sem = montar({ ...PEDIDO_MARCOS, fipe: "sem" }, ctx);
+  assert.equal(acima.veiculos.length + montar({ ...PEDIDO_MARCOS, fipe: "abaixo" }, ctx).veiculos.length + sem.veiculos.length <= d.veiculos.length, true);
+  assert.ok(sem.veiculos.length > 0);
+  const repasse = montar({ ...PEDIDO_MARCOS, classe: "repasse" }, ctx);
+  const showroom = montar({ ...PEDIDO_MARCOS, classe: "showroom" }, ctx);
+  assert.equal(repasse.veiculos.length + showroom.veiculos.length, d.veiculos.length, "todo carro tem um canal");
+});
+
+test("relatorio_estoque: ordenação (dias parado desc, vazios no fim) e limite", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ ...PEDIDO_MARCOS, ordenar_por: "dias_patio" }, ctx);
+  const dias = m.veiculos.map((v) => v.dias_patio);
+  const comDias = dias.filter((x): x is number => x != null);
+  assert.deepEqual(comDias, [...comDias].sort((a, b) => b - a));
+  assert.equal(dias[dias.length - 1], null, "sem dias vai para o fim");
+  const asc = montar({ ...PEDIDO_MARCOS, ordenar_por: "dias_patio", ordem: "asc" }, ctx).veiculos.map((v) => v.dias_patio);
+  assert.deepEqual(asc.filter((x) => x != null), [...comDias].reverse());
+
+  const top = montar({ ...PEDIDO_MARCOS, ordenar_por: "dias_patio", limite: 3 }, ctx);
+  assert.equal(top.veiculos.length, 3);
+  assert.equal(top.total_filtrado, ctx.snapshot.datasets.veiculos.length);
+  assert.deepEqual(top.veiculos.map((v) => v.dias_patio), comDias.slice(0, 3));
+});
+
+test("relatorio_estoque: colunas saem NA ORDEM pedida, com as em branco no fim", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ colunas: ["dias_patio", "placa", "km", "ano", "modelo"], colunas_em_branco: ["Preço para venda", "Obs"], marca: "Ford Autos" }, ctx);
+  const ws = await abrir(await gerarXlsxRelatorioEstoque(m));
+  assert.deepEqual(Array.from({ length: 7 }, (_, i) => ws.getCell(3, i + 1).value), ["Dias parado", "Placa", "KM", "Ano/Modelo", "Modelo", "Preço para venda", "Obs"]);
+  assert.equal(ws.getCell(3, 8).value, null);
+});
+
+test("relatorio_estoque: linha de meta mostra os filtros aplicados (Pátio | Marca | Dias | Ordem | Limite)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ ...PEDIDO_MARCOS, patio: "AEROPORTO", marca: "ford autos", dias_min: 10, ordenar_por: "dias_patio", limite: 1 }, ctx);
+  const meta = String((await abrir(await gerarXlsxRelatorioEstoque(m))).getCell(2, 1).value);
+  assert.match(
+    meta,
+    /^Data: \d{2}\/\d{2}\/\d{4} {3}\| {3}Pátio: AEROPORTO {3}\| {3}Marca: Ford Autos {3}\| {3}Dias parado: ≥ 10 {3}\| {3}Ordem: Dias parado \(decrescente\) {3}\| {3}Limite: 1 primeiros de 2 {3}\| {3}Total de veículos: 1$/,
+  );
+  const preco = montar({ ...PEDIDO_MARCOS, preco_min: 50000, preco_max: 150000.5 }, ctx);
+  assert.deepEqual(preco.filtros_extras, [{ rotulo: "Preço", valor: "R$ 50.000,00 a R$ 150.000,50" }]);
+});
+
+test("construirDefEstoque: sem filtros extras (site), def e meta idênticos aos de sempre", async () => {
+  const ctx = await ctxPadrao();
+  const vs = ctx.snapshot.datasets.veiculos.slice(0, 2);
+  const base = { colunas: ["placa", "km"] as ("placa" | "km")[], filtroLoja: "NAVESA FORD AEROPORTO" };
+  assert.deepEqual(construirDefEstoque({ ...base, filtrosExtras: [] }), construirDefEstoque(base));
+  assert.ok(!("extras" in construirDefEstoque(base).filtros));
+  const metaDe = async (def: ReturnType<typeof construirDefEstoque>) =>
+    String((await abrir(Buffer.from(await (await gerarRelatorioEstoque(def, vs)).arrayBuffer()))).getCell(2, 1).value);
+  assert.match(await metaDe(construirDefEstoque(base)), /^Data: .+ {3}\| {3}Loja: NAVESA FORD AEROPORTO {3}\| {3}Total de veículos: 2$/);
+  assert.match(
+    await metaDe(construirDefEstoque({ ...base, filtrosExtras: [{ rotulo: "Marca", valor: "Ford Autos" }] })),
+    /\| {3}Loja: NAVESA FORD AEROPORTO {3}\| {3}Marca: Ford Autos {3}\| {3}Total/,
+  );
+});
+
+test("relatorio_estoque (tool): resposta traz filtros resolvidos, total, snapshot e nome com a marca", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cerebro-rel-"));
+  try {
+    const repo = new RepoArquivos(dir);
+    const avisados: InfoArquivo[] = [];
+    const ctx = await ctxFiltros({ servicos: { salvarArquivo: (a) => repo.salvar(a), aoGerarArquivo: (a) => avisados.push(a) } });
+    const r = await TOOLS.relatorio_estoque.executar({ colunas: ["placa", "modelo", "ano", "km", "dias_patio"], patio: "AEROPORTO", marca: "ford autos" }, ctx) as Obj;
+    assert.equal(r.ok, true);
+    assert.equal(r.total_veiculos, 2);
+    const f = r.filtros as Obj;
+    assert.deepEqual(f.valores_resolvidos, { marca: ["Ford Autos"] });
+    assert.deepEqual(f.demais, [{ rotulo: "Marca", valor: "Ford Autos" }]);
+    assert.equal((r.snapshot_estoque as Obj).gerado_em_br, "06/11/2026, 06:00");
+    assert.match(avisados[0].nome, /^relatorio-estoque-patio-aeroporto-ford-autos-\d{8}-\d{4}\.xlsx$/);
+    const erro = await TOOLS.relatorio_estoque.executar({ colunas: ["placa"], marca: "Ferrari" }, ctx) as Obj;
+    assert.equal(erro.erro, "valor_filtro_nao_encontrado");
+    assert.match(String(erro.mensagem), /Não gere planilha sem esse filtro/);
+    assert.equal(avisados.length, 1, "erro de filtro não gera arquivo");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// ───── Ajustes do QA (palavra, ambíguo, recorte, vazio, padrões, snapshot) ─────
+
+test("casaPorPalavra: início do valor ou depois de espaço/pontuação; nunca no meio da palavra", () => {
+  assert.equal(casaPorPalavra("DISPONIVEL", "disponível"), true);
+  assert.equal(casaPorPalavra("PRONTO/DISPONIVEL", "disponivel"), true);
+  assert.equal(casaPorPalavra("INDISPONIVEL", "disponivel"), false);
+  assert.equal(casaPorPalavra("Ford Caminhao", "caminhão"), true);
+  assert.equal(casaPorPalavra("Ford Autos", "aut"), true);
+  assert.equal(casaPorPalavra("Ford Autos", "utos"), false);
+  assert.equal(casaPorPalavra("X (Y)", "(y"), true, "termo com caractere de regex é literal");
+});
+
+function tabelasSituacao(): Tabelas {
+  const t = tabelasFiltros();
+  t.veiculos.push(
+    veiculoRow({ placa: "IND0001", descricao_situacao: "INDISPONIVEL", cor_externa: "PRETO FOSCO", combustivel: "GASOLINA" }),
+    veiculoRow({ placa: "VER0001", cor_externa: "VERMELHO", combustivel: "FLEX/GNV" }),
+    veiculoRow({ placa: "VER0002", cor_externa: "VERDE" }),
+  );
+  return t;
+}
+
+test("relatorio_estoque: situação \"disponivel\" não pega INDISPONIVEL; cor/combustível ambíguos viram valor_ambiguo", async () => {
+  const ctx = contexto(await snapshotPadrao(tabelasSituacao()));
+  const disp = montar({ ...PEDIDO_MARCOS, situacao: "disponivel" }, ctx);
+  assert.deepEqual(disp.valores_resolvidos.situacao, ["DISPONIVEL"]);
+  assert.ok(!disp.veiculos.some((v) => v.placa === "IND0001"));
+  // Exato ganha: "preto" é PRETO, não PRETO FOSCO.
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, cor: "preto" }, ctx).valores_resolvidos.cor, ["PRETO"]);
+  const amb = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, cor: "ver" }), ctx) as Obj;
+  assert.equal(amb.erro, "valor_ambiguo");
+  assert.deepEqual((amb.candidatas as { valor: string }[]).map((c) => c.valor).sort(), ["VERDE", "VERMELHO"]);
+  const comb = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, combustivel: "gnv" }), ctx);
+  assert.ok(!("ok" in comb) && comb.valores_resolvidos.combustivel?.[0] === "FLEX/GNV", "depois de pontuação");
+});
+
+test("relatorio_estoque: marca é resolvida dentro do recorte (sem Ford Caminhao num pátio sem caminhão)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ ...PEDIDO_MARCOS, patio: "AEROPORTO", marca: "ford" }, ctx);
+  assert.deepEqual(m.valores_resolvidos.marca, ["FORD", "Ford Autos"]);
+  assert.ok(!m.filtros_extras[0].valor.includes("Caminhao"));
+  const cam = montarRelatorioEstoque(ARGS.parse({ ...PEDIDO_MARCOS, patio: "AEROPORTO", marca: "caminhao" }), ctx) as Obj;
+  assert.equal(cam.erro, "valor_filtro_nao_encontrado", "não existe caminhão no AEROPORTO");
+});
+
+test("relatorio_estoque: nenhum carro → nenhum_veiculo com os filtros e SEM arquivo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "cerebro-rel-"));
+  try {
+    const repo = new RepoArquivos(dir);
+    const avisados: InfoArquivo[] = [];
+    const ctx = await ctxFiltros({ servicos: { salvarArquivo: (a) => repo.salvar(a), aoGerarArquivo: (a) => avisados.push(a) } });
+    const r = await TOOLS.relatorio_estoque.executar({ patio: "AEROPORTO", marca: "jeep", dias_min: 1000 }, ctx) as Obj;
+    assert.equal(r.erro, "nenhum_veiculo");
+    const f = r.filtros as Obj;
+    assert.equal(f.patio, "AEROPORTO");
+    assert.deepEqual(f.valores_resolvidos, { marca: ["Jeep"] });
+    assert.deepEqual(f.demais, [{ rotulo: "Marca", valor: "Jeep" }, { rotulo: "Dias parado", valor: "≥ 1.000" }]);
+    assert.equal(avisados.length, 0);
+    assert.deepEqual(await readdir(dir), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("relatorio_estoque: sem colunas usa o pedido típico (placa, modelo, ano/modelo, km, dias parado)", async () => {
+  const ctx = await ctxFiltros();
+  const m = montar({ patio: "AEROPORTO" }, ctx);
+  const ws = await abrir(await gerarXlsxRelatorioEstoque(m));
+  assert.deepEqual(Array.from({ length: 6 }, (_, i) => ws.getCell(3, i + 1).value), ["Placa", "Modelo", "Ano/Modelo", "KM", "Dias parado", null]);
+});
+
+test("relatorio_estoque: ordem padrão A→Z em texto e maior primeiro em número; pedido explícito prevalece", async () => {
+  const ctx = await ctxFiltros();
+  const porPlaca = montar({ ...PEDIDO_MARCOS, ordenar_por: "placa" }, ctx);
+  assert.deepEqual(porPlaca.ordenacao, { por: "placa", ordem: "asc" });
+  const ps = placas(porPlaca);
+  assert.deepEqual(ps, [...ps].sort((a, b) => a.localeCompare(b, "pt-BR")));
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "km" }, ctx).ordenacao, { por: "km", ordem: "desc" });
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "ano" }, ctx).ordenacao, { por: "ano", ordem: "desc" });
+  assert.deepEqual(montar({ ...PEDIDO_MARCOS, ordenar_por: "placa", ordem: "desc" }, ctx).ordenacao, { por: "placa", ordem: "desc" });
+  assert.equal(ordemPadrao("modelo"), "asc");
+  assert.equal(ordemPadrao("preco_venda"), "desc");
+});
+
+test("snapshotEstoque: ISO inválido ou ausente não quebra (data em branco)", async () => {
+  const ctx = await ctxPadrao();
+  const com = (iso: string | null) => snapshotEstoque({ ...ctx, snapshot: { ...ctx.snapshot, estoqueGeradoEm: iso } });
+  assert.deepEqual(com("lixo"), { gerado_em: "lixo", gerado_em_br: null });
+  assert.deepEqual(com(null), { gerado_em: null, gerado_em_br: null });
+  assert.equal(com("2026-12-08T17:01:01.855Z").gerado_em_br, "08/12/2026, 14:01");
 });
