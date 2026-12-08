@@ -23,6 +23,7 @@ export const TOOLS_FATIA_1 = [
   "consulta_sql",
   "carros_prejuizo",
   "exportar_planilha",
+  "relatorio_estoque",
 ] as const;
 
 export type NomeTool = (typeof TOOLS_FATIA_1)[number];
@@ -34,8 +35,8 @@ export function nomeMcp(nome: NomeTool): string {
   return `${PREFIXO_MCP}${nome}`;
 }
 
-/** Tools que só a UI da LAN usa: SQL livre (e o catálogo dele) e arquivo para download. */
-const SO_UI_LAN: ReadonlySet<NomeTool> = new Set<NomeTool>(["descrever_dados", "consulta_sql", "exportar_planilha"]);
+/** Tools que só a UI da LAN usa: SQL livre (e o catálogo dele) e arquivos para download. */
+const SO_UI_LAN: ReadonlySet<NomeTool> = new Set<NomeTool>(["descrever_dados", "consulta_sql", "exportar_planilha", "relatorio_estoque"]);
 
 export type ConfigPerfil = {
   tools: readonly NomeTool[];

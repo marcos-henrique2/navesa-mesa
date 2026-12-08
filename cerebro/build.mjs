@@ -1,5 +1,6 @@
 // Build do cérebro.
-//  1. Servidor: esbuild resolve "@/..." (→ ../src, módulos puros do app) e "@cerebro/..." (→ ./src)
+//  1. Servidor: esbuild resolve "@/..." (→ ../src, módulos puros do app), "@cerebro/..." (→ ./src)
+//     e os pacotes mapeados em tsconfig.paths (ex.: exceljs → ./node_modules, usado por ../src)
 //     pelo tsconfig e embute tudo em dist/server.js. Ficam de fora só as deps de runtime com
 //     binário/arquivos próprios (em node_modules): o Agent SDK localiza o CLI nativo relativo a si.
 //  2. UI própria (fatia 1b): React → dist/ui/assets/app.js + app.css, e dist/ui/index.html.

@@ -16,7 +16,9 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["../src/*"],
-      "@cerebro/*": ["./src/*"]
+      "@cerebro/*": ["./src/*"],
+      "exceljs": ["./node_modules/exceljs/excel.js"],
+      "exceljs-tipos": ["./node_modules/exceljs/index.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "ui/**/*.ts", "ui/**/*.tsx"]

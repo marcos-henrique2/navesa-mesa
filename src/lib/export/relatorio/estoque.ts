@@ -46,6 +46,12 @@ export type ConstruirDefEstoqueOpcoes = {
    */
   ordem?: readonly string[];
   filtroLoja?: string;
+  /**
+   * Nome do pátio filtrado (campo `veiculos.patio`). Opcional: o site não passa
+   * (a linha de meta continua "Loja: …"); o cérebro passa quando o pedido é
+   * por pátio, e a linha de meta mostra "Pátio: …".
+   */
+  filtroPatio?: string;
   /** Default true — linhas de agregação no rodapé. */
   incluirTotais?: boolean;
   incluirMedia?: boolean;
@@ -96,7 +102,10 @@ export function construirDefEstoque(opcoes: ConstruirDefEstoqueOpcoes): Relatori
     id: "estoque-customizado",
     nome: "NAVESA — RELATÓRIO DE ESTOQUE CUSTOMIZADO",
     fonte: "estoque",
-    filtros: { loja: opcoes.filtroLoja ?? null },
+    filtros: {
+      loja: opcoes.filtroLoja ?? null,
+      ...(opcoes.filtroPatio?.trim() ? { patio: opcoes.filtroPatio.trim() } : {}),
+    },
     colunas: colunasSaida,
     totais: {
       incluirTotais: opcoes.incluirTotais ?? true,
@@ -110,12 +119,21 @@ function fmtDataBR(): string {
   return new Date().toLocaleDateString("pt-BR");
 }
 
+/**
+ * Sem pátio: "Data | Loja: X (ou TODAS) | Total" — formato de sempre do site.
+ * Com pátio: o pátio substitui o "Loja: TODAS"; com loja E pátio, mostra os dois.
+ */
 function montarMeta(def: RelatorioDef, total: number): RenderMetaXLSX {
-  const loja = def.filtros.loja?.trim() || "TODAS";
+  const loja = def.filtros.loja?.trim() || "";
+  const patio = def.filtros.patio?.trim() || "";
+  const filtros = [
+    ...(loja || !patio ? [`Loja: ${loja || "TODAS"}`] : []),
+    ...(patio ? [`Pátio: ${patio}`] : []),
+  ];
   return {
     sheetName: "Estoque",
     titulo: def.nome,
-    linhaMeta: `Data: ${fmtDataBR()}   |   Loja: ${loja}   |   Total de veículos: ${total}`,
+    linhaMeta: [`Data: ${fmtDataBR()}`, ...filtros, `Total de veículos: ${total}`].join("   |   "),
   };
 }
 

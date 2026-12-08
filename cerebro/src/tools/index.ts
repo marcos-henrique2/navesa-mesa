@@ -7,6 +7,7 @@ import { listarLojas, resumoExecutivo } from "@cerebro/tools/diagnostico";
 import { consultaSql, descreverDados } from "@cerebro/tools/dados";
 import { carrosPrejuizo } from "@cerebro/tools/prejuizo";
 import { exportarPlanilha } from "@cerebro/tools/exportar";
+import { relatorioEstoque } from "@cerebro/tools/relatorio-estoque";
 
 export const TOOLS: Record<NomeTool, ToolNavesa> = {
   resumo_estoque: resumoEstoque,
@@ -20,6 +21,7 @@ export const TOOLS: Record<NomeTool, ToolNavesa> = {
   consulta_sql: consultaSql,
   carros_prejuizo: carrosPrejuizo,
   exportar_planilha: exportarPlanilha,
+  relatorio_estoque: relatorioEstoque,
 };
 
 export type { ToolNavesa };
