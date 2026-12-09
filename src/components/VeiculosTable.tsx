@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { classificarPatio } from "@/lib/inventory/status";
 import { normalizarIdentificador } from "@/lib/utils/placa";
 import { estaReservado } from "@/lib/inventory/reservado";
+import { rotuloPeriodoEntrada } from "@/lib/inventory/filtros-estoque";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
@@ -79,6 +80,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     filtroReservado, setFiltroReservado,
     idadeMin, setIdadeMin, idadeMax, setIdadeMax,
     margemMin, setMargemMin, margemMax, setMargemMax,
+    dataEntradaDe, setDataEntradaDe, dataEntradaAte, setDataEntradaAte,
     fipeBatch,
     chassisEmRepasse, marcarChassiEmRepasse,
     modoPrioridade, fecharModoPrioridade,
@@ -338,6 +340,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         kmMin={kmMin} setKmMin={setKmMin} kmMax={kmMax} setKmMax={setKmMax}
         precoMin={precoMin} setPrecoMin={setPrecoMin} precoMax={precoMax} setPrecoMax={setPrecoMax}
         diasMin={diasMin} setDiasMin={setDiasMin} diasMax={diasMax} setDiasMax={setDiasMax}
+        dataEntradaDe={dataEntradaDe} setDataEntradaDe={setDataEntradaDe} dataEntradaAte={dataEntradaAte} setDataEntradaAte={setDataEntradaAte}
         filtrosAtivos={filtrosAtivos} onLimparFiltros={handleLimparFiltros}
       />
 
@@ -523,6 +526,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             ? "TODAS"
             : lojas[Number(filtroLoja)]?.nome?.trim() || `Loja ${filtroLoja}`
         }
+        periodoEntrada={rotuloPeriodoEntrada(dataEntradaDe, dataEntradaAte)}
       />
     </div>
   );

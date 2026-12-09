@@ -96,6 +96,11 @@ type FiltrosVeiculosProps = {
   diasMax: string;
   setDiasMax: (v: string) => void;
 
+  dataEntradaDe: string;
+  setDataEntradaDe: (v: string) => void;
+  dataEntradaAte: string;
+  setDataEntradaAte: (v: string) => void;
+
   filtrosAtivos: number;
   onLimparFiltros: () => void;
 };
@@ -122,6 +127,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
     kmMin, setKmMin, kmMax, setKmMax,
     precoMin, setPrecoMin, precoMax, setPrecoMax,
     diasMin, setDiasMin, diasMax, setDiasMax,
+    dataEntradaDe, setDataEntradaDe, dataEntradaAte, setDataEntradaAte,
     filtrosAtivos, onLimparFiltros,
   } = props;
   const temFiltro = filtrosAtivos > 0;
@@ -334,6 +340,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
               <InputRange label="Preço venda (R$)" valMin={precoMin} setMin={setPrecoMin} valMax={precoMax} setMax={setPrecoMax} placeholder="Ex: 85000" />
               <InputRange label="Margem teórica (%)" valMin={margemMin} setMin={setMargemMin} valMax={margemMax} setMax={setMargemMax} placeholder="Ex: 5" />
               <InputRange label="Dias pátio" valMin={diasMin} setMin={setDiasMin} valMax={diasMax} setMax={setDiasMax} placeholder="Ex: 30" />
+              <InputRange label="Data de entrada" tipo="date" valMin={dataEntradaDe} setMin={setDataEntradaDe} valMax={dataEntradaAte} setMax={setDataEntradaAte} />
             </div>
           </div>
         </div>
@@ -366,6 +373,7 @@ function InputRange({
   valMax,
   setMax,
   placeholder,
+  tipo = "text",
 }: {
   label: string;
   valMin: string;
@@ -373,13 +381,16 @@ function InputRange({
   valMax: string;
   setMax: (v: string) => void;
   placeholder?: string;
+  /** "date": inputs de data (valor "YYYY-MM-DD"), rotulados De/Até. */
+  tipo?: "text" | "date";
 }) {
   return (
     <div className="space-y-1">
       <span className="text-xs font-medium text-[var(--text-body)]">{label}</span>
       <div className="flex items-center gap-1">
         <input
-          type="text"
+          type={tipo}
+          aria-label={tipo === "date" ? `${label}: de` : undefined}
           value={valMin}
           onChange={(e) => setMin(e.target.value)}
           placeholder={placeholder ? `Min ${placeholder}` : "Mín"}
@@ -387,7 +398,8 @@ function InputRange({
         />
         <span className="text-[var(--text-muted)] text-xs">a</span>
         <input
-          type="text"
+          type={tipo}
+          aria-label={tipo === "date" ? `${label}: até` : undefined}
           value={valMax}
           onChange={(e) => setMax(e.target.value)}
           placeholder={placeholder ? `Max ${placeholder}` : "Máx"}

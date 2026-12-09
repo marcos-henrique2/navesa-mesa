@@ -17,7 +17,7 @@
  *     ENTRA. `status` replica o seletor "Tudo / Só estoque real / Só preparação";
  *   - empresa_nome = `lojas[cod].nome.trim()`; fipe = item do batch com plausibilidadeVerificada;
  *   - DEMAIS FILTROS DA TELA (marca, busca, situação, cor, combustível, faixas de ano/km/preço/dias/
- *     idade/margem, classe, FIPE, cautelar, repasse, reservado): `passaFiltrosEstoque`
+ *     idade/margem, data de entrada (dia em America/Sao_Paulo, inclusivo), classe, FIPE, cautelar, repasse, reservado): `passaFiltrosEstoque`
  *     (src/lib/inventory/filtros-estoque.ts), a MESMA função da tela. Os termos de texto são
  *     resolvidos para os valores exatos do estoque por "contém" sem caixa/acento ("Ford" →
  *     "Ford Autos"), e a resposta devolve o valor resolvido;
@@ -36,7 +36,12 @@ import { LIMITE_COLUNAS_BRANCO } from "@/lib/export/colunas-branco";
 import { construirDefEstoque, gerarRelatorioEstoque } from "@/lib/export/relatorio/estoque";
 import { montarRelatorio } from "@/lib/export/relatorio/motor";
 import { classificarPatio } from "@/lib/inventory/status";
-import { passaFiltrosEstoque, type FiltrosEstoque } from "@/lib/inventory/filtros-estoque";
+import {
+  diaIsoOuNull,
+  passaFiltrosEstoque,
+  rotuloPeriodoEntrada,
+  type FiltrosEstoque,
+} from "@/lib/inventory/filtros-estoque";
 import { precoFipeConfiavel } from "@/lib/fipe/confianca";
 import { classificarVeiculo, contarPorModelo } from "@/lib/pricing/classificacao";
 import type { FiltroExtraRelatorio } from "@/lib/export/relatorio/tipos";
@@ -62,6 +67,7 @@ export const STATUS_RELATORIO = ["todos", "estoque_real", "preparacao"] as const
 type StatusRelatorio = (typeof STATUS_RELATORIO)[number];
 
 const zFaixa = z.number().min(0).optional();
+const zDiaIso = z.string().trim().refine((s) => diaIsoOuNull(s) !== null, "data inválida: use YYYY-MM-DD").optional();
 
 /** Colunas quando o usuário não pede nenhuma: o pedido típico do Marcos. */
 export const COLUNAS_PADRAO = ["placa", "modelo", "ano", "km", "dias_patio"] as const satisfies readonly ColunaKey[];
@@ -99,6 +105,12 @@ export const ENTRADA_RELATORIO_ESTOQUE = {
   idade_max: zFaixa.describe("Idade máxima em anos, inclusiva."),
   margem_min: z.number().optional().describe("Margem % mínima da tela ((preço − custo total) / preço)."),
   margem_max: z.number().optional().describe("Margem % máxima da tela."),
+  data_entrada_de: zDiaIso
+    .describe("Data de entrada no estoque a partir de (YYYY-MM-DD), inclusiva, pelo dia em Goiânia (America/Sao_Paulo). " +
+      "\"Carros que entraram de 01/12 a 07/12\" = data_entrada_de 2026-12-01 + data_entrada_ate 2026-12-07. Carro sem data sai."),
+  data_entrada_ate: zDiaIso
+    .describe("Data de entrada no estoque até (YYYY-MM-DD), inclusiva (entrou às 23h do dia ainda conta). " +
+      "\"Entraram até dia X\" = só data_entrada_ate."),
   classe: z.enum(["A", "B", "C", "D", "E", "showroom", "repasse"]).optional()
     .describe("Classe A–E ou canal (showroom/repasse) da política de classificação."),
   fipe: z.enum(["acima", "abaixo", "sem"]).optional().describe("Preço anunciado acima/abaixo da FIPE confirmada, ou sem FIPE."),
@@ -297,6 +309,7 @@ function filtrosExtras(args: ArgsRelatorio, resolvidos: Partial<Record<CampoText
     ["Preço", faixa(args.preco_min, args.preco_max, brl)],
     ["Idade (anos)", faixa(args.idade_min, args.idade_max, int)],
     ["Margem %", faixa(args.margem_min, args.margem_max, (n) => `${n.toLocaleString("pt-BR")}%`)],
+    ["Entrada", rotuloPeriodoEntrada(args.data_entrada_de, args.data_entrada_ate)],
     ["Classe", args.classe ?? null],
     ["FIPE", args.fipe ?? null],
     ["Cautelar", args.cautelar ?? null],
@@ -372,6 +385,8 @@ export type RelatorioEstoqueMontado = {
   valores_resolvidos: Partial<Record<CampoTexto, string[]>>;
   /** Filtros além de loja/pátio, como saem na linha de meta. */
   filtros_extras: FiltroExtraRelatorio[];
+  /** Período de entrada aplicado (dias ISO resolvidos), ou null sem esse filtro. */
+  data_entrada: { de: string | null; ate: string | null } | null;
   ordenacao: { por: ColunaKey; ordem: "asc" | "desc" } | null;
   limite: number | null;
   def: ReturnType<typeof construirDefEstoque>;
@@ -431,6 +446,7 @@ export function montarRelatorioEstoque(
     diasMin: args.dias_min ?? null, diasMax: args.dias_max ?? null,
     idadeMin: args.idade_min ?? null, idadeMax: args.idade_max ?? null,
     margemMin: args.margem_min ?? null, margemMax: args.margem_max ?? null,
+    dataEntradaDe: diaIsoOuNull(args.data_entrada_de), dataEntradaAte: diaIsoOuNull(args.data_entrada_ate),
   };
   const filtrados = filtrarStatus(
     d.veiculos.filter((v) =>
@@ -486,6 +502,9 @@ export function montarRelatorioEstoque(
     status: args.status,
     valores_resolvidos: resolvidos,
     filtros_extras: extras,
+    data_entrada: filtros.dataEntradaDe || filtros.dataEntradaAte
+      ? { de: filtros.dataEntradaDe ?? null, ate: filtros.dataEntradaAte ?? null }
+      : null,
     ordenacao: args.ordenar_por && ordem ? { por: args.ordenar_por, ordem } : null,
     limite: args.limite ?? null,
     def,
@@ -551,7 +570,9 @@ export const relatorioEstoque = definirTool({
     "Filtros = os MESMOS da tela de Estoque: `patio` (campo pátio) e `loja` (cod_empresa) separados; `marca`, " +
     "`situacao`, `cor`, `combustivel` (por palavra, sem caixa/acento, dentro do recorte loja/pátio: \"Ford\" → " +
     "\"Ford Autos\"; situação/cor/combustível ambíguos = valor_ambiguo); `busca` (placa/chassi/modelo); faixas " +
-    "dias_min/max, ano_min/max, km_min/max, preco_min/max, idade_min/max, margem_min/max; classe, fipe, cautelar, " +
+"dias_min/max, ano_min/max, km_min/max, preco_min/max, idade_min/max, margem_min/max; data_entrada_de/ate " +
+    "(YYYY-MM-DD, inclusivas, dia em Goiânia: \"carros que entraram de X a Y\" ou \"até X\"; só carros que ESTÃO no " +
+    "estoque, vendidos não entram); classe, fipe, cautelar, " +
     "repasse, reservado; status (preparação). Também ordenar_por/ordem (padrão: texto A→Z, números maior primeiro) e " +
     "limite. Sem colunas pedidas: placa, modelo, ano, km, dias_patio. Não há filtro de promoção/brinde. Nenhum carro = " +
     "nenhum_veiculo, sem arquivo. A resposta traz os filtros aplicados com o valor resolvido, o total e a data do snapshot. " +
@@ -591,6 +612,7 @@ export const relatorioEstoque = definirTool({
         patio_resolvido_por: m.patio_resolvido_por,
         status: m.status,
         valores_resolvidos: m.valores_resolvidos,
+        ...(m.data_entrada ? { data_entrada: m.data_entrada } : {}),
         demais: m.filtros_extras,
         ordenacao: m.ordenacao,
         limite: m.limite,

@@ -11,7 +11,9 @@
  *   - listas de texto (marca, cor, combustível, situação, pátio) = igualdade exata com algum
  *     valor da lista (a tela passa um valor só; pátio compara `v.patio.trim()`);
  *   - faixas: limite inclusivo; veículo sem o campo sai quando há limite;
- *   - idade e margem: sem dado para calcular, sai se houver qualquer limite.
+ *   - idade e margem: sem dado para calcular, sai se houver qualquer limite;
+ *   - data de entrada: dias "YYYY-MM-DD" inclusivos, comparados pelo DIA em America/Sao_Paulo
+ *     (sem hora); carro sem `data_entrada` sai quando há limite.
  */
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { Canal, Classe } from "@/lib/pricing/classificacao";
@@ -52,6 +54,10 @@ export type FiltrosEstoque = {
   idadeMax?: number | null;
   margemMin?: number | null;
   margemMax?: number | null;
+  /** Data de entrada mínima, dia ISO "YYYY-MM-DD" (inclusivo, fuso America/Sao_Paulo). */
+  dataEntradaDe?: string | null;
+  /** Data de entrada máxima, dia ISO "YYYY-MM-DD" (inclusivo, fuso America/Sao_Paulo). */
+  dataEntradaAte?: string | null;
   /** Busca da tela: placa, chassi, modelo e marca (contém, sem caixa) ou placa sem hífen. */
   busca?: string | null;
 };
@@ -70,6 +76,44 @@ export type ApoioFiltrosEstoque = {
   /** Preço FIPE confiável por chassi (`precoFipeConfiavel`), ou null. */
   precoFipe?: (chassi: string) => number | null;
 };
+
+const DIA_BRT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Dia civil "YYYY-MM-DD" de um instante no fuso America/Sao_Paulo (null se ausente/inválido). */
+export function diaBrt(d: Date | string | null | undefined): string | null {
+  if (d == null) return null;
+  const t = new Date(d);
+  return Number.isNaN(t.getTime()) ? null : DIA_BRT.format(t);
+}
+
+const RE_DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Dia ISO "YYYY-MM-DD" válido, ou null (vazio/inválido = sem filtro). */
+export function diaIsoOuNull(s: string | null | undefined): string | null {
+  const t = s?.trim() ?? "";
+  if (!RE_DIA_ISO.test(t)) return null;
+  const d = new Date(`${t}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t ? null : t;
+}
+
+const diaBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/**
+ * Valor da linha de meta para o período de entrada: "01/12/2026 a 07/12/2026",
+ * "a partir de 01/12/2026", "até 07/12/2026"; null sem limite.
+ */
+export function rotuloPeriodoEntrada(de: string | null | undefined, ate: string | null | undefined): string | null {
+  const d = diaIsoOuNull(de), a = diaIsoOuNull(ate);
+  if (d && a) return `${diaBR(d)} a ${diaBR(a)}`;
+  if (d) return `a partir de ${diaBR(d)}`;
+  if (a) return `até ${diaBR(a)}`;
+  return null;
+}
 
 const ativo = (n: number | null | undefined): n is number => n != null;
 
@@ -130,6 +174,12 @@ export function passaFiltrosEstoque(v: VeiculoParsed, f: FiltrosEstoque, apoio: 
   if (ativo(f.precoMax) && (v.preco_venda ?? Infinity) > f.precoMax) return false;
   if (ativo(f.diasMin) && (v.dias_patio ?? -Infinity) < f.diasMin) return false;
   if (ativo(f.diasMax) && (v.dias_patio ?? Infinity) > f.diasMax) return false;
+  if (f.dataEntradaDe || f.dataEntradaAte) {
+    const dia = diaBrt(v.data_entrada);
+    if (dia == null) return false;
+    if (f.dataEntradaDe && dia < f.dataEntradaDe) return false;
+    if (f.dataEntradaAte && dia > f.dataEntradaAte) return false;
+  }
   if (f.repasse != null) {
     const ehRepasse = ehPraRepasse(v, apoio.anoRef);
     if (f.repasse === "sim" && !ehRepasse) return false;
@@ -184,6 +234,8 @@ export type EstadoFiltrosTela = {
   diasMin: string; diasMax: string;
   idadeMin: string; idadeMax: string;
   margemMin: string; margemMax: string;
+  /** Inputs de data ("YYYY-MM-DD" ou ""). */
+  dataEntradaDe: string; dataEntradaAte: string;
   search: string;
 };
 
@@ -218,6 +270,7 @@ export function filtrosDaTela(e: EstadoFiltrosTela): FiltrosEstoque {
     diasMin: num(e.diasMin), diasMax: num(e.diasMax),
     idadeMin: num(e.idadeMin), idadeMax: num(e.idadeMax),
     margemMin: num(e.margemMin), margemMax: num(e.margemMax),
+    dataEntradaDe: diaIsoOuNull(e.dataEntradaDe), dataEntradaAte: diaIsoOuNull(e.dataEntradaAte),
     busca: e.search || null,
   };
 }

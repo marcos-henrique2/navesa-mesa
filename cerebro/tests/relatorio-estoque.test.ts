@@ -28,7 +28,7 @@ import { RepoArquivos } from "@cerebro/web/arquivos";
 import type { InfoArquivo } from "@cerebro/contrato";
 import type { ContextoTool } from "@cerebro/tools/comum";
 import { z } from "zod";
-import { contexto, snapshotPadrao, tabelasPadrao, veiculoRow, type Tabelas } from "./fixtures";
+import { brt, contexto, snapshotPadrao, tabelasPadrao, veiculoRow, type Tabelas } from "./fixtures";
 
 type Obj = Record<string, unknown>;
 const ARGS = z.object(ENTRADA_RELATORIO_ESTOQUE).strict();
@@ -527,4 +527,65 @@ test("snapshotEstoque: ISO inválido ou ausente não quebra (data em branco)", a
   assert.deepEqual(com("lixo"), { gerado_em: "lixo", gerado_em_br: null });
   assert.deepEqual(com(null), { gerado_em: null, gerado_em_br: null });
   assert.equal(com("2026-12-08T17:01:01.855Z").gerado_em_br, "08/12/2026, 14:01");
+});
+
+// ───── Data de entrada (De/Até) ─────
+
+async function ctxEntradas() {
+  const t = tabelasPadrao();
+  t.veiculos = [
+    veiculoRow({ placa: "ENT0001", data_entrada: brt("2026-11-30", "23:59") }),
+    veiculoRow({ placa: "ENT0002", data_entrada: brt("2026-12-01", "00:00") }),
+    veiculoRow({ placa: "ENT0003", data_entrada: brt("2026-12-04", "10:00"), patio: "CIAASA" }),
+    veiculoRow({ placa: "ENT0004", data_entrada: brt("2026-12-07", "23:30") }),
+    veiculoRow({ placa: "ENT0005", data_entrada: brt("2026-12-08", "00:00") }),
+    veiculoRow({ placa: "ENT0006", data_entrada: null }),
+  ];
+  return contexto(await snapshotPadrao(t));
+}
+
+test("relatorio_estoque: data_entrada_de/ate inclusivas, pelo dia em Goiânia (23h30 de 07/12 entra no 'até 07/12')", async () => {
+  const ctx = await ctxEntradas();
+  const m = montar({ ...PEDIDO_MARCOS, data_entrada_de: "2026-12-01", data_entrada_ate: "2026-12-07" }, ctx);
+  assert.deepEqual(placas(m), ["ENT0002", "ENT0003", "ENT0004"]);
+  assert.deepEqual(m.data_entrada, { de: "2026-12-01", ate: "2026-12-07" });
+  assert.deepEqual(m.filtros_extras, [{ rotulo: "Entrada", valor: "01/12/2026 a 07/12/2026" }]);
+
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, data_entrada_ate: "2026-11-30" }, ctx)), ["ENT0001"]);
+  assert.deepEqual(placas(montar({ ...PEDIDO_MARCOS, data_entrada_de: "2026-12-07" }, ctx)), ["ENT0004", "ENT0005"]);
+  assert.deepEqual(
+    placas(montar({ ...PEDIDO_MARCOS, patio: "AEROPORTO", data_entrada_de: "2026-12-01", data_entrada_ate: "2026-12-07" }, ctx)),
+    ["ENT0002", "ENT0004"],
+  );
+  // Sem o filtro, o carro sem data entra; com qualquer limite, sai.
+  assert.equal(montar(PEDIDO_MARCOS, ctx).data_entrada, null);
+  assert.ok(placas(montar(PEDIDO_MARCOS, ctx)).includes("ENT0006"));
+  assert.ok(!placas(montar({ ...PEDIDO_MARCOS, data_entrada_de: "2000-01-01" }, ctx)).includes("ENT0006"));
+});
+
+test("relatorio_estoque: data_entrada inválida é recusada pelo schema; meta e resposta mostram o período", async () => {
+  assert.equal(ARGS.safeParse({ data_entrada_de: "07/12/2026" }).success, false);
+  assert.equal(ARGS.safeParse({ data_entrada_ate: "2026-02-30" }).success, false);
+  assert.equal(ARGS.safeParse({ data_entrada_de: "2026-12-01" }).success, true);
+
+  const ctx = await ctxEntradas();
+  const m = montar({ ...PEDIDO_MARCOS, data_entrada_ate: "2026-12-07" }, ctx);
+  const meta = String((await abrir(await gerarXlsxRelatorioEstoque(m))).getCell(2, 1).value);
+  assert.match(meta, /\| {3}Entrada: até 07\/12\/2026 {3}\| {3}Total de veículos: 4$/);
+
+  const dir = await mkdtemp(join(tmpdir(), "cerebro-rel-ent-"));
+  try {
+    const repo = new RepoArquivos(dir);
+    const ctxTool = contexto(ctx.snapshot, {
+      servicos: { salvarArquivo: (a) => repo.salvar(a) },
+    });
+    const r = await TOOLS.relatorio_estoque.executar(
+      ARGS.parse({ data_entrada_de: "2026-12-01", data_entrada_ate: "2026-12-07" }), ctxTool,
+    ) as Obj;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.total_veiculos, 3);
+    assert.deepEqual((r.filtros as Obj).data_entrada, { de: "2026-12-01", ate: "2026-12-07" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

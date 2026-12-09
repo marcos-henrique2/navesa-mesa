@@ -93,6 +93,8 @@ export type ConfigurarRelatorioEstoqueModalProps = {
   veiculos: VeiculoExportavel[];
   /** Nome da loja filtrada (ou "TODAS"). */
   filtroLoja: string;
+  /** Período de entrada filtrado na tela ("01/12/2026 a 07/12/2026"), ou null; vai pra linha de meta. */
+  periodoEntrada?: string | null;
 };
 
 const TEXTO_CONFIANCA_BAIXA =
@@ -150,6 +152,7 @@ export function ConfigurarRelatorioEstoqueModal({
   onClose,
   veiculos,
   filtroLoja,
+  periodoEntrada,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
   const [colunasSel, setColunasSel] = usePersistedState<ColunaKey[]>(
@@ -375,6 +378,7 @@ export function ConfigurarRelatorioEstoqueModal({
         colunasBranco: colunasBrancoParaExportar(colunasBranco),
         ordem: resolverOrdemParaExportacao(ordemReconciliada, colunasBranco),
         filtroLoja,
+        filtrosExtras: periodoEntrada ? [{ rotulo: "Entrada", valor: periodoEntrada }] : undefined,
       });
       await baixarRelatorioEstoque(def, veiculos);
       showSuccessToast(`relatorio-estoque-customizado-${todayISOLocal()}.xlsx baixado`);
