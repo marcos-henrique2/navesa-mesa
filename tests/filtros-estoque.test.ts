@@ -9,7 +9,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   diaBrt,
+  diaIsoOuNull,
   filtrosDaTela,
+  periodoEntradaInvertido,
   passaFiltrosEstoque,
   rotuloPeriodoEntrada,
   type ApoioFiltrosEstoque,
@@ -291,5 +293,43 @@ describe("filtros-estoque: data de entrada (De/Até)", () => {
     assert.equal(rotuloPeriodoEntrada("2026-12-01", ""), "a partir de 01/12/2026");
     assert.equal(rotuloPeriodoEntrada("", "2026-12-07"), "até 07/12/2026");
     assert.equal(rotuloPeriodoEntrada("", ""), null);
+  });
+});
+
+describe("filtros-estoque: diaBrt independe do TZ do processo (rodar com TZ=UTC e TZ=America/Sao_Paulo)", () => {
+  it("date puro 'YYYY-MM-DD' é o próprio dia (não vira meia-noite UTC = dia anterior)", () => {
+    assert.equal(diaBrt("2026-12-01"), "2026-12-01");
+    assert.equal(diaBrt(" 2026-12-07 "), "2026-12-07");
+    assert.equal(diaBrt("2026-02-30"), null);
+    const v = veiculo(9, { data_entrada: "2026-12-01" as unknown as Date });
+    assert.ok(passaFiltrosEstoque(v, { dataEntradaDe: "2026-12-01", dataEntradaAte: "2026-12-01" }, APOIO));
+  });
+
+  it("timestamp sem fuso é horário de Brasília", () => {
+    assert.equal(diaBrt("2026-12-07T23:30:00"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-07 23:30"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-08T00:00:00.000"), "2026-12-08");
+  });
+
+  it("instante com fuso (Date, Z, offset) é convertido para Brasília", () => {
+    assert.equal(diaBrt("2026-12-08T02:30:00Z"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-08T02:30:00+00:00"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-07T23:30:00-03:00"), "2026-12-07");
+    assert.equal(diaBrt(new Date("2026-12-08T03:00:00Z")), "2026-12-08");
+    assert.equal(diaBrt("lixo"), null);
+  });
+
+  it("diaIsoOuNull aceita unknown e só devolve dia válido", () => {
+    assert.equal(diaIsoOuNull(20261201), null);
+    assert.equal(diaIsoOuNull(null), null);
+    assert.equal(diaIsoOuNull({}), null);
+    assert.equal(diaIsoOuNull("2026-12-01"), "2026-12-01");
+  });
+
+  it("periodoEntradaInvertido: só com as duas datas válidas e De > Até", () => {
+    assert.equal(periodoEntradaInvertido("2026-12-07", "2026-12-01"), true);
+    assert.equal(periodoEntradaInvertido("2026-12-07", "2026-12-07"), false);
+    assert.equal(periodoEntradaInvertido("2026-12-28", "2027-01-03"), false);
+    assert.equal(periodoEntradaInvertido("2026-12-07", ""), false);
   });
 });

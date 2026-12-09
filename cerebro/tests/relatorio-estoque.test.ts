@@ -17,6 +17,7 @@ import { TOOLS } from "@cerebro/tools";
 import { PERFIS } from "@cerebro/perfis";
 import {
   ENTRADA_RELATORIO_ESTOQUE,
+  SCHEMA_RELATORIO_ESTOQUE,
   casaPorPalavra,
   gerarXlsxRelatorioEstoque,
   montarRelatorioEstoque,
@@ -588,4 +589,20 @@ test("relatorio_estoque: data_entrada inválida é recusada pelo schema; meta e 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("relatorio_estoque: data_entrada_de depois de data_entrada_ate é recusada com mensagem clara (superRefine)", async () => {
+  const r = SCHEMA_RELATORIO_ESTOQUE.safeParse({ data_entrada_de: "2026-12-07", data_entrada_ate: "2026-12-01" });
+  assert.equal(r.success, false);
+  assert.match(r.error?.issues[0]?.message ?? "", /data_entrada_de \(2026-12-07\) é depois de data_entrada_ate \(2026-12-01\)/);
+  assert.match(r.error?.issues[0]?.message ?? "", /virada do ano/);
+  // Mesmo dia e período que cruza a virada do ano passam.
+  assert.equal(SCHEMA_RELATORIO_ESTOQUE.safeParse({ data_entrada_de: "2026-12-07", data_entrada_ate: "2026-12-07" }).success, true);
+  assert.equal(SCHEMA_RELATORIO_ESTOQUE.safeParse({ data_entrada_de: "2026-12-28", data_entrada_ate: "2027-01-03" }).success, true);
+  // A tool aplica a mesma validação.
+  const ctx = await ctxEntradas();
+  await assert.rejects(
+    async () => TOOLS.relatorio_estoque.executar({ data_entrada_de: "2026-12-07", data_entrada_ate: "2026-12-01" }, ctx),
+    /é depois de data_entrada_ate/,
+  );
 });

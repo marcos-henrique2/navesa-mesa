@@ -84,18 +84,33 @@ const DIA_BRT = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** Dia civil "YYYY-MM-DD" de um instante no fuso America/Sao_Paulo (null se ausente/inválido). */
+const RE_DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** Timestamp ISO SEM fuso ("YYYY-MM-DDTHH:mm[:ss[.sss]]", "T" ou espaço). */
+const RE_TIMESTAMP_SEM_FUSO = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/**
+ * Dia civil "YYYY-MM-DD" no fuso America/Sao_Paulo (null se ausente/inválido), independente do
+ * TZ do processo:
+ *   - `Date` ou string com fuso (Z/±hh:mm): o instante convertido para Brasília;
+ *   - date puro "YYYY-MM-DD": é o próprio dia (não vira meia-noite UTC = dia anterior em BRT);
+ *   - timestamp sem fuso: lido como horário de Brasília, então o dia é a parte da data.
+ */
 export function diaBrt(d: Date | string | null | undefined): string | null {
   if (d == null) return null;
+  if (typeof d === "string") {
+    const s = d.trim();
+    if (RE_DIA_ISO.test(s)) return diaIsoOuNull(s);
+    const semFuso = RE_TIMESTAMP_SEM_FUSO.exec(s);
+    if (semFuso) return diaIsoOuNull(semFuso[1]);
+  }
   const t = new Date(d);
   return Number.isNaN(t.getTime()) ? null : DIA_BRT.format(t);
 }
 
-const RE_DIA_ISO = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Dia ISO "YYYY-MM-DD" válido, ou null (vazio/inválido = sem filtro). */
-export function diaIsoOuNull(s: string | null | undefined): string | null {
-  const t = s?.trim() ?? "";
+/** Dia ISO "YYYY-MM-DD" válido, ou null (vazio/inválido/não-string = sem filtro). */
+export function diaIsoOuNull(s: unknown): string | null {
+  if (typeof s !== "string") return null;
+  const t = s.trim();
   if (!RE_DIA_ISO.test(t)) return null;
   const d = new Date(`${t}T12:00:00Z`);
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t ? null : t;
@@ -107,12 +122,18 @@ const diaBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.sli
  * Valor da linha de meta para o período de entrada: "01/12/2026 a 07/12/2026",
  * "a partir de 01/12/2026", "até 07/12/2026"; null sem limite.
  */
-export function rotuloPeriodoEntrada(de: string | null | undefined, ate: string | null | undefined): string | null {
+export function rotuloPeriodoEntrada(de: unknown, ate: unknown): string | null {
   const d = diaIsoOuNull(de), a = diaIsoOuNull(ate);
   if (d && a) return `${diaBR(d)} a ${diaBR(a)}`;
   if (d) return `a partir de ${diaBR(d)}`;
   if (a) return `até ${diaBR(a)}`;
   return null;
+}
+
+/** `true` quando os dois limites são datas válidas e "De" é depois de "Até" (período vazio). */
+export function periodoEntradaInvertido(de: unknown, ate: unknown): boolean {
+  const d = diaIsoOuNull(de), a = diaIsoOuNull(ate);
+  return d != null && a != null && d > a;
 }
 
 const ativo = (n: number | null | undefined): n is number => n != null;

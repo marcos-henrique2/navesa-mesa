@@ -39,6 +39,7 @@ import { classificarPatio } from "@/lib/inventory/status";
 import {
   diaIsoOuNull,
   passaFiltrosEstoque,
+  periodoEntradaInvertido,
   rotuloPeriodoEntrada,
   type FiltrosEstoque,
 } from "@/lib/inventory/filtros-estoque";
@@ -126,6 +127,21 @@ export const ENTRADA_RELATORIO_ESTOQUE = {
 };
 
 type ArgsRelatorio = z.output<z.ZodObject<typeof ENTRADA_RELATORIO_ESTOQUE>>;
+
+/** De > Até não tem carro possível: recusa com mensagem clara em vez de devolver "nenhum_veiculo". */
+export function refinarRelatorioEstoque(args: ArgsRelatorio, ctx: z.RefinementCtx): void {
+  if (periodoEntradaInvertido(args.data_entrada_de, args.data_entrada_ate)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["data_entrada_de"],
+      message: `data_entrada_de (${args.data_entrada_de}) é depois de data_entrada_ate (${args.data_entrada_ate}). ` +
+        "Confira o período: se cruza a virada do ano (ex.: 28/12 a 03/01), o ano de data_entrada_ate é o seguinte.",
+    });
+  }
+}
+
+/** Schema completo da entrada (shape + validação entre campos), o mesmo que a tool usa. */
+export const SCHEMA_RELATORIO_ESTOQUE = z.object(ENTRADA_RELATORIO_ESTOQUE).strict().superRefine(refinarRelatorioEstoque);
 
 type Recusa = { erro: string; mensagem: string; candidatas?: unknown; filtros?: unknown };
 
@@ -570,7 +586,7 @@ export const relatorioEstoque = definirTool({
     "Filtros = os MESMOS da tela de Estoque: `patio` (campo pátio) e `loja` (cod_empresa) separados; `marca`, " +
     "`situacao`, `cor`, `combustivel` (por palavra, sem caixa/acento, dentro do recorte loja/pátio: \"Ford\" → " +
     "\"Ford Autos\"; situação/cor/combustível ambíguos = valor_ambiguo); `busca` (placa/chassi/modelo); faixas " +
-"dias_min/max, ano_min/max, km_min/max, preco_min/max, idade_min/max, margem_min/max; data_entrada_de/ate " +
+    "dias_min/max, ano_min/max, km_min/max, preco_min/max, idade_min/max, margem_min/max; data_entrada_de/ate " +
     "(YYYY-MM-DD, inclusivas, dia em Goiânia: \"carros que entraram de X a Y\" ou \"até X\"; só carros que ESTÃO no " +
     "estoque, vendidos não entram); classe, fipe, cautelar, " +
     "repasse, reservado; status (preparação). Também ordenar_por/ordem (padrão: texto A→Z, números maior primeiro) e " +
@@ -578,6 +594,7 @@ export const relatorioEstoque = definirTool({
     "nenhum_veiculo, sem arquivo. A resposta traz os filtros aplicados com o valor resolvido, o total e a data do snapshot. " +
     "O servidor gera o arquivo; a tela mostra o download.",
   entrada: ENTRADA_RELATORIO_ESTOQUE,
+  refinar: refinarRelatorioEstoque,
   async executar(args, ctx) {
     const salvar = ctx.servicos?.salvarArquivo;
     if (!salvar) return { erro: "exportacao_indisponivel", mensagem: "Exportação de arquivo não está disponível neste canal." };
