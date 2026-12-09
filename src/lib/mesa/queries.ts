@@ -7,6 +7,8 @@
  */
 
 import { chunk, getSupabase } from "@/lib/data/supabase";
+import { paginar } from "@/lib/mesa/paginar";
+import { centavos } from "@/lib/mesa/tipos";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import type { RelatorioDef } from "@/lib/export/relatorio/tipos";
 import { rowToRepasse, type RepasseRow } from "@/lib/repasses/queries";
@@ -152,14 +154,14 @@ function rowToItem(r: Record<string, unknown>): ItemRodada {
 }
 
 export async function carregarItens(rodadaId: string): Promise<ItemRodada[]> {
-  const { data, error } = await getSupabase()
-    .from("mesa_rodada_item")
-    .select(COLUNAS_ITEM)
-    .eq("rodada_id", rodadaId)
-    .order("ordem", { ascending: true })
-    .limit(5000);
-  if (error) falha("Falha ao carregar os carros da rodada", error);
-  return (data ?? []).map((r) => rowToItem(r as Record<string, unknown>));
+  const sb = getSupabase();
+  const rows = await paginar<Record<string, unknown>>(
+    (de, ate) =>
+      sb.from("mesa_rodada_item").select(COLUNAS_ITEM).eq("rodada_id", rodadaId)
+        .order("ordem", { ascending: true }).order("id", { ascending: true }).range(de, ate),
+    "Falha ao carregar os carros da rodada",
+  );
+  return rows.map(rowToItem);
 }
 
 function rowToDecisao(r: Record<string, unknown>): DecisaoVigente {
@@ -176,31 +178,48 @@ function rowToDecisao(r: Record<string, unknown>): DecisaoVigente {
 }
 
 export async function carregarVigentes(rodadaId: string): Promise<Map<number, DecisaoVigente>> {
-  const { data, error } = await getSupabase()
-    .from("mesa_decisao_vigente")
-    .select("id, item_id, valor_minimo, valor_compre_por, observacao, origem, publicado_em, criado_em")
-    .eq("rodada_id", rodadaId)
-    .limit(5000);
-  if (error) falha("Falha ao carregar as decisões", error);
+  const sb = getSupabase();
+  const rows = await paginar<Record<string, unknown>>(
+    (de, ate) =>
+      sb.from("mesa_decisao_vigente")
+        .select("id, item_id, valor_minimo, valor_compre_por, observacao, origem, publicado_em, criado_em")
+        .eq("rodada_id", rodadaId).order("id", { ascending: true }).range(de, ate),
+    "Falha ao carregar as decisões",
+  );
   const m = new Map<number, DecisaoVigente>();
-  for (const r of data ?? []) {
-    const d = rowToDecisao(r as Record<string, unknown>);
+  for (const r of rows) {
+    const d = rowToDecisao(r);
     m.set(d.item_id, d);
   }
   return m;
 }
 
-/** Itens que já tiveram uma versão ANTERIOR marcada "Já subi" ("valor mudou: subir de novo"). */
-export async function itensComPublicacaoAnterior(rodadaId: string): Promise<Set<number>> {
-  const { data, error } = await getSupabase()
-    .from("mesa_decisao")
-    .select("item_id")
-    .eq("rodada_id", rodadaId)
-    .eq("vigente", false)
-    .not("publicado_em", "is", null)
-    .limit(5000);
-  if (error) falha("Falha ao carregar o histórico de publicação", error);
-  return new Set((data ?? []).map((r) => int((r as { item_id: unknown }).item_id)));
+/**
+ * Itens com uma versão ANTERIOR marcada "Já subi" cujos VALORES diferem da
+ * vigente ("valor mudou: subir de novo"). Versão antiga que só difere na
+ * observação não conta: o portal continua com o valor certo.
+ */
+export async function itensComPublicacaoAnterior(
+  rodadaId: string,
+  vigentes: ReadonlyMap<number, DecisaoVigente>,
+): Promise<Set<number>> {
+  const sb = getSupabase();
+  const rows = await paginar<Record<string, unknown>>(
+    (de, ate) =>
+      sb.from("mesa_decisao").select("id, item_id, valor_minimo, valor_compre_por")
+        .eq("rodada_id", rodadaId).eq("vigente", false).not("publicado_em", "is", null)
+        .order("id", { ascending: true }).range(de, ate),
+    "Falha ao carregar o histórico de publicação",
+  );
+  const out = new Set<number>();
+  for (const r of rows) {
+    const itemId = int(r.item_id);
+    const v = vigentes.get(itemId);
+    if (!v) continue;
+    const igual = (a: number | null, b: number | null) => (a == null || b == null ? a === b : centavos(a) === centavos(b));
+    if (!igual(num(r.valor_minimo), v.valor_minimo) || !igual(num(r.valor_compre_por), v.valor_compre_por)) out.add(itemId);
+  }
+  return out;
 }
 
 export type UltimoUpload = { criado_em: string; arquivo_sha256: string | null; origem: "xlsx" | "manual" };
@@ -288,9 +307,14 @@ export async function rodadasComChassis(chassis: readonly string[]): Promise<Cha
   const sb = getSupabase();
   const itens: { chassi: string; placa: string; rodada_id: string }[] = [];
   for (const lote of chunk(chassis.map((c) => c.toUpperCase()), 200)) {
-    const { data, error } = await sb.from("mesa_rodada_item").select("chassi, placa, rodada_id").in("chassi", lote);
-    if (error) falha("Falha ao consultar outras rodadas", error);
-    for (const r of data ?? []) itens.push(r as { chassi: string; placa: string; rodada_id: string });
+    // Um chassi pode estar em muitas rodadas: 200 chassis podem passar de 1000 linhas.
+    const rows = await paginar<{ chassi: string; placa: string; rodada_id: string }>(
+      (de, ate) =>
+        sb.from("mesa_rodada_item").select("id, chassi, placa, rodada_id").in("chassi", lote)
+          .order("id", { ascending: true }).range(de, ate),
+      "Falha ao consultar outras rodadas",
+    );
+    for (const r of rows) itens.push({ chassi: r.chassi, placa: r.placa, rodada_id: r.rodada_id });
   }
   if (itens.length === 0) return [];
   const ids = [...new Set(itens.map((i) => i.rodada_id))];
@@ -370,19 +394,19 @@ export async function carregarConferencia(conferenciaId: number): Promise<Confer
     .maybeSingle();
   if (error) falha("Falha ao carregar a conferência", error);
   if (!c) return null;
-  const { data: itens, error: e2 } = await sb
-    .from("mesa_conferencia_item")
-    .select("id, item_id, decisao_id, aa_valor_minimo, aa_valor_compre_por, status, explicacao, explicado_em")
-    .eq("conferencia_id", conferenciaId)
-    .limit(5000);
-  if (e2) falha("Falha ao carregar a conferência", e2);
+  const itens = await paginar<Record<string, unknown>>(
+    (de, ate) =>
+      sb.from("mesa_conferencia_item")
+        .select("id, item_id, decisao_id, aa_valor_minimo, aa_valor_compre_por, status, explicacao, explicado_em")
+        .eq("conferencia_id", conferenciaId).order("id", { ascending: true }).range(de, ate),
+    "Falha ao carregar a conferência",
+  );
   const cab = c as { id: unknown; arquivo_nome: string | null; criado_em: string };
   return {
     id: int(cab.id),
     arquivo_nome: cab.arquivo_nome,
     criado_em: cab.criado_em,
-    itens: (itens ?? []).map((raw) => {
-      const r = raw as Record<string, unknown>;
+    itens: itens.map((r) => {
       return {
         id: int(r.id),
         item_id: int(r.item_id),

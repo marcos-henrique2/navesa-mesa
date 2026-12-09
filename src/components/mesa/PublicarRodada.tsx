@@ -62,10 +62,10 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
   const chassis = useMemo(() => dados.itens.map((i) => i.chassi), [dados.itens]);
 
   useEffect(() => {
-    Promise.all([chassisNoEstoque(chassis), itensComPublicacaoAnterior(r.id), repassesAtivosPorChassi(chassis)])
+    Promise.all([chassisNoEstoque(chassis), itensComPublicacaoAnterior(r.id, dados.vigentes), repassesAtivosPorChassi(chassis)])
       .then(([noEstoque, republicar, repasses]) => setExtras({ noEstoque, republicar, repasses, falhou: false }))
       .catch(() => setExtras({ noEstoque: null, republicar: new Set(), repasses: new Map(), falhou: true }));
-  }, [chassis, r.id]);
+  }, [chassis, r.id, dados.vigentes]);
 
   // Fila: decisão completa; se o estoque respondeu, só carros ainda no estoque.
   const { fila, saiuDoEstoque } = useMemo(() => {
