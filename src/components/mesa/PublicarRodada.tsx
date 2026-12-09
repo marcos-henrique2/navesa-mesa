@@ -31,6 +31,9 @@ type Extras = {
   falhou: boolean;
 };
 
+/** Intervalo mínimo entre dois "Já subi" (Enter segurado ou duplo clique pulariam carros). */
+const INTERVALO_MIN_JA_SUBI_MS = 700;
+
 const CHAVE_RETOMAR = (rodadaId: string) => `mesa:publicar:${rodadaId}`;
 
 function alvoDigitavel(t: EventTarget | null): boolean {
@@ -58,6 +61,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
   const [retomada, setRetomada] = useState<string | null>(null);
   const [salvando, setSalvando] = useState<number | null>(null);
   const ultimoMarcado = useRef<number | null>(null);
+  const ultimoJaSubiEm = useRef(0);
 
   const chassis = useMemo(() => dados.itens.map((i) => i.chassi), [dados.itens]);
 
@@ -164,6 +168,14 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
     setFocoId(l.item.id);
   }
 
+  /** "Já subi" do card/Enter: um por vez, com intervalo mínimo. */
+  function jaSubi(l: Linha) {
+    const agora = Date.now();
+    if (l.decisao.publicado_em || salvando != null || agora - ultimoJaSubiEm.current < INTERVALO_MIN_JA_SUBI_MS) return;
+    ultimoJaSubiEm.current = agora;
+    void definirPublicado(l, true, true);
+  }
+
   function desfazer() {
     const id = ultimoMarcado.current;
     const l = fila.find((x) => x.item.id === id);
@@ -205,18 +217,17 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
     [foco, textoDoCampo],
   );
 
-
   // Atalhos (desligados com foco em campo digitável).
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey || alvoDigitavel(e.target)) return;
       const a = acaoDaTecla(e.key);
       if (!a) return;
-      if (a.tipo === "ja_subi" && e.target instanceof HTMLButtonElement) return; // Enter num botão = clique
+      if (a.tipo === "ja_subi" && (e.repeat || e.target instanceof HTMLButtonElement)) return; // Enter segurado / Enter num botão = clique
       e.preventDefault();
       if (a.tipo === "copiar") void copiar(a.campo);
       else if (a.tipo === "ja_subi") {
-        if (foco && !foco.decisao.publicado_em && salvando == null) void definirPublicado(foco, true, true);
+        if (foco) jaSubi(foco);
       } else if (a.tipo === "proximo") mover(1);
       else if (a.tipo === "anterior") mover(-1);
       else desfazer();
@@ -309,7 +320,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
             salvando={salvando === foco.item.id}
             textoDoCampo={(c) => textoDoCampo(foco, c)}
             onCopiar={(c) => void copiar(c)}
-            onJaSubi={() => void definirPublicado(foco, true, true)}
+            onJaSubi={() => jaSubi(foco)}
             onDesmarcar={() => void definirPublicado(foco, false, false)}
           />
         )

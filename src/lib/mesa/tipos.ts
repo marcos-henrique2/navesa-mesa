@@ -96,7 +96,13 @@ export function rotuloRodada(numero: number): string {
 
 /** Segmento da URL → número da rodada ("14", "R014", "r14"). `null` se inválido. */
 export function numeroDoSegmento(seg: string): number | null {
-  const m = /^r?0*(\d+)$/i.exec(decodeURIComponent(seg).trim());
+  let texto: string;
+  try {
+    texto = decodeURIComponent(seg);
+  } catch {
+    return null; // "%E0%A4%A" etc.: URI malformada vira "não encontrada", não erro 500
+  }
+  const m = /^r?0*(\d+)$/i.exec(texto.trim());
   if (!m) return null;
   const n = Number(m[1]);
   return Number.isSafeInteger(n) && n > 0 ? n : null;

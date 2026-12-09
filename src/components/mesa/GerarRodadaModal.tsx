@@ -19,7 +19,7 @@ import {
   nomeArquivoMesa,
   ROTULOS_FIXOS_VISIVEIS,
 } from "@/lib/mesa/xlsx-mesa";
-import { itensComId, itensDaRodada } from "@/lib/mesa/rodada";
+import { itensComId, itensDaRodada, separarParaRodada } from "@/lib/mesa/rodada";
 import { criarRodada, rodadasComChassis, type ChassiEmRodada } from "@/lib/mesa/queries";
 import { rotuloRodada, type FiltrosRodada } from "@/lib/mesa/tipos";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
@@ -39,7 +39,7 @@ export function GerarRodadaModal({ open, onClose, veiculos, filtros }: GerarRoda
   return <ModalAberto onClose={onClose} veiculos={veiculos} filtros={filtros} />;
 }
 
-function ModalAberto({ onClose, veiculos, filtros }: Omit<GerarRodadaModalProps, "open">) {
+function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRodadaModalProps, "open">) {
   const router = useRouter();
   // Uma chave por abertura do modal: duplo clique ou "Tentar de novo" não criam 2 rodadas.
   const [chave] = useState(() => crypto.randomUUID());
@@ -51,6 +51,7 @@ function ModalAberto({ onClose, veiculos, filtros }: Omit<GerarRodadaModalProps,
   const [verPlacas, setVerPlacas] = useState(false);
   const primeiroRef = useRef<HTMLButtonElement | null>(null);
 
+  const { aptos: veiculos, excluidos: semPlaca } = useMemo(() => separarParaRodada(veiculosTela), [veiculosTela]);
   const chassis = useMemo(() => veiculos.map((v) => v.chassi), [veiculos]);
 
   useEffect(() => {
@@ -183,6 +184,18 @@ function ModalAberto({ onClose, veiculos, filtros }: Omit<GerarRodadaModalProps,
               </p>
             )}
             <p className="text-xs text-[var(--text-muted)]">Ajustar filtros? Feche e mude na tela de Estoque.</p>
+
+            {semPlaca.length > 0 && (
+              <p className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {semPlaca.length} carro{semPlaca.length === 1 ? " ficou" : "s ficaram"} de fora por estar sem placa ou chassi no NBS
+                  {": "}
+                  {semPlaca.slice(0, 5).map((v) => (typeof v.chassi === "string" && v.chassi.trim()) || v.modelo || "sem identificação").join(", ")}
+                  {semPlaca.length > 5 ? "…" : ""}. Corrija no NBS e gere outra rodada para ele{semPlaca.length === 1 ? "" : "s"}.
+                </span>
+              </p>
+            )}
 
             {placasEmOutras.length > 0 && (
               <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">

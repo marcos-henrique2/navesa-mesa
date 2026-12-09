@@ -8,14 +8,33 @@ import { calcularCustoReal } from "@/lib/export/custo-real";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import type { ItemRodada, ItemRodadaNovo } from "@/lib/mesa/tipos";
 
+/** Texto do NBS pode vir null em runtime mesmo tipado como string. */
+function txt(v: string | null | undefined): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+/**
+ * Carro sem placa ou sem chassi não entra na rodada (a planilha casa por
+ * placa/chassi e a 057 exige os dois). Sai com aviso no modal, sem derrubar
+ * a geração dos outros.
+ */
+export function separarParaRodada<T extends Pick<VeiculoExportavel, "placa" | "chassi">>(
+  veiculos: readonly T[],
+): { aptos: T[]; excluidos: T[] } {
+  const aptos: T[] = [];
+  const excluidos: T[] = [];
+  for (const v of veiculos) (txt(v.placa) && txt(v.chassi) ? aptos : excluidos).push(v);
+  return { aptos, excluidos };
+}
+
 export function itensDaRodada(veiculos: readonly VeiculoExportavel[]): ItemRodadaNovo[] {
   return veiculos.map((v, i) => ({
     ordem: i + 1,
-    chassi: v.chassi.trim().toUpperCase(),
-    placa: v.placa.trim(),
+    chassi: txt(v.chassi).toUpperCase(),
+    placa: txt(v.placa),
     cod_empresa: v.cod_empresa,
     loja_nome: v.empresa_nome ?? null,
-    patio: v.patio.trim() || null,
+    patio: txt(v.patio) || null,
     marca: v.marca,
     modelo: v.modelo,
     ano_fabricacao: v.ano_fabricacao,

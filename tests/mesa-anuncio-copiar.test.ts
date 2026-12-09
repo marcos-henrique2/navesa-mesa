@@ -75,5 +75,8 @@ describe("rótulo e URL da rodada", () => {
     assert.equal(numeroDoSegmento("r14"), 14);
     assert.equal(numeroDoSegmento("abc"), null);
     assert.equal(numeroDoSegmento("0"), null);
+    // URI malformada não lança (LOW 5: vira 404, não 500)
+    assert.equal(numeroDoSegmento("%E0%A4%A"), null);
+    assert.equal(numeroDoSegmento("%"), null);
   });
 });
