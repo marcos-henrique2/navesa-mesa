@@ -52,7 +52,7 @@
 --     public.mesa_upload, public.mesa_rodada_item, public.mesa_rodada;   -- (triggers caem junto)
 --   drop function if exists public.mesa_trg_rodada_upd(), public.mesa_trg_rodada_del(),
 --     public.mesa_trg_item_del(), public.mesa_trg_imutavel(), public.mesa_trg_decisao_upd(),
---     public.mesa_trg_conf_item_upd();
+--     public.mesa_trg_conf_item_upd(), public.mesa_trg_item_ins(), public.mesa_trg_decisao_ins();
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -1230,7 +1230,9 @@ begin
     'public.mesa_trg_rodada_del()',
     'public.mesa_trg_item_del()',
     'public.mesa_trg_decisao_upd()',
-    'public.mesa_trg_conf_item_upd()'
+    'public.mesa_trg_conf_item_upd()',
+    'public.mesa_trg_item_ins()',
+    'public.mesa_trg_decisao_ins()'
   ]
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
@@ -1272,7 +1274,8 @@ begin
           'public.mesa_explicar_divergencia(bigint, text), public.mesa_cancelar_rodada(uuid, text), '
           'public.mesa_excluir_rodada(uuid), public.mesa_num(jsonb, text), public.mesa_texto(jsonb, text, integer), '
           'public.mesa_trg_imutavel(), public.mesa_trg_rodada_upd(), public.mesa_trg_rodada_del(), '
-          'public.mesa_trg_item_del(), public.mesa_trg_decisao_upd(), public.mesa_trg_conf_item_upd() '
+          'public.mesa_trg_item_del(), public.mesa_trg_decisao_upd(), public.mesa_trg_conf_item_upd(), '
+          'public.mesa_trg_item_ins(), public.mesa_trg_decisao_ins() '
           'from cerebro_leitor';
 end $$;
 

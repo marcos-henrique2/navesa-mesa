@@ -269,14 +269,14 @@ export async function montarWorkbookMesa(
 
   // Centavos visíveis só quando existem: 45000 → "R$ 45.000"; 45000,5 → "R$ 45.000,50".
   if (ultima >= primeira) {
-    for (const c of [colMin, colCompre]) {
+    for (const [i, c] of [colMin, colCompre].entries()) {
       const letra = ws.getColumn(c).letter;
       ws.addConditionalFormatting({
         ref: `${letra}${primeira}:${letra}${ultima}`,
         rules: [
           {
             type: "expression",
-            priority: 1,
+            priority: i + 1,
             formulae: [`AND(ISNUMBER(${letra}${primeira}),MOD(${letra}${primeira},1)<>0)`],
             style: { numFmt: FMT_REAIS_CENTAVOS },
           },

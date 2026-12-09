@@ -10,6 +10,9 @@
 
 export const TAMANHO_PAGINA_MESA = 1000;
 
+/** Teto de segurança: se o `range` for ignorado, o laço não pode girar para sempre. */
+export const MAX_PAGINAS_MESA = 200;
+
 export type RespostaPagina = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
 
 export async function paginar<T>(
@@ -19,7 +22,10 @@ export async function paginar<T>(
 ): Promise<T[]> {
   const out: T[] = [];
   let de = 0;
-  for (;;) {
+  for (let pagina = 0; ; pagina++) {
+    if (pagina >= MAX_PAGINAS_MESA) {
+      throw new Error(`${contexto}: passou de ${MAX_PAGINAS_MESA} páginas (paginação não avança?)`);
+    }
     const { data, error } = await montar(de, de + tamanho - 1);
     if (error) throw new Error(`${contexto}: ${error.message}`);
     const linhas = (data ?? []) as T[];
