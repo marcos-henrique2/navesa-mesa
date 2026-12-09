@@ -143,7 +143,8 @@ export type ColunaEstoque = {
   confianca?: "baixa" | "nao_apurado" | "parcial" | "diverge_relatorio";
 };
 
-function fmtAno(fab: number | null, mod: number | null): string | null {
+/** "2021/2022", ou "2022" quando fabricação = modelo (reuso: Mesa de precificação). */
+export function fmtAno(fab: number | null, mod: number | null): string | null {
   if (fab != null && mod != null) return fab === mod ? String(mod) : `${fab}/${mod}`;
   if (mod != null) return String(mod);
   if (fab != null) return String(fab);
