@@ -1,7 +1,7 @@
 # PRD — Mesa de Precificação Digital
 
-> Autor: Morgan (PM) · 09/12/2026 · Status: **rascunho, aguardando 5 respostas do Marcos** (seção 5)
-> Próximo passo: River (story da Fatia 1) → Pax → Aria/Dara (usuários e papéis) → Uma (mockup da tela)
+> Autor: Morgan (PM) · 09/12/2026 · Status: **rascunho v2** (já com as respostas do Marcos sobre login e subida no AA; restam as perguntas da seção 5)
+> Próximo passo: River (story da Fatia 1) → Pax → Dara (tabela da rodada) → Uma (mockup da tela)
 
 ## 1. Problema e outcome
 
@@ -20,7 +20,7 @@
 |---|---|---|---|
 | Carros da mesa com preço decidido no sistema | decisões gravadas ÷ carros da rodada | 0% (papel) | **100%** em 2 rodadas |
 | Erro de transcrição | preço aprovado × `valor_minimo`/`valor_compre_por` do import `VeiculosEmOferta` (Conferência AA) | não medido | **0 divergências** não explicadas |
-| Ciclo da rodada | abertura da rodada → carro aparecer no import do AA | não medido (medir na 1ª rodada) | −50% |
+| Ciclo da rodada | abertura da rodada → último "Já subi" (timestamps da própria Mesa) | não medido (medir na 1ª rodada) | −30% (a subida segue manual) |
 | Cortes de mínimo até vender (Fatia 2+) | reanúncios do `vendasAutoAvaliar.xlsx` | 9/16 baixaram, corte mediano −8,4% | < 6/16 |
 | Aderência à sugestão (Fatia 2+) | aprovado ÷ sugerido, já registrado em `repasse_precificacao_sugerida` | n/a | acompanhar, sem meta |
 
@@ -38,25 +38,33 @@
 | Relatório customizado com colunas em branco | modal da tela de Estoque | É o papel de hoje. A Mesa o substitui |
 | Cérebro (agente na LAN, tools de estoque/vendas/prejuízo) | `docs/arquitetura/cerebro-servidor.md` | Casa dos agentes da Fatia 4 |
 
-**Formato de importação do AA:** nada no repositório indica subida em lote. O projeto só **lê** arquivos do AA (ofertas e vendas). Até haver prova do contrário, a subida é **manual, carro a carro, no portal** (pergunta 3).
+**Subida no AA (confirmado pelo Marcos, 09/12):** não há integração nem importação. A subida é **manual, carro a carro, no portal**, e não dá para acelerar muito. O projeto só **lê** arquivos do AA (ofertas e vendas). Por isso a Fatia 1 otimiza a digitação manual. **Fora de escopo: API, robô ou automação de navegador no portal.**
+
+**Usuários (confirmado pelo Marcos, 09/12):** gerente e diretor **não terão login** por enquanto. Só o Marcos usa o site. Ele opera a Mesa no login dele, projetando a tela, sentando junto com eles ou entregando o PC/tablet já logado.
 
 ## 3. Jornada atual × proposta
 
 | # | Hoje | Com a Mesa |
 |---|---|---|
 | 1 | Marcos gera e imprime o relatório de estoque | Marcos abre uma **rodada** em `/mesa` (tela nova, fora do Estoque) com filtro de loja/pátio. Os carros entram da base sincronizada com o NBS |
-| 2 | Gerente e diretor escrevem o preço no papel | Gerente e diretor abrem a rodada no **PC** (tablet na Fatia 3). Carro a carro: Mínimo e Compre por, com custo real, dias de estoque, FIPE/Ref. AA e cautelar ao lado |
-| 3 | Aprovação verbal | Status por carro: *pendente → proposto → aprovado* (dupla aprovação depende da pergunta 2) |
+| 2 | Gerente e diretor escrevem o preço no papel | Marcos opera a rodada no login dele (projetada ou no PC/tablet junto com eles). Carro a carro: Mínimo e Compre por, com custo real, dias de estoque, FIPE/Ref. AA e cautelar ao lado |
+| 3 | Aprovação verbal | Status por carro *pendente → aprovado* e campo **"Decidido por"** (Gerente / Diretor / Ambos), declarativo, sem autenticação. Fluxo de dupla aprovação depende da pergunta 1 |
 | 4 | Papel volta para o Marcos | Nada volta: a rodada aprovada já está no sistema |
-| 5 | Marcos redigita no AA | Marcos abre a **lista de publicação**: preço aprovado, texto do anúncio e botão de copiar por carro, ou a planilha (se o AA aceitar lote) |
+| 5 | Marcos redigita no AA a partir do papel (letra à mão, ordem aleatória) | Marcos abre a **lista de publicação**: carros na ordem de digitação, campos **na mesma ordem do formulário do AA**, um botão de copiar por campo e o texto do anúncio pronto. Marca **"Já subi"** a cada carro e vê quantos faltam |
 | 6 | Ninguém confere | Próximo import do `VeiculosEmOferta` marca automaticamente cada carro como *publicado igual* ou *divergente* |
 
 ## 4. Fatias
 
 ### Fatia 1 — Fim do papel (sem IA) · Must
-- **IN:** rodada de precificação; lista de carros com contexto que já existe (custo real, valoriza, dias, FIPE/Ref. AA quando houver, classe A–E, cautelar); dois campos por carro (Mínimo, Compre por) com aviso quando o Mínimo fica abaixo do custo real; status e registro de quem decidiu e quando; lista de publicação com botão de copiar e texto do anúncio; conferência pós-publicação pelo import existente. Login individual para gerente e diretor (pergunta 1).
-- **OUT:** sugestão de preço, tablet otimizado, agentes, integração automática com o AA, mudanças na tela `/veiculos`.
-- **Pronto quando:** uma rodada real roda de ponta a ponta sem papel; o Marcos não digita nenhum preço que não veio da tela; o import seguinte mostra 0 divergências não explicadas.
+- **IN:**
+  - Rodada de precificação operada pelo Marcos, no login dele.
+  - Lista de carros com o contexto que já existe (custo real, valoriza, dias, FIPE/Ref. AA quando houver, classe A–E, cautelar).
+  - Dois campos por carro (Mínimo, Compre por), com aviso quando o Mínimo fica abaixo do custo real. Navegação por teclado (Tab/Enter), legível projetada.
+  - Campo "Decidido por" (Gerente / Diretor / Ambos) e observação livre; data/hora gravadas automaticamente.
+  - **Lista de publicação** feita para digitação manual: ordem de subida fixa, campos na ordem do formulário do AA, copiar por campo, texto do anúncio (`gerar-anuncio.ts`), marcador "Já subi" com contador de restantes. Retomável: fechar e voltar no dia seguinte sem perder o ponto.
+  - Conferência pós-publicação pelo import `VeiculosEmOferta` existente (aprovado × publicado).
+- **OUT:** login para gerente/diretor; sugestão de preço; tablet otimizado; agentes; **qualquer integração, API ou robô com o AA**; mudanças na tela `/veiculos`.
+- **Pronto quando:** uma rodada real roda de ponta a ponta sem papel; o Marcos não digita nenhum preço que não veio da tela; todo carro aprovado termina marcado "Já subi"; o import seguinte mostra 0 divergências não explicadas.
 
 ### Fatia 2 — Sugestão pelo histórico · Should
 - **IN:** implementar a 3.1d (sugestão para qualquer carro do estoque); mostrar a sugestão do motor de `/precificar` ao lado dos campos (o humano decide, a sugestão só fica visível); "vendas parecidas" (mesmo modelo: margem, dias, preço do mínimo final no AA); snapshot sugerido × aprovado.
@@ -74,17 +82,20 @@
 
 ## 5. Perguntas para o Marcos (só ele responde)
 
-1. **Login:** gerente e diretor terão login próprio no site (e-mail Supabase ou AD), ou só olham a tela com você operando?
-2. **Aprovação:** é dupla (gerente propõe, diretor aprova) ou basta um dos dois? Quem tem a palavra final quando divergem?
-3. **Subida no AA:** o portal aceita importar planilha/lote ou API, ou é sempre manual carro a carro? Se for manual, quantos carros por rodada e quanto tempo leva?
-4. **Os dois preços:** no papel eles escrevem o Mínimo e o Compre por, ou um preço só, que você converte em dois? Se for um só, qual regra você usa?
-5. **Onde e quando:** a mesa acontece na sala com PC ou andando no pátio (tablet)? É uma rodada só com todo o estoque ou por loja?
+> Já respondidas em 09/12: sem login para gerente/diretor; subida no AA 100% manual, sem integração.
+
+1. **Aprovação:** basta um dos dois decidir, ou o diretor sempre confirma o que o gerente propôs? Quem tem a palavra final quando divergem?
+2. **Os dois preços:** no papel eles escrevem o Mínimo e o Compre por, ou um preço só, que você converte em dois? Se for um só, qual regra você usa?
+3. **Formulário do AA:** em que ordem aparecem os campos que você digita (placa, km, Mínimo, Compre por, observação...)? Um print da tela de cadastro basta.
+4. **Ordem de subida:** você sobe por loja, por pátio, por data de entrada ou na ordem do relatório?
+5. **Onde e quando:** a mesa é na sala (projetor/PC) ou andando no pátio (tablet)? É uma rodada com o estoque todo ou uma por loja?
 
 ## 6. Riscos e dependências
 
 | Risco | Impacto | Mitigação |
 |---|---|---|
-| **Contas de usuário:** hoje só o Marcos usa o site e não há papéis (o `proxy.ts` só checa se o usuário está logado) | Gerente e diretor veriam tudo, inclusive custos e configurações | Aria/Dara: papel mínimo (`mesa_decisor`) com RLS restrita à Mesa. Bloqueia a Fatia 1 |
+| **Sem login para gerente/diretor** (decisão do Marcos) | "Decidido por" é declarativo, não é prova de autoria; quem pega o PC logado vê o site inteiro | Aceito por ora. Marcos sempre presente na operação; histórico grava data/hora e valor anterior de cada mudança. Contas e papéis viram fatia própria quando houver pedido |
+| **Subida manual no AA é o gargalo** | O ganho de tempo da Fatia 1 vem da redigitação e da conferência, não da subida em si | Medir o tempo da subida na 1ª rodada; lista na ordem do formulário e copiar por campo reduzem o atrito |
 | Limite da assinatura Claude (cérebro usa assinatura, não API) | A Fatia 4 rodando para o estoque inteiro pode estourar a cota | Lote noturno, cache por carro, só recalcular carro que mudou; a Fatia 4 não bloqueia nada antes dela |
 | FIPE 429 | Contexto incompleto na Fatia 1, sugestão pior | A Fatia 1 mostra "sem FIPE" sem travar; a Fatia 3 resolve; Ref. AA prediz melhor que a FIPE |
 | Cérebro só na LAN | Agentes inacessíveis no 4G do tablet ou fora da loja | Resultado dos agentes gravado no Supabase; a Mesa lê do banco, nunca chama o cérebro ao vivo |
@@ -92,4 +103,4 @@
 | Tela de Estoque intocável | — | Mesa em rota própria (`/mesa`). Nenhuma mudança em `/veiculos` |
 | Adoção: diretor prefere papel | Sistema vazio | Fatia 1 tem que ser mais rápida que o papel: um carro por linha, Tab entre campos, nenhum clique extra |
 
-**Não-objetivos:** preço definido pela IA sem humano; cortar carros por dias ou km (a Navesa sobe todos de propósito); redesenhar `/veiculos`; integração com o NBS de escrita.
+**Não-objetivos:** preço definido pela IA sem humano; integração, API ou robô com o Auto Avaliar; login para gerente e diretor (por ora); cortar carros por dias ou km (a Navesa sobe todos de propósito); redesenhar `/veiculos`; integração com o NBS de escrita.
