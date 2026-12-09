@@ -16,6 +16,7 @@ export type IconeMenu =
   | "painel-matriz"
   | "todas-lojas"
   | "repasses"
+  | "mesa"
   | "conferencia"
   | "leads"
   | "chat"
@@ -73,6 +74,7 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
     icone: "repasses",
     filhos: [
       { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
+      { tipo: "link", href: "/mesa", label: "Mesa de precificação", icone: "mesa" },
       { tipo: "link", href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icone: "conferencia" },
     ],
   },

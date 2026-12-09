@@ -15,6 +15,25 @@ import type { Repasse } from "@/lib/repasses/types";
 
 const SEP = "------------------------------------------------";
 
+/**
+ * Só os campos do repasse que o texto usa. `Repasse` satisfaz este tipo; a
+ * Mesa de precificação monta um a partir do carro do estoque
+ * (`src/lib/mesa/anuncio.ts`) sem duplicar o template.
+ */
+export type AnuncioInput = Pick<
+  Repasse,
+  | "modelo"
+  | "ano_fabricacao"
+  | "ano_modelo"
+  | "km"
+  | "cor"
+  | "ipva_status"
+  | "ipva_responsavel"
+  | "documentacao_status"
+  | "cautelar_status_manual"
+  | "observacoes"
+>;
+
 /** Monta o título "ANO_FAB/ANO_MODELO", tolerando um dos dois nulo. */
 function formatAno(fab: number | null, modelo: number | null): string {
   if (fab != null && modelo != null) return `${fab}/${modelo}`;
@@ -31,7 +50,7 @@ function formatAno(fab: number | null, modelo: number | null): string {
  * (`ipva_responsavel` null assume "comprador"). "navesa" é a exceção marcada
  * caso a caso → a Mesa quita antes da entrega.
  */
-function linhaIpva(repasse: Repasse): string {
+function linhaIpva(repasse: AnuncioInput): string {
   switch (repasse.ipva_status) {
     case "pago":
       return "- IPVA: PAGO";
@@ -46,7 +65,7 @@ function linhaIpva(repasse: Repasse): string {
 }
 
 /** Linha condicional do laudo cautelar, em destaque. `null` se não deve aparecer. */
-function linhaCautelar(repasse: Repasse): string | null {
+function linhaCautelar(repasse: AnuncioInput): string | null {
   switch (repasse.cautelar_status_manual) {
     case "conforme":
       return ">> LAUDO CAUTELAR: CONFORME";
@@ -59,7 +78,7 @@ function linhaCautelar(repasse: Repasse): string | null {
 }
 
 /** Linha de documentação. Sempre retorna texto — nao_verificado/null vira aviso de confirmação. */
-function linhaDoc(repasse: Repasse): string {
+function linhaDoc(repasse: AnuncioInput): string {
   switch (repasse.documentacao_status) {
     case "ok":
       return "- Documentação: APROVADA, em ordem";
@@ -73,7 +92,7 @@ function linhaDoc(repasse: Repasse): string {
   }
 }
 
-export function gerarAnuncioRepasse(repasse: Repasse, config: AnuncioConfig = ANUNCIO_CONFIG): string {
+export function gerarAnuncioRepasse(repasse: AnuncioInput, config: AnuncioConfig = ANUNCIO_CONFIG): string {
   const ano = formatAno(repasse.ano_fabricacao, repasse.ano_modelo);
   const tituloModelo = ano ? `${repasse.modelo} - ${ano}` : repasse.modelo;
 

@@ -129,6 +129,21 @@ function preencherCelulaDado(
 }
 
 export function renderRelatorioXLSX(montado: RelatorioMontado, meta: RenderMetaXLSX): Promise<Blob> {
+  return montarWorkbookRelatorio(montado, meta).xlsx.writeBuffer().then(bufferParaBlob);
+}
+
+/** Converte o buffer do ExcelJS em Blob XLSX (reuso pela Mesa de precificação). */
+export function blobXlsx(buf: unknown): Blob {
+  return bufferParaBlob(buf);
+}
+
+/**
+ * Monta o workbook (sem serializar). Extraído de `renderRelatorioXLSX` para a
+ * Mesa de precificação decorar o mesmo layout (colunas editáveis, aba oculta,
+ * proteção) sem duplicar o gerador. Linha 1 = título, 2 = meta, 3 = cabeçalho,
+ * dados a partir da 4.
+ */
+export function montarWorkbookRelatorio(montado: RelatorioMontado, meta: RenderMetaXLSX): ExcelJS.Workbook {
   const { colunas, linhas, totais, media } = montado;
   const colCount = Math.max(colunas.length, 1);
 
@@ -216,7 +231,7 @@ export function renderRelatorioXLSX(montado: RelatorioMontado, meta: RenderMetaX
 
   ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: colCount } };
 
-  return workbook.xlsx.writeBuffer().then(bufferParaBlob);
+  return workbook;
 }
 
 /** Escreve uma linha TOTAIS/MÉDIA: rótulo na 1ª coluna em branco + valores. */
