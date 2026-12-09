@@ -21,8 +21,11 @@ export function definirTool<S extends z.ZodRawShape>(def: {
   executar: (args: z.output<z.ZodObject<S>>, ctx: ContextoTool) => unknown;
   /** Não arredonda a saída (dado bruto do banco, ex.: consulta_sql). */
   bruto?: boolean;
+  /** Validação entre campos (ex.: De ≤ Até), aplicada depois do shape via `superRefine`. */
+  refinar?: (args: z.output<z.ZodObject<S>>, ctx: z.RefinementCtx) => void;
 }): ToolNavesa {
-  const schema = z.object(def.entrada).strict();
+  const base = z.object(def.entrada).strict();
+  const schema = def.refinar ? base.superRefine(def.refinar) : base;
   return {
     nome: def.nome,
     descricao: def.descricao,

@@ -8,8 +8,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  diaBrt,
+  diaIsoOuNull,
   filtrosDaTela,
+  periodoEntradaInvertido,
   passaFiltrosEstoque,
+  rotuloPeriodoEntrada,
   type ApoioFiltrosEstoque,
   type EstadoFiltrosTela,
 } from "@/lib/inventory/filtros-estoque";
@@ -74,7 +78,7 @@ const VAZIO: EstadoFiltrosTela = {
   filtroLoja: "all", filtroMarca: "all", filtroCor: "all", filtroComb: "all", filtroSituacao: "all", filtroPatio: "all",
   filtroClasse: "all", filtroFipe: "all", filtroCautelar: "all", filtroFlag: "all", filtroRepasse: "all", filtroReservado: "all",
   anoMin: "", anoMax: "", kmMin: "", kmMax: "", precoMin: "", precoMax: "", diasMin: "", diasMax: "",
-  idadeMin: "", idadeMax: "", margemMin: "", margemMax: "", search: "",
+  idadeMin: "", idadeMax: "", margemMin: "", margemMax: "", dataEntradaDe: "", dataEntradaAte: "", search: "",
 };
 
 /** Cópia LITERAL do filtro inline de `useVeiculosTable` antes da extração (sem o modo prioridade). */
@@ -233,5 +237,99 @@ describe("filtros-estoque: extração sem mudar a tela", () => {
       r.length,
       VEICULOS.filter((v) => (v.marca === "Ford Autos" || v.marca === "Ford Caminhao") && v.patio.trim() === "AEROPORTO").length,
     );
+  });
+});
+
+describe("filtros-estoque: data de entrada (De/Até)", () => {
+  // Instantes em UTC; BRT = UTC−3 (sem horário de verão desde 2019).
+  const carros = [
+    veiculo(1, { chassi: "E30NOV", data_entrada: new Date("2026-11-30T15:00:00Z") }),
+    veiculo(2, { chassi: "E01DEZ0H", data_entrada: new Date("2026-12-01T03:00:00Z") }), // 01/12 00:00 BRT
+    veiculo(3, { chassi: "E30NOV23H", data_entrada: new Date("2026-12-01T02:30:00Z") }), // 30/11 23:30 BRT
+    veiculo(4, { chassi: "E04DEZ", data_entrada: new Date("2026-12-04T12:00:00Z") }),
+    veiculo(5, { chassi: "E07DEZ23H30", data_entrada: new Date("2026-12-08T02:30:00Z") }), // 07/12 23:30 BRT
+    veiculo(6, { chassi: "E08DEZ", data_entrada: new Date("2026-12-08T03:00:00Z") }), // 08/12 00:00 BRT
+    veiculo(7, { chassi: "SEMDATA", data_entrada: null }),
+  ];
+  const chassis = (de: string, ate: string) =>
+    carros.filter((v) => passaFiltrosEstoque(v, filtrosDaTela({ ...VAZIO, dataEntradaDe: de, dataEntradaAte: ate }), APOIO)).map((v) => v.chassi);
+
+  it("limites inclusivos, pelo dia em America/Sao_Paulo", () => {
+    assert.deepEqual(chassis("2026-12-01", "2026-12-07"), ["E01DEZ0H", "E04DEZ", "E07DEZ23H30"]);
+  });
+
+  it("entrada às 23h30 de 07/12 (BRT) entra no 'até 07/12' e sai do 'de 08/12'", () => {
+    assert.equal(diaBrt(new Date("2026-12-08T02:30:00Z")), "2026-12-07");
+    assert.ok(chassis("", "2026-12-07").includes("E07DEZ23H30"));
+    assert.ok(!chassis("2026-12-08", "").includes("E07DEZ23H30"));
+  });
+
+  it("só 'De'", () => {
+    assert.deepEqual(chassis("2026-12-04", ""), ["E04DEZ", "E07DEZ23H30", "E08DEZ"]);
+  });
+
+  it("só 'Até'", () => {
+    assert.deepEqual(chassis("", "2026-11-30"), ["E30NOV", "E30NOV23H"]);
+  });
+
+  it("carro sem data de entrada sai quando há limite e fica quando não há", () => {
+    assert.ok(!chassis("2000-01-01", "").includes("SEMDATA"));
+    assert.ok(!chassis("", "2100-12-31").includes("SEMDATA"));
+    assert.equal(chassis("", "").length, carros.length);
+  });
+
+  it("data inválida ou vazia = sem filtro", () => {
+    assert.equal(chassis("2026-13-45", "abc").length, carros.length);
+    assert.equal(chassis("  ", "").length, carros.length);
+  });
+
+  it("aceita data_entrada como string ISO (estado reidratado)", () => {
+    const v = veiculo(8, { data_entrada: "2026-12-08T02:30:00Z" as unknown as Date });
+    assert.ok(passaFiltrosEstoque(v, { dataEntradaAte: "2026-12-07" }, APOIO));
+  });
+
+  it("rótulo da linha de meta", () => {
+    assert.equal(rotuloPeriodoEntrada("2026-12-01", "2026-12-07"), "01/12/2026 a 07/12/2026");
+    assert.equal(rotuloPeriodoEntrada("2026-12-01", ""), "a partir de 01/12/2026");
+    assert.equal(rotuloPeriodoEntrada("", "2026-12-07"), "até 07/12/2026");
+    assert.equal(rotuloPeriodoEntrada("", ""), null);
+  });
+});
+
+describe("filtros-estoque: diaBrt independe do TZ do processo (rodar com TZ=UTC e TZ=America/Sao_Paulo)", () => {
+  it("date puro 'YYYY-MM-DD' é o próprio dia (não vira meia-noite UTC = dia anterior)", () => {
+    assert.equal(diaBrt("2026-12-01"), "2026-12-01");
+    assert.equal(diaBrt(" 2026-12-07 "), "2026-12-07");
+    assert.equal(diaBrt("2026-02-30"), null);
+    const v = veiculo(9, { data_entrada: "2026-12-01" as unknown as Date });
+    assert.ok(passaFiltrosEstoque(v, { dataEntradaDe: "2026-12-01", dataEntradaAte: "2026-12-01" }, APOIO));
+  });
+
+  it("timestamp sem fuso é horário de Brasília", () => {
+    assert.equal(diaBrt("2026-12-07T23:30:00"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-07 23:30"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-08T00:00:00.000"), "2026-12-08");
+  });
+
+  it("instante com fuso (Date, Z, offset) é convertido para Brasília", () => {
+    assert.equal(diaBrt("2026-12-08T02:30:00Z"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-08T02:30:00+00:00"), "2026-12-07");
+    assert.equal(diaBrt("2026-12-07T23:30:00-03:00"), "2026-12-07");
+    assert.equal(diaBrt(new Date("2026-12-08T03:00:00Z")), "2026-12-08");
+    assert.equal(diaBrt("lixo"), null);
+  });
+
+  it("diaIsoOuNull aceita unknown e só devolve dia válido", () => {
+    assert.equal(diaIsoOuNull(20261201), null);
+    assert.equal(diaIsoOuNull(null), null);
+    assert.equal(diaIsoOuNull({}), null);
+    assert.equal(diaIsoOuNull("2026-12-01"), "2026-12-01");
+  });
+
+  it("periodoEntradaInvertido: só com as duas datas válidas e De > Até", () => {
+    assert.equal(periodoEntradaInvertido("2026-12-07", "2026-12-01"), true);
+    assert.equal(periodoEntradaInvertido("2026-12-07", "2026-12-07"), false);
+    assert.equal(periodoEntradaInvertido("2026-12-28", "2027-01-03"), false);
+    assert.equal(periodoEntradaInvertido("2026-12-07", ""), false);
   });
 });

@@ -280,6 +280,13 @@ export function mapearVeiculo(row: Record<string, unknown>, lookups: LookupsVeic
   // pré-calculada pelo NBS) — mesma lógica de dias_estoque em
   // mapear-venda.ts, mas com "hoje" no lugar de data_venda porque o veículo
   // ainda está em estoque. Sem data_entrada, não dá pra calcular.
+  //
+  // FUSO: DATA_ENTRADA é DATE do Oracle (sem fuso). O node-oracledb devolve DATE como `Date` montado
+  // no fuso LOCAL do processo, e `asDate` o usa como está. Ou seja, o instante gravado em
+  // `veiculos.data_entrada` (timestamptz) só é correto se o sync rodar com TZ = America/Sao_Paulo
+  // (o servidor da Navesa roda assim: entradas à meia-noite aparecem como 03:00Z no banco). Rodar o
+  // sync em outro TZ (ex.: CI em UTC) deslocaria as datas em horas e pode mudar o dia. Os leitores
+  // (filtro de data de entrada, `diaBrt`) convertem o instante para America/Sao_Paulo.
   const data_entrada = asDate(get("data_entrada"));
   const dias_patio = data_entrada ? Math.floor((Date.now() - data_entrada.getTime()) / 86_400_000) : null;
 

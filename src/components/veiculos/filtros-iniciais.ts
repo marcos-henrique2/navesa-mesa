@@ -44,6 +44,8 @@ export type SettersFiltrosVeiculos = {
   setIdadeMax: (v: string) => void;
   setMargemMin: (v: string) => void;
   setMargemMax: (v: string) => void;
+  setDataEntradaDe: (v: string) => void;
+  setDataEntradaAte: (v: string) => void;
   fecharModoPrioridade: () => void;
 };
 
@@ -78,6 +80,8 @@ export function aplicarLimparFiltros(s: SettersFiltrosVeiculos): readonly string
   s.setIdadeMax("");
   s.setMargemMin("");
   s.setMargemMax("");
+  s.setDataEntradaDe("");
+  s.setDataEntradaAte("");
   s.fecharModoPrioridade();
   return CHAVES_FILTROS_ZERADAS;
 }
@@ -114,5 +118,7 @@ export const CHAVES_FILTROS_ZERADAS = [
   "idadeMax",
   "margemMin",
   "margemMax",
+  "dataEntradaDe",
+  "dataEntradaAte",
   "modoPrioridade",
 ] as const;

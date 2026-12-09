@@ -73,6 +73,8 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
   const [idadeMax, setIdadeMax] = usePersistedState<string>("veiculos:idadeMax", "");
   const [margemMin, setMargemMin] = usePersistedState<string>("veiculos:margemMin", "");
   const [margemMax, setMargemMax] = usePersistedState<string>("veiculos:margemMax", "");
+  const [dataEntradaDe, setDataEntradaDe] = usePersistedState<string>("veiculos:dataEntradaDe", "");
+  const [dataEntradaAte, setDataEntradaAte] = usePersistedState<string>("veiculos:dataEntradaAte", "");
 
   // Nonce do último filtrosPrioridade que o usuário "fechou" manualmente (via Limpar filtros)
   // Deriva modoPrioridade do prop, exceto se já foi fechado pra esse nonce.
@@ -161,7 +163,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
       filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
       filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
       anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
-      idadeMin, idadeMax, margemMin, margemMax, search,
+      idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
     });
     const apoio: ApoioFiltrosEstoque = {
       anoRef,
@@ -179,7 +181,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
       }
       return passaFiltrosEstoque(v, filtros, apoio);
     });
-  }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, search, modoPrioridade, diagnosticosPrioridade]);
+  }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search, modoPrioridade, diagnosticosPrioridade]);
 
   const filtered = useMemo(() => {
     return filteredExceptStatus.filter((v) => {
@@ -232,6 +234,8 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
       setIdadeMax,
       setMargemMin,
       setMargemMax,
+      setDataEntradaDe,
+      setDataEntradaAte,
       fecharModoPrioridade,
     });
   };
@@ -359,6 +363,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     filtroReservado !== "all",
     !!anoMin, !!anoMax, !!kmMin, !!kmMax, !!precoMin, !!precoMax, !!diasMin, !!diasMax,
     !!idadeMin, !!idadeMax, !!margemMin, !!margemMax,
+    !!dataEntradaDe, !!dataEntradaAte,
   ].filter(Boolean).length;
 
   const filtrosAtivos = filtrosEssenciaisAtivos + filtrosAvancadosAtivos;
@@ -404,6 +409,10 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     setMargemMin,
     margemMax,
     setMargemMax,
+    dataEntradaDe,
+    setDataEntradaDe,
+    dataEntradaAte,
+    setDataEntradaAte,
     avancadoOpen,
     setAvancadoOpen,
     anoMin,

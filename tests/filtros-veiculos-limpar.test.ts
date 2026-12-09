@@ -49,6 +49,8 @@ function criarSpySetters(): { setters: SettersFiltrosVeiculos; chamadas: Chamada
     setIdadeMax: make("idadeMax"),
     setMargemMin: make("margemMin"),
     setMargemMax: make("margemMax"),
+    setDataEntradaDe: make("dataEntradaDe"),
+    setDataEntradaAte: make("dataEntradaAte"),
     fecharModoPrioridade: () => {
       chamadas.push({ chave: "modoPrioridade", valor: "fechado" });
     },
@@ -110,6 +112,8 @@ describe("aplicarLimparFiltros", () => {
       "idadeMax",
       "margemMin",
       "margemMax",
+      "dataEntradaDe",
+      "dataEntradaAte",
     ];
     for (const chave of textos) {
       const c = chamadas.find((c) => c.chave === chave);
