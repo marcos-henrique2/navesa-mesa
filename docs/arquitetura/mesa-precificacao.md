@@ -327,10 +327,30 @@ Runner do projeto: `node --import tsx --test tests/*.test.ts`.
 - Validada em PGlite (Postgres 17): aplicada 2x, RPCs idempotentes, guardas, RLS e grants de `anon`/`authenticated`/`cerebro_leitor`. Guarda estática em `tests/mesa-migration-057.test.ts`.
 - `002_complete_schema.sql` não muda: ele cobre só o núcleo (estoque/vendas), e as features (repasses, leads, sync_log, cérebro) vivem só nas migrations numeradas.
 
+## Desvios da Fatia 1 (Dex, 09/12/2026)
+
+O que a implementação ajustou em relação a este doc e aos mockups, com o motivo.
+
+| # | Onde | Desvio | Por quê |
+|---|---|---|---|
+| D1 | 2.x / XLSX | `CATALOGO_MESA` mora em `src/lib/mesa/xlsx-mesa.ts` e é montado sobre o **snapshot** (`ItemRodada`), não sobre o catálogo do estoque (`colunas-estoque.ts`). As colunas extras ficam limitadas aos campos do snapshot (loja, pátio, marca, cor, entrada, FIPE, preço de venda). | "Baixar de novo" tem que gerar o mesmo arquivo, mesmo com o estoque mudado. |
+| D2 | XLSX | Sem linha de rodapé. A orientação ("preencha só as colunas amarelas") vai na linha de meta, no topo. | Ao ordenar, o rodapé entraria no meio dos dados. |
+| D3 | XLSX × mockup | As células de dados ficam **desbloqueadas**; o mockup pedia as colunas cinzas protegidas. A proteção leve só impede mexer na estrutura (formatar colunas, inserir/apagar colunas). | O Excel não ordena nem filtra um intervalo que tenha células bloqueadas (arquitetura §2). |
+| D4 | XLSX × mockup | As colunas ID e Chassi ficam ocultas em **A/B**, como na arquitetura (o mockup as punha no fim). | Usar a arquitetura. |
+| D5 | XLSX | **Spike 2.3 não foi feito**: não há como testar nesta máquina a ordenação no Excel desktop/Online com proteção, nem se a aba `veryHidden` é preservada. Também não há fixtures reais do Excel. O round-trip roda em ExcelJS (`tests/mesa-xlsx-roundtrip.test.ts`, 13 cenários). | **Pendente de validação manual** antes da 1ª rodada real. Se a ordenação falhar, remover `protect()` em `montarWorkbookMesa`. |
+| D6 | `/mesa` × mockup | 5 cards de status em vez de 4 (entra "Publicadas"). | Sem esse card, as rodadas publicadas e ainda não conferidas ficavam sem filtro. |
+| D7 | Rotas | O segmento da URL é o número puro (`/mesa/14/...`); `R014` também é aceito. `/mesa/14` redireciona para o passo atual. | Simplicidade. |
+| D8 | 3.6 | A entrada manual não tem rota própria (`/decidir`): é o botão **"Digitar os valores aqui"** dentro de `/mesa/[rodada]/upload`. Abre a mesma tabela, já **preenchida com as decisões vigentes**. | Com a tabela vazia, todo carro com decisão viraria `DECISAO_REMOVIDA`. Assim, uma correção pontual não apaga o resto. |
+| D9 | 4.2 | A conferência usa o arquivo **enviado na própria página**, e não "o último import do AA". Só entram as linhas da loja alvo (`parse.linhas`). Uma decisão completa ainda não publicada e ausente do AA **não é gravada** (conta como `pendentes` no resumo). | Para que a conferência valha para aquele arquivo, de forma idempotente por sha256. Um carro na fila ainda não é divergência. |
+| D10 | Conferência | O detalhe da divergência compara o valor do AA com a decisão **vigente** (a tela não carrega a decisão conferida). | Fica igual enquanto ninguém reenviar a planilha depois da conferência. Depois disso, é preciso conferir de novo. |
+| D11 | `/veiculos` | O `ExportDropdown` ganhou dois campos opcionais: `separadorAntes` e `selo`. Eles servem só para o item novo e os itens existentes ficam iguais. | O selo "novo" e o separador do mockup. |
+| D12 | `/mesa` | Excluir e cancelar usam `window.confirm`/`prompt`. | Mesmo padrão das ações destrutivas de repasses. Fica para trocar por modal se o Marcos pedir. |
+| D13 | XLSX | Na geração, a data do nome do arquivo e da meta vem do relógio do client. No "baixar de novo", vem do `criado_em` do banco. | A rodada é criada e baixada no mesmo clique. A diferença é de segundos. |
+
 ## 7. Pontos em aberto
 
 1. ~~"Custo real sem valoriza"~~ **Resolvido (A1):** é o `custo_real` (Entrada − Valoriza).
 2. **Limites da 3.4:** aprovados como propostos (A4), a calibrar na 1ª rodada (aberto 1 do PRD).
 3. **Conferência integrada ao import existente** (`/repasses/importar` mostra "Mesa: 3 divergências"): fica para depois da 1ª rodada real.
 4. **Google Sheets / LibreOffice:** fora do critério. Se o Excel circular por um deles (aberto 2 do PRD), refazer o teste de fixtures.
-5. **Spike 2.3:** se o Excel Online recusar ordenação com proteção leve, cair para "sem proteção". A decisão é do Dex, com base no arquivo real, e deve ser registrada aqui.
+5. **Spike 2.3:** se o Excel Online recusar ordenação com proteção leve, cair para "sem proteção". A decisão é do Dex, com base no arquivo real, e deve ser registrada aqui. **Ainda pendente (D5):** precisa de teste manual no Excel desktop e no Online.
