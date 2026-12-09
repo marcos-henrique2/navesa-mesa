@@ -70,6 +70,8 @@ export type ResultadoValidacao = {
   observacao: string | null;
   /** Difere da vigente (ausência de vigente ≡ tudo vazio). */
   mudou: boolean;
+  /** Mínimo ou Compre por diferem da vigente (só observação não conta: o "Já subi" fica). */
+  mudouValor: boolean;
 };
 
 const reais = (v: number) => formatInt(Math.round(v));
@@ -190,12 +192,10 @@ export function validarDecisao(e: EntradaValidacao, lim: LimitesMesa = LIMITES_M
         ? "sem_decisao"
         : "ok";
 
-  const mudou =
-    !iguais(minimo, v?.valor_minimo ?? null) ||
-    !iguais(compre, v?.valor_compre_por ?? null) ||
-    (observacao ?? null) !== (v?.observacao?.trim() || null);
+  const mudouValor = !iguais(minimo, v?.valor_minimo ?? null) || !iguais(compre, v?.valor_compre_por ?? null);
+  const mudou = mudouValor || (observacao ?? null) !== (v?.observacao?.trim() || null);
 
-  return { nivel, ocorrencias: oc, minimo, compre, observacao, mudou };
+  return { nivel, ocorrencias: oc, minimo, compre, observacao, mudou, mudouValor };
 }
 
 // ─── Duplicados ──────────────────────────────────────────────────────────────

@@ -376,6 +376,47 @@ begin
 end;
 $$;
 
+-- mesa_rodada_item: INSERT só enquanto a rodada aceita snapshot (sem upload,
+-- sem conferência, não cancelada). Guarda fora das RPCs: INSERT direto por
+-- authenticated não acrescenta carro a rodada já decidida.
+create or replace function public.mesa_trg_item_ins()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if exists (select 1 from public.mesa_upload u where u.rodada_id = new.rodada_id)
+     or exists (select 1 from public.mesa_conferencia c where c.rodada_id = new.rodada_id)
+     or exists (select 1 from public.mesa_rodada r where r.id = new.rodada_id and r.cancelada_em is not null) then
+    raise exception 'mesa_rodada_item: rodada já recebeu planilha (ou foi cancelada); gere uma rodada nova'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+
+-- mesa_decisao: INSERT tem que apontar para item e upload da MESMA rodada
+-- (rodada_id é denormalizado; a RPC confere, o gatilho garante para INSERT direto).
+create or replace function public.mesa_trg_decisao_ins()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.mesa_rodada_item i where i.id = new.item_id and i.rodada_id = new.rodada_id) then
+    raise exception 'mesa_decisao: item % não pertence à rodada %', new.item_id, new.rodada_id
+      using errcode = 'foreign_key_violation';
+  end if;
+  if not exists (select 1 from public.mesa_upload u where u.id = new.upload_id and u.rodada_id = new.rodada_id) then
+    raise exception 'mesa_decisao: upload % não pertence à rodada %', new.upload_id, new.rodada_id
+      using errcode = 'foreign_key_violation';
+  end if;
+  return new;
+end;
+$$;
+
 -- Gatilhos (create or replace trigger: PG 14+, mesmo padrão da 056)
 create or replace trigger mesa_rodada_upd_guard
   before update on public.mesa_rodada
@@ -384,6 +425,9 @@ create or replace trigger mesa_rodada_del_guard
   before delete on public.mesa_rodada
   for each row execute function public.mesa_trg_rodada_del();
 
+create or replace trigger mesa_item_ins_guard
+  before insert on public.mesa_rodada_item
+  for each row execute function public.mesa_trg_item_ins();
 create or replace trigger mesa_item_upd_guard
   before update on public.mesa_rodada_item
   for each row execute function public.mesa_trg_imutavel();
@@ -398,6 +442,9 @@ create or replace trigger mesa_upload_del_guard
   before delete on public.mesa_upload
   for each row execute function public.mesa_trg_imutavel();
 
+create or replace trigger mesa_decisao_ins_guard
+  before insert on public.mesa_decisao
+  for each row execute function public.mesa_trg_decisao_ins();
 create or replace trigger mesa_decisao_upd_guard
   before update on public.mesa_decisao
   for each row execute function public.mesa_trg_decisao_upd();
@@ -716,6 +763,7 @@ declare
   v_ruins      text;
   v_dec        jsonb;
   v_mud        bigint[];
+  v_pub        jsonb;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then
     raise exception 'mesa_aplicar_decisoes: payload deve ser objeto' using errcode = 'invalid_parameter_value';
@@ -834,6 +882,16 @@ begin
      v_resumo)
   returning id into v_upload_id;
 
+  -- "Já subi" sobrevive quando só a observação mudou: os valores no portal continuam certos.
+  select coalesce(jsonb_object_agg(d.item_id::text,
+           jsonb_build_object('em', d.publicado_em, 'por', d.publicado_por)), '{}'::jsonb)
+    into v_pub
+    from jsonb_to_recordset(v_dec) t(item_id bigint, valor_minimo numeric(12,2), valor_compre_por numeric(12,2))
+    join public.mesa_decisao d on d.item_id = t.item_id and d.vigente
+   where t.item_id = any(v_mud)
+     and d.publicado_em is not null
+     and (t.valor_minimo, t.valor_compre_por) is not distinct from (d.valor_minimo, d.valor_compre_por);
+
   -- Aposenta a vigente dos itens que mudaram e insere a versão nova (nesta ordem: UNIQUE parcial)
   update public.mesa_decisao d
      set vigente = false
@@ -842,9 +900,11 @@ begin
 
   insert into public.mesa_decisao
     (item_id, rodada_id, upload_id, origem, valor_minimo, valor_compre_por, observacao,
-     custo_real_no_upload, avisos, vigente)
+     custo_real_no_upload, avisos, vigente, publicado_em, publicado_por)
   select t.item_id, v_rodada, v_upload_id, t.origem, t.valor_minimo, t.valor_compre_por, t.observacao,
-         t.custo_real_no_upload, t.avisos, true
+         t.custo_real_no_upload, t.avisos, true,
+         (v_pub -> t.item_id::text ->> 'em')::timestamptz,
+         (v_pub -> t.item_id::text ->> 'por')::uuid
     from jsonb_to_recordset(v_dec) t(item_id bigint, origem text, valor_minimo numeric(12,2),
                                       valor_compre_por numeric(12,2), observacao text,
                                       custo_real_no_upload numeric(12,2), avisos jsonb)

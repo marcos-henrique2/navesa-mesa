@@ -174,3 +174,15 @@ describe("payload de mesa_aplicar_decisoes", () => {
     assert.deepEqual(r, { ok: 2, avisos: 1, bloqueios: 1, sem_decisao: 1, alterados: 4, inalterados: 1, excluidos: 1 });
   });
 });
+
+describe("mudouValor (LOW 4: só observação não derruba o \"Já subi\")", () => {
+  it("só a observação mudou: mudou=true, mudouValor=false", () => {
+    const r = v(ok(110000), ok(120000), { observacao: "nova nota", vigente: vigente(110000, 120000, "antiga") });
+    assert.equal(r.mudou, true);
+    assert.equal(r.mudouValor, false);
+  });
+  it("Mínimo mudou um centavo: mudouValor=true", () => {
+    const r = v(ok(110000.01), ok(120000), { vigente: vigente(110000, 120000) });
+    assert.equal(r.mudouValor, true);
+  });
+});

@@ -16,11 +16,15 @@ const sql = readFileSync(
   "utf8",
 );
 // Sem comentários de linha, para as buscas não casarem com a documentação do arquivo.
-const codigo = sql
-  .split("\n")
-  .map((l) => l.replace(/--.*$/, ""))
-  .join("\n")
-  .toLowerCase();
+// `\r?\n`: com core.autocrlf=true o checkout vem em CRLF, e `.` não casa `\r`.
+function semComentarios(texto: string): string {
+  return texto
+    .split(/\r?\n/)
+    .map((l) => l.replace(/--.*/, ""))
+    .join("\n")
+    .toLowerCase();
+}
+const codigo = semComentarios(sql);
 
 const TABELAS = [
   "mesa_rodada",
@@ -102,4 +106,26 @@ test("057: idempotência das RPCs por chave", () => {
   assert.ok(codigo.includes("on conflict (chave_idempotencia) do nothing"));
   assert.ok(codigo.includes("constraint mesa_upload_chave_uniq      unique (chave_idempotencia)"));
   assert.ok(codigo.includes("on conflict (rodada_id, arquivo_sha256) do nothing"));
+});
+
+test("057: guarda funciona igual com o arquivo em CRLF (core.autocrlf=true)", () => {
+  const lf = sql.replace(/\r\n/g, "\n");
+  const crlf = lf.replace(/\n/g, "\r\n");
+  assert.equal(semComentarios(crlf), semComentarios(lf));
+  assert.doesNotMatch(semComentarios(crlf), /--/);
+});
+
+test("057: integridade fora das RPCs (gatilhos de INSERT)", () => {
+  assert.match(codigo, /before insert on public\.mesa_rodada_item\s+for each row execute function public\.mesa_trg_item_ins\(\)/);
+  assert.match(codigo, /before insert on public\.mesa_decisao\s+for each row execute function public\.mesa_trg_decisao_ins\(\)/);
+  // item novo só em rodada sem upload/conferência; decisão com item e upload da mesma rodada
+  assert.ok(codigo.includes("select 1 from public.mesa_upload u where u.rodada_id = new.rodada_id"));
+  assert.ok(codigo.includes("i.id = new.item_id and i.rodada_id = new.rodada_id"));
+  assert.ok(codigo.includes("u.id = new.upload_id and u.rodada_id = new.rodada_id"));
+});
+
+test("057: mudar só a observação mantém o \"Já subi\"", () => {
+  assert.ok(codigo.includes("(t.valor_minimo, t.valor_compre_por) is not distinct from (d.valor_minimo, d.valor_compre_por)"));
+  assert.match(codigo, /custo_real_no_upload, avisos, vigente, publicado_em, publicado_por\)/);
+  assert.ok(codigo.includes("(v_pub -> t.item_id::text ->> 'em')::timestamptz"));
 });

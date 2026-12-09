@@ -307,7 +307,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
   });
   const resumo = resumirValidacao(paraGravar);
   const temVigentes = [...dados.vigentes.values()].some((v) => v.valor_minimo != null || v.valor_compre_por != null);
-  const voltamParaFaltam = paraGravar.filter((p) => !p.excluida && p.resultado.mudou && dados.vigentes.get(p.itemId)?.publicado_em).length;
+  const voltamParaFaltam = paraGravar.filter((p) => !p.excluida && p.resultado.mudouValor && dados.vigentes.get(p.itemId)?.publicado_em).length;
   const mesmoArquivo = arquivo != null && ultimo?.arquivo_sha256 === arquivo.sha256;
   const precisaCiente = origem === "xlsx" && arquivo != null && arquivo.marca == null;
   const podeConfirmar = !gravando && !cancelada && resumo.bloqueios === 0 && (!precisaCiente || ciente);
