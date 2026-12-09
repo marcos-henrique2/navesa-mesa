@@ -22,6 +22,10 @@ export type ExportDropdownItem = {
   icon?: ReactNode;
   onSelect: () => void | Promise<void>;
   disabled?: boolean;
+  /** Linha separadora acima do item (agrupa itens de natureza diferente). */
+  separadorAntes?: boolean;
+  /** Selo curto à direita do rótulo (ex.: "novo"). */
+  selo?: string;
 };
 
 export type ExportDropdownProps = {
@@ -153,11 +157,19 @@ export function ExportDropdown({
                 "flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-muted)] focus-visible:bg-[var(--bg-muted)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
                 idx === 0 && "rounded-t-md",
                 idx === items.length - 1 && "rounded-b-md",
+                item.separadorAntes && "border-t border-[var(--border-soft)]",
               )}
             >
               {item.icon && <span className="mt-0.5 shrink-0">{item.icon}</span>}
               <span className="flex-1">
-                <span className="block font-medium text-[var(--text-strong)]">{item.label}</span>
+                <span className="flex items-center justify-between gap-2 font-medium text-[var(--text-strong)]">
+                  {item.label}
+                  {item.selo && (
+                    <span className="rounded-full bg-[var(--brand-50)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-700)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
+                      {item.selo}
+                    </span>
+                  )}
+                </span>
                 {item.description && (
                   <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
                     {item.description}

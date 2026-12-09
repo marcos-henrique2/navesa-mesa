@@ -230,7 +230,6 @@ export type DecisaoParaGravar = {
   /** "Não aplicar esta linha": o carro mantém a decisão anterior. */
   excluida: boolean;
   custoAtual: number | null;
-  /** Avisos aceitos na confirmação (códigos). */
 };
 
 export type ItemPayloadDecisao = {

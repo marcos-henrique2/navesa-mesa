@@ -15,7 +15,8 @@ import { useRouter } from "next/navigation";
 import { classificarPatio } from "@/lib/inventory/status";
 import { normalizarIdentificador } from "@/lib/utils/placa";
 import { estaReservado } from "@/lib/inventory/reservado";
-import { rotuloPeriodoEntrada } from "@/lib/inventory/filtros-estoque";
+import { filtrosDaTela, rotuloPeriodoEntrada } from "@/lib/inventory/filtros-estoque";
+import { descreverFiltros } from "@/lib/mesa/filtros";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
@@ -29,6 +30,7 @@ import { FiltrosVeiculos } from "./veiculos/FiltrosVeiculos";
 import { VeiculoCardMobile } from "./veiculos/VeiculoCardMobile";
 import { BulkMarcarRepasseModal } from "./repasses/BulkMarcarRepasseModal";
 import { ConfigurarRelatorioEstoqueModal } from "./veiculos/ConfigurarRelatorioEstoqueModal";
+import { GerarRodadaModal } from "./mesa/GerarRodadaModal";
 import { particionarParaBulkSubir } from "@/lib/repasses/bulk";
 import { showInfoToast, showSuccessToast } from "./ui/Toast";
 
@@ -48,6 +50,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   const excel = useExcelConsolidado();
   const [bulkVeiculos, setBulkVeiculos] = useState<VeiculoParsed[] | null>(null);
   const [relatorioCustomOpen, setRelatorioCustomOpen] = useState(false);
+  const [mesaOpen, setMesaOpen] = useState(false);
 
   const {
     isHydrated,
@@ -300,6 +303,13 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
                 disabled: !excel.disponivel || excel.gerando,
                 onSelect: () => excel.gerar(),
               },
+              {
+                label: "Relatório da mesa",
+                description: "Excel p/ gerente e diretor preencherem Mínimo e Compre por",
+                selo: "novo",
+                separadorAntes: true,
+                onSelect: () => setMesaOpen(true),
+              },
             ]}
           />
           <button
@@ -528,6 +538,29 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         }
         periodoEntrada={rotuloPeriodoEntrada(dataEntradaDe, dataEntradaAte)}
       />
+
+      {mesaOpen && (
+        <GerarRodadaModal
+          open={mesaOpen}
+          onClose={() => setMesaOpen(false)}
+          veiculos={filtered.map((v) => ({
+            ...v,
+            empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
+            fipe: fipePorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
+          }))}
+          filtros={descreverFiltros({
+            filtros: filtrosDaTela({
+              filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
+              filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+              anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
+              idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
+            }),
+            status: statusFiltro,
+            lojaNome: filtroLoja === "all" ? null : lojas[Number(filtroLoja)]?.nome?.trim() || `Loja ${filtroLoja}`,
+            prioridadeFord: modoPrioridade != null,
+          })}
+        />
+      )}
     </div>
   );
 }

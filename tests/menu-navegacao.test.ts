@@ -35,6 +35,8 @@ describe("menu lateral enxuto", () => {
   it("grupo fica ativo (e abre por padrão) quando um filho está ativo", () => {
     assert.equal(grupoAtivo(grupo("repasses"), "/repasses/anuncio"), true);
     assert.equal(grupoAtivo(grupo("repasses"), "/conferencia-auto-avaliar"), true);
+    assert.equal(grupoAtivo(grupo("repasses"), "/mesa/14/publicar"), true);
+    assert.deepEqual(grupo("repasses").filhos.map((f) => f.href), ["/repasses", "/mesa", "/conferencia-auto-avaliar"]);
     assert.equal(grupoAtivo(grupo("repasses"), "/veiculos"), false);
   });
 
@@ -79,7 +81,7 @@ describe("atalhos do Ctrl+K", () => {
       rotas,
       [
         "/", "/analise", "/chat", "/configuracoes", "/conferencia-auto-avaliar", "/insights", "/leads",
-        "/lojas", "/repasses", "/upload", "/veiculos", "/vendas", "/vendas-usados-matriz",
+        "/lojas", "/mesa", "/repasses", "/upload", "/veiculos", "/vendas", "/vendas-usados-matriz",
       ].sort(),
     );
     assert.equal(rotas.includes("/historico"), false);
