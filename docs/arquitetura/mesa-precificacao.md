@@ -116,8 +116,8 @@ UNIQUE (`conferencia_id`, `item_id`).
 
 - `mesa_decisao_vigente`: `mesa_decisao WHERE vigente`.
 - `mesa_rodada_resumo` (`security_invoker = on`, conforme a 012): por rodada, `total_itens`, `decididos` (os dois valores preenchidos), `incompletos`, `publicados`, `pendentes_publicacao`, `ultima_conferencia_em`, `divergencias_abertas` e o **status derivado**:
-  `cancelada` › `conferida` (há conferência e 0 divergências abertas) › `publicada` (decididos > 0 e pendentes = 0) › `decidida` (decididos > 0) › `gerada`.
-- **RLS:** em todas as tabelas `mesa_*`, o padrão do projeto, policy `authenticated_all_access` com `(select auth.uid()) is not null` (forma da 054). O `cerebro_leitor` (051) **não** recebe GRANT na Fatia 1; isso vem na Fatia 4.
+  `cancelada` › `aguardando_planilha` (nenhum upload) › `conferida` (há conferência e 0 divergências não explicadas na última) › `publicada` (decididos > 0 e pendentes = 0) › `publicando` (algum publicado) › `decidida`. Os nomes seguem os estados do mockup da Uma (o antigo `gerada` virou `aguardando_planilha`). A view também expõe `divergencias_total` e `pode_excluir`.
+- **RLS:** em todas as tabelas `mesa_*`, o padrão do projeto, policy `authenticated_all_access` com `(select auth.uid()) is not null` (forma da 054). O `cerebro_leitor` (051) recebe **SELECT** nas 6 tabelas e nas 2 views já na Fatia 1, com a policy `cerebro_leitor_select` (pedido do Marcos, para os agentes lerem as decisões). Escrita e EXECUTE nas RPCs, nunca.
 
 ### 1.7 RPCs (todas `SECURITY INVOKER`, JSONB in/out, uma transação)
 
@@ -129,6 +129,7 @@ UNIQUE (`conferencia_id`, `item_id`).
 | `mesa_registrar_conferencia(p jsonb)` | INSERT conferência + itens | Pelo `arquivo_sha256` + `rodada_id`: o mesmo arquivo na mesma rodada devolve a conferência existente |
 | `mesa_explicar_divergencia(p_conf_item_id, p_texto)` | Grava `explicacao` e `explicado_em` | Natural |
 | `mesa_cancelar_rodada(p_rodada_id, p_motivo)` | Grava `cancelada_em` | Natural |
+| `mesa_excluir_rodada(p_rodada_id)` | DELETE físico da rodada e dos itens, **só** enquanto `aguardando_planilha` (sem upload, sem conferência, não cancelada). Depois disso, só cancelar | Rodada inexistente devolve `excluida: false` |
 
 ## 2. Geração do XLSX
 
@@ -304,10 +305,32 @@ Runner do projeto: `node --import tsx --test tests/*.test.ts`.
 4. `tsc` e lint limpos, sem `any`, imports com `@/`.
 5. `/veiculos` sem mudança visual além do item de menu aprovado.
 
+## Decisões aprovadas (Marcos, 09/12/2026)
+
+| # | Decisão | Efeito |
+|---|---|---|
+| A1 | Coluna de custo da planilha = **"Custo Real (Entrada − Valoriza)"**, o `custo_real` do site (`calcularCustoReal`), mais a coluna **"Valoriza (ganhos indiretos)"** ao lado. | Fecha o ponto em aberto 1 da seção 7. `mesa_rodada_item.custo_real` e `valoriza` guardam os dois; os limites da 3.4 usam `custo_real`. |
+| A2 | Item **"Relatório da mesa"** no menu **"Relatório gerencial"** do Estoque, como no mockup. | Seção 5 sem mudança. |
+| A3 | Publicação com **um carro em destaque** (card de foco + fila), como no mockup. | Tela `/mesa/[rodada]/publicar`. |
+| A4 | Limites de aviso e bloqueio **como propostos na 3.4**, calibráveis depois da 1ª rodada. | `src/lib/mesa/limites.ts`; os números vão gravados em `mesa_upload.limites`. |
+| A5 | Ordem no formulário do Auto Avaliar: **Placa → Mínimo → Compre por → Anúncio**. Copiar Mínimo e Compre por **só dígitos**. | Card da 4.1. |
+| A6 | Rodada só pode ser **excluída** enquanto estiver **"aguardando planilha"**. Depois, só cancelar. | RPC `mesa_excluir_rodada` e guardas de DELETE na 057 (seção 1.7). |
+| A7 | `cerebro_leitor` com **SELECT** nas tabelas e views da mesa já na Fatia 1; escrita nunca. | Grants da 057 (seção 1.6). |
+
+## Registro da Dara (migration 057)
+
+- Arquivo: `supabase/migrations/057_mesa_precificacao.sql` (a 055 existe e ainda não foi aplicada em produção; a 057 não depende dela nem da 056).
+- Dinheiro em `numeric(12,2)`, padrão do repo; as RPCs arredondam ao centavo e só aceitam número JSON (parse BR no client).
+- `valoriza` e `custo_real` do item **sem** `CHECK >= 0`: são snapshot fiel do NBS, e um valor estranho não pode travar a geração da rodada.
+- `mesa_conferencia` e `mesa_conferencia_item` também ficaram append-only (só `explicacao`/`explicado_em` mudam), e TRUNCATE foi revogado (pula os triggers).
+- `mesa_aplicar_decisoes`: item sem vigente com linha vazia não grava nada. Mudança só de observação grava versão nova.
+- Validada em PGlite (Postgres 17): aplicada 2x, RPCs idempotentes, guardas, RLS e grants de `anon`/`authenticated`/`cerebro_leitor`. Guarda estática em `tests/mesa-migration-057.test.ts`.
+- `002_complete_schema.sql` não muda: ele cobre só o núcleo (estoque/vendas), e as features (repasses, leads, sync_log, cérebro) vivem só nas migrations numeradas.
+
 ## 7. Pontos em aberto
 
-1. **"Custo real sem valoriza"** no papel é `custo_real` (Entrada − Valoriza) ou `valor_aquisicao` (custo de entrada)? Com a coluna Valoriza ao lado, o mais provável é Entrada. **Confirmar com o Marcos antes do Dex**: muda a coluna do XLSX e a base dos limites (a proposta usa `custo_real`).
-2. **Limites da 3.4:** valores propostos, a calibrar na 1ª rodada (aberto 1 do PRD).
+1. ~~"Custo real sem valoriza"~~ **Resolvido (A1):** é o `custo_real` (Entrada − Valoriza).
+2. **Limites da 3.4:** aprovados como propostos (A4), a calibrar na 1ª rodada (aberto 1 do PRD).
 3. **Conferência integrada ao import existente** (`/repasses/importar` mostra "Mesa: 3 divergências"): fica para depois da 1ª rodada real.
 4. **Google Sheets / LibreOffice:** fora do critério. Se o Excel circular por um deles (aberto 2 do PRD), refazer o teste de fixtures.
 5. **Spike 2.3:** se o Excel Online recusar ordenação com proteção leve, cair para "sem proteção". A decisão é do Dex, com base no arquivo real, e deve ser registrada aqui.
