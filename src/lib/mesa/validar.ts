@@ -11,6 +11,7 @@ import { formatInt } from "@/lib/utils";
 import { LIMITES_MESA, type LimitesMesa } from "@/lib/mesa/limites";
 import type { LinhaArquivo, LinhaCasada, ValorLido } from "@/lib/mesa/parser-upload";
 import { centavos, type DecisaoVigente, type ItemRodada } from "@/lib/mesa/tipos";
+import { normalizarPlaca } from "@/lib/utils/placa";
 
 export type NivelOcorrencia = "info" | "aviso" | "bloqueio";
 export type NivelLinha = "bloqueio" | "aviso" | "sem_decisao" | "ok";
@@ -33,6 +34,8 @@ export type CodigoValidacao =
   | "EM_RODADA_MAIS_NOVA"
   | "DUPLICADO"
   | "ID_PLACA_NAO_CONFEREM"
+  | "PLACA_CONFERENCIA_DIVERGE"
+  | "PLACA_CONFERENCIA_VAZIA"
   | "OBSERVACAO_LONGA"
   | "INCOMPLETO"
   | "VAZIO"
@@ -59,6 +62,11 @@ export type EntradaValidacao = {
   contexto: ContextoAtual | null;
   duplicado?: { linhas: number[]; iguais: boolean } | null;
   conflitoIdPlaca?: boolean;
+  /**
+   * "Placa (conferência)" lida na linha. `undefined` = coluna ausente (sem
+   * checagem); `null` = célula vazia.
+   */
+  placaConferencia?: string | null;
 };
 
 export type ResultadoValidacao = {
@@ -119,6 +127,17 @@ export function validarDecisao(e: EntradaValidacao, lim: LimitesMesa = LIMITES_M
   }
   if (e.conflitoIdPlaca) {
     add("ID_PLACA_NAO_CONFEREM", "bloqueio", "ID e placa não conferem (linha colada por cima?)");
+  }
+  if (e.placaConferencia !== undefined && !vazio) {
+    if (e.placaConferencia == null) {
+      add("PLACA_CONFERENCIA_VAZIA", "aviso", "\"Placa (conferência)\" vazia: confira se os valores são deste carro");
+    } else if (normalizarPlaca(e.placaConferencia) !== normalizarPlaca(e.item.placa)) {
+      add(
+        "PLACA_CONFERENCIA_DIVERGE",
+        "bloqueio",
+        `"Placa (conferência)" diz ${e.placaConferencia}, mas a linha é de ${e.item.placa}. Ordenaram só parte das colunas? Os valores podem ser de outro carro: redigite aqui ou não aplique`,
+      );
+    }
   }
   if (e.duplicado) {
     const onde = `linhas ${e.duplicado.linhas.join(" e ")}`;

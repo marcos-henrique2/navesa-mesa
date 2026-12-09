@@ -42,6 +42,8 @@ export const ROTULOS_MESA = {
   placa: "Placa",
   minimo: "Mínimo (R$)",
   compre: "Compre por (R$)",
+  /** Placa repetida à direita de Compre por: denuncia ordenação de só parte das colunas. */
+  placaConferencia: "Placa (conferência)",
   observacao: "Observação",
 } as const;
 
@@ -52,6 +54,8 @@ const COR = {
 } as const;
 
 const FMT_REAIS = '"R$ "#,##0';
+/** Aplicado por formatação condicional só quando o valor tem centavos. */
+const FMT_REAIS_CENTAVOS = '"R$ "#,##0.00';
 
 /** Rótulo do catálogo do estoque (mesmo texto do Relatório customizado). */
 function rotulo(key: ColunaKey): string {
@@ -82,6 +86,14 @@ const COLUNAS_FIXAS: readonly ColunaMesa[] = [
   col("valoriza", rotulo("valoriza"), "moeda", (i) => i.valoriza),
 ];
 
+/** Coluna de controle visível, logo depois de Compre por (QA M5). */
+const COLUNA_PLACA_CONFERENCIA: ColunaMesa = col(
+  "mesa_placa_conferencia",
+  ROTULOS_MESA.placaConferencia,
+  "texto",
+  (i) => i.placa,
+);
+
 /**
  * Extras opcionais (só leitura), entre Valoriza e Mínimo. Só entram campos que
  * o snapshot guarda: "Baixar de novo" precisa reproduzir o arquivo sem o estoque.
@@ -100,7 +112,7 @@ export type ExtraMesaKey = (typeof COLUNAS_EXTRAS_MESA)[number]["key"];
 
 /** Catálogo da mesa para o motor genérico (key → getter sobre o snapshot). */
 export const CATALOGO_MESA: ReadonlyMap<string, ColunaMesa> = new Map(
-  [...COLUNAS_FIXAS, ...COLUNAS_EXTRAS_MESA].map((c) => [c.key, c]),
+  [...COLUNAS_FIXAS, ...COLUNAS_EXTRAS_MESA, COLUNA_PLACA_CONFERENCIA].map((c) => [c.key, c]),
 );
 
 /** Rótulos das colunas fixas visíveis (para o modal). */
@@ -108,6 +120,7 @@ export const ROTULOS_FIXOS_VISIVEIS: readonly string[] = [
   ...COLUNAS_FIXAS.filter((c) => c.key !== "mesa_id" && c.key !== "mesa_chassi").map((c) => c.label),
   ROTULOS_MESA.minimo,
   ROTULOS_MESA.compre,
+  ROTULOS_MESA.placaConferencia,
 ];
 
 export type OpcoesDefMesa = {
@@ -125,6 +138,7 @@ export function construirDefMesa(opcoes: OpcoesDefMesa = {}): RelatorioDef {
     ),
     { tipo: "branco", label: ROTULOS_MESA.minimo, corFundo: COR.editavelBg },
     { tipo: "branco", label: ROTULOS_MESA.compre, corFundo: COR.editavelBg },
+    { tipo: "catalogo", key: COLUNA_PLACA_CONFERENCIA.key },
     ...(opcoes.incluirObservacao
       ? [{ tipo: "branco", label: ROTULOS_MESA.observacao, corFundo: COR.editavelBg } as ColunaSaida]
       : []),
@@ -244,12 +258,30 @@ export async function montarWorkbookMesa(
         formulae: [0, LIMITES_MESA.valorMaximoExcel],
         showInputMessage: true,
         promptTitle: "Valor em reais",
-        prompt: "Só números, sem centavos (ex.: 45000). Vazio = sem decisão.",
+        prompt: "Só números (ex.: 45000). Centavos aparecem se digitados. Vazio = sem decisão.",
         showErrorMessage: true,
         errorStyle: "stop",
         errorTitle: "Valor inválido",
         error: "Digite o valor em reais, só números (ex.: 45000)",
       };
+    }
+  }
+
+  // Centavos visíveis só quando existem: 45000 → "R$ 45.000"; 45000,5 → "R$ 45.000,50".
+  if (ultima >= primeira) {
+    for (const c of [colMin, colCompre]) {
+      const letra = ws.getColumn(c).letter;
+      ws.addConditionalFormatting({
+        ref: `${letra}${primeira}:${letra}${ultima}`,
+        rules: [
+          {
+            type: "expression",
+            priority: 1,
+            formulae: [`AND(ISNUMBER(${letra}${primeira}),MOD(${letra}${primeira},1)<>0)`],
+            style: { numFmt: FMT_REAIS_CENTAVOS },
+          },
+        ],
+      });
     }
   }
 

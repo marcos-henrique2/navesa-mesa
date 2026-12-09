@@ -153,8 +153,12 @@ describe("XLSX da mesa: arquivo gerado", () => {
     assert.deepEqual(cab.slice(1), [
       "ID", "Chassi", "Placa", "Modelo", "Ano/Modelo", "KM", "Dias parado",
       "Custo Real (Entrada − Valoriza)", "Valoriza (ganhos indiretos)",
-      ROTULOS_MESA.minimo, ROTULOS_MESA.compre, ROTULOS_MESA.observacao,
+      ROTULOS_MESA.minimo, ROTULOS_MESA.compre, ROTULOS_MESA.placaConferencia, ROTULOS_MESA.observacao,
     ]);
+    // Coluna de controle visível com a placa repetida (QA M5).
+    const cConf = coluna(ws, ROTULOS_MESA.placaConferencia);
+    assert.equal(ws.getColumn(cConf).hidden, false);
+    assert.equal(ws.getRow(4).getCell(cConf).value, ws.getRow(4).getCell(coluna(ws, "Placa")).value);
     assert.equal(ws.rowCount, 3 + ITENS.length);
     assert.match(String(ws.getRow(2).getCell(1).value), /Rodada R014 · gerada 09\/12\/2026 08:40/);
     // Custo real ao centavo (o arredondamento é só formato de exibição).
@@ -168,7 +172,7 @@ describe("XLSX da mesa: arquivo gerado", () => {
   it("extras entram entre Valoriza e Mínimo", async () => {
     const wb = await montarWorkbookMesa(CAB, construirDefMesa({ extras: ["fipe", "cor_externa"] }), ITENS);
     const cab = (dados(wb).getRow(3).values as ExcelJS.CellValue[]).slice(1);
-    assert.deepEqual(cab.slice(8), ["Valoriza (ganhos indiretos)", "Cor", "FIPE", ROTULOS_MESA.minimo, ROTULOS_MESA.compre]);
+    assert.deepEqual(cab.slice(8), ["Valoriza (ganhos indiretos)", "Cor", "FIPE", ROTULOS_MESA.minimo, ROTULOS_MESA.compre, ROTULOS_MESA.placaConferencia]);
   });
 
   it("aceita só .xlsx até 5 MB", () => {
@@ -380,5 +384,91 @@ describe("XLSX da mesa: edição simulada → parser", () => {
   it("bytes que não são xlsx: ilegível, sem lançar", async () => {
     const r = await lerArquivoMesa(new TextEncoder().encode("isto não é um xlsx"));
     assert.deepEqual(r, { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL" } });
+  });
+});
+
+describe("XLSX da mesa: correções do QA", () => {
+  it("M5: ordenar só Mínimo/Compre por/Placa (conferência) é bloqueado na linha", async () => {
+    const wb = await gerar();
+    const ws = dados(wb);
+    preencher(ws, "ABC1D23", 45000, 47000);
+    preencher(ws, "QWE-4R56", 60000, 62000);
+    preencher(ws, "RTY7U89", 125000, 130000);
+    // Seleção só das colunas amarelas + controle, ordenada por Mínimo decrescente:
+    const cMin = coluna(ws, ROTULOS_MESA.minimo);
+    const cCompre = coluna(ws, ROTULOS_MESA.compre);
+    const cConf = coluna(ws, ROTULOS_MESA.placaConferencia);
+    const bloco = [4, 5, 6].map((r) => [cMin, cCompre, cConf].map((c) => ws.getRow(r).getCell(c).value));
+    bloco.sort((a, b) => Number(b[0]) - Number(a[0]));
+    bloco.forEach((vals, i) => [cMin, cCompre, cConf].forEach((c, j) => (ws.getRow(4 + i).getCell(c).value = vals[j])));
+
+    const r = await parse(wb);
+    assert.equal(r.temPlacaConferencia, true);
+    const { casadas } = casarLinhas(r.linhas, ITENS);
+    const porItem = new Map(casadas.map((l) => [l.itemId, l]));
+    const { validarDecisao } = await import("@/lib/mesa/validar");
+    const res = (id: number) => {
+      const l = porItem.get(id)!;
+      const it = ITENS.find((x) => x.id === id)!;
+      return validarDecisao({ item: it, minimo: l.minimo, compre: l.compre, observacao: null, vigente: null, contexto: null, placaConferencia: l.placaConferencia });
+    };
+    // ABC1D23 (1ª linha) recebeu os valores do RTY7U89: bloqueado, com mensagem clara.
+    const r101 = res(101);
+    assert.equal(r101.nivel, "bloqueio");
+    const msg = r101.ocorrencias.find((o) => o.codigo === "PLACA_CONFERENCIA_DIVERGE");
+    assert.ok(msg);
+    assert.match(msg.mensagem, /RTY7U89.*ABC1D23/);
+    // Linha do meio (QWE-4R56) continua com os próprios valores: sem bloqueio de conferência.
+    assert.ok(!res(102).ocorrencias.some((o) => o.codigo === "PLACA_CONFERENCIA_DIVERGE"));
+  });
+
+  it("M5: placa de conferência com hífen/minúscula é a mesma placa", async () => {
+    const { validarDecisao } = await import("@/lib/mesa/validar");
+    const r = validarDecisao({
+      item: ITENS[1], minimo: { tipo: "ok", valor: 60000 }, compre: { tipo: "ok", valor: 62000 },
+      observacao: null, vigente: null, contexto: null, placaConferencia: "qwe4r56",
+    });
+    assert.ok(!r.ocorrencias.some((o) => o.codigo.startsWith("PLACA_CONFERENCIA")));
+    const vazia = validarDecisao({ ...{ item: ITENS[1], minimo: { tipo: "ok" as const, valor: 60000 }, compre: { tipo: "ok" as const, valor: 62000 } }, observacao: null, vigente: null, contexto: null, placaConferencia: null });
+    assert.ok(vazia.ocorrencias.some((o) => o.codigo === "PLACA_CONFERENCIA_VAZIA" && o.nivel === "aviso"));
+  });
+
+  it("M2: duas abas com o cabeçalho da mesa → VARIAS_ABAS; com a aba escolhida, lê aquela", async () => {
+    const wb = await gerar();
+    preencher(dados(wb), "ABC1D23", 45000, 47000);
+    const copia = wb.addWorksheet("Mesa (2)");
+    dados(wb).eachRow((row, n) => {
+      copia.getRow(n).values = row.values as ExcelJS.CellValue[];
+    });
+    copia.getRow(4).getCell(coluna(copia, ROTULOS_MESA.minimo)).value = 99000;
+    const buf = new Uint8Array((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+
+    const r = await lerArquivoMesa(buf);
+    assert.equal(r.ok, false);
+    assert.ok(!r.ok && r.erro.codigo === "VARIAS_ABAS");
+    assert.deepEqual(!r.ok && r.erro.codigo === "VARIAS_ABAS" ? r.erro.abas : [], [ABA_DADOS_MESA, "Mesa (2)"]);
+
+    const escolhida = await lerArquivoMesa(buf, { aba: "Mesa (2)" });
+    assert.ok(escolhida.ok);
+    assert.equal(escolhida.aba, "Mesa (2)");
+    assert.deepEqual(valores(escolhida.linhas[0]), [99000, 47000]);
+  });
+
+  it("LOW 3: Mínimo/Compre por mostram centavos só quando existem (formatação condicional)", async () => {
+    const wb = await montarWorkbookMesa(CAB, construirDefMesa(), ITENS);
+    const ws = dados(wb);
+    const cf = (ws as unknown as { conditionalFormattings: { ref: string; rules: { type: string; formulae: string[]; style: { numFmt?: string } }[] }[] }).conditionalFormattings;
+    for (const rotulo of [ROTULOS_MESA.minimo, ROTULOS_MESA.compre]) {
+      const letra = ws.getColumn(coluna(ws, rotulo)).letter;
+      const regra = cf.find((c) => c.ref === `${letra}4:${letra}6`);
+      assert.ok(regra, rotulo);
+      assert.equal(regra.rules[0].style.numFmt, '"R$ "#,##0.00');
+      assert.ok(regra.rules[0].formulae[0].includes(`MOD(${letra}4,1)<>0`), regra.rules[0].formulae[0]);
+      assert.equal(ws.getRow(4).getCell(coluna(ws, rotulo)).numFmt, '"R$ "#,##0');
+    }
+    // Sobrevive à gravação (dxf com numFmt) e o valor com centavos volta ao centavo.
+    preencher(ws, "ABC1D23", 45000.5, 47000);
+    const r = await parse(await reabrir(wb));
+    assert.deepEqual(valores(r.linhas[0]), [45000.5, 47000]);
   });
 });

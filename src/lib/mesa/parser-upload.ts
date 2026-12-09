@@ -3,7 +3,9 @@
  * bytes e devolve as linhas lidas; quem decide o que fazer é `validar.ts`.
  *
  * - A aba de dados é achada pelo CABEÇALHO (Placa + Mínimo + Compre por nas 10
- *   primeiras linhas da primeira aba visível), não pelo nome nem pela posição.
+ *   primeiras linhas de uma aba visível), não pelo nome nem pela posição. Se
+ *   MAIS DE UMA aba tiver o cabeçalho (cópia da aba?), o parser não escolhe:
+ *   devolve `VARIAS_ABAS` e a tela pede qual usar (`opcoes.aba`).
  *   As colunas também são achadas pelo rótulo: mover coluna não quebra.
  * - A marca da rodada vem da aba `_mesa`; sem ela, de `workbook.keywords`; sem
  *   ela, da linha de meta ("Rodada R014").
@@ -30,6 +32,8 @@ export type LinhaArquivo = {
   id: number | null;
   placa: string | null;
   chassi: string | null;
+  /** "Placa (conferência)" da mesma linha; null = vazia ou coluna ausente. */
+  placaConferencia: string | null;
   minimo: ValorLido;
   compre: ValorLido;
   observacao: string | null;
@@ -46,7 +50,8 @@ export type ErroArquivoMesa =
   | { codigo: "ARQUIVO_GRANDE_DEMAIS"; bytes: number }
   | { codigo: "LINHAS_DEMAIS"; linhas: number }
   | { codigo: "ARQUIVO_ILEGIVEL" }
-  | { codigo: "SEM_CABECALHO"; faltando: string[] };
+  | { codigo: "SEM_CABECALHO"; faltando: string[] }
+  | { codigo: "VARIAS_ABAS"; abas: string[] };
 
 export type ArquivoLido =
   | {
@@ -55,6 +60,7 @@ export type ArquivoLido =
       marca: MarcaRodada | null;
       temColunaId: boolean;
       temObservacao: boolean;
+      temPlacaConferencia: boolean;
       linhas: LinhaArquivo[];
     }
   | { ok: false; erro: ErroArquivoMesa };
@@ -68,13 +74,14 @@ export function normalizarRotulo(s: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
-type ChaveColuna = "id" | "chassi" | "placa" | "minimo" | "compre" | "observacao";
+type ChaveColuna = "id" | "chassi" | "placa" | "placaConferencia" | "minimo" | "compre" | "observacao";
 
 function chaveDoRotulo(rotulo: string): ChaveColuna | null {
   const n = normalizarRotulo(rotulo);
   if (n === "id") return "id";
   if (n === "chassi") return "chassi";
   if (n === "placa") return "placa";
+  if (n.startsWith("placaconf")) return "placaConferencia";
   if (n.startsWith("minimo")) return "minimo";
   if (n.startsWith("comprepor")) return "compre";
   if (n.startsWith("observacao")) return "observacao";
@@ -100,6 +107,8 @@ export function mensagemErroArquivoMesa(e: ErroArquivoMesa): string {
       return "Não consegui abrir esse Excel. Salve de novo como .xlsx ou digite os valores aqui.";
     case "SEM_CABECALHO":
       return `Não achei a coluna ${e.faltando.join(", ")}. Alguém pode ter apagado o cabeçalho ou copiado os dados para um arquivo novo. Use o arquivo original ou digite os valores aqui.`;
+    case "VARIAS_ABAS":
+      return `O arquivo tem ${e.abas.length} abas com as colunas da mesa (${e.abas.map((a) => `"${a}"`).join(", ")}). Escolha qual aba usar.`;
   }
 }
 
@@ -234,7 +243,10 @@ function acharCabecalho(ws: ExcelJS.Worksheet): { achado: Cabecalho | null; melh
 }
 
 /** Lê o XLSX preenchido. Nunca lança: falha vira `{ ok: false, erro }`. */
-export async function lerArquivoMesa(buffer: ArrayBuffer | Uint8Array): Promise<ArquivoLido> {
+export async function lerArquivoMesa(
+  buffer: ArrayBuffer | Uint8Array,
+  opcoes: { aba?: string } = {},
+): Promise<ArquivoLido> {
   const wb = new ExcelJS.Workbook();
   try {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -244,15 +256,20 @@ export async function lerArquivoMesa(buffer: ArrayBuffer | Uint8Array): Promise<
   }
 
   const visiveis = wb.worksheets.filter((w) => w.state === "visible" && w.name !== ABA_OCULTA_MESA);
-  let dados: { ws: ExcelJS.Worksheet; cab: Cabecalho } | null = null;
+  const candidatas: { ws: ExcelJS.Worksheet; cab: Cabecalho }[] = [];
   let melhor: Cabecalho | null = null;
   for (const ws of visiveis) {
     const r = acharCabecalho(ws);
-    if (r.achado) {
-      dados = { ws, cab: r.achado };
-      break;
-    }
-    if (r.melhor && (!melhor || r.melhor.colunas.size > melhor.colunas.size)) melhor = r.melhor;
+    if (r.achado) candidatas.push({ ws, cab: r.achado });
+    else if (r.melhor && (!melhor || r.melhor.colunas.size > melhor.colunas.size)) melhor = r.melhor;
+  }
+  let dados: { ws: ExcelJS.Worksheet; cab: Cabecalho } | null = null;
+  if (opcoes.aba != null) {
+    dados = candidatas.find((c) => c.ws.name === opcoes.aba) ?? null;
+  } else if (candidatas.length > 1) {
+    return { ok: false, erro: { codigo: "VARIAS_ABAS", abas: candidatas.map((c) => c.ws.name) } };
+  } else {
+    dados = candidatas[0] ?? null;
   }
   if (!dados) {
     const tem = melhor?.colunas ?? new Map<ChaveColuna, number>();
@@ -281,12 +298,14 @@ export async function lerArquivoMesa(buffer: ArrayBuffer | Uint8Array): Promise<
     const placa = placaTxt && placaTxt !== "—" ? placaTxt : null;
     const chassiTxt = texto(cel(row, "chassi"));
     const chassi = chassiTxt && chassiTxt !== "—" ? chassiTxt.toUpperCase() : null;
+    const placaConfTxt = texto(cel(row, "placaConferencia"));
+    const placaConferencia = placaConfTxt && placaConfTxt !== "—" ? placaConfTxt : null;
     const minimo = lerValorCelula(cel(row, "minimo"));
     const compre = lerValorCelula(cel(row, "compre"));
     const observacao = texto(cel(row, "observacao"));
     // Linha em branco: ignorada em silêncio.
     if (id == null && !placa && !chassi && minimo.tipo === "vazio" && compre.tipo === "vazio" && !observacao) continue;
-    linhas.push({ linha: r, id, placa, chassi, minimo, compre, observacao });
+    linhas.push({ linha: r, id, placa, chassi, placaConferencia, minimo, compre, observacao });
   }
 
   return {
@@ -295,6 +314,7 @@ export async function lerArquivoMesa(buffer: ArrayBuffer | Uint8Array): Promise<
     marca,
     temColunaId: col.has("id"),
     temObservacao: col.has("observacao"),
+    temPlacaConferencia: col.has("placaConferencia"),
     linhas,
   };
 }

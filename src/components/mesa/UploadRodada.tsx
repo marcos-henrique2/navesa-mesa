@@ -24,7 +24,7 @@ import {
   RotateCcw,
   UploadCloud,
 } from "lucide-react";
-import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { retirarArquivoPendente, sha256Hex } from "@/lib/mesa/arquivo";
 import { valorParaCopia } from "@/lib/mesa/copiar";
@@ -66,6 +66,8 @@ type LinhaEdit = {
   excluida: boolean;
   duplicado: { linhas: number[]; iguais: boolean; alternativas: LinhaArquivo[] } | null;
   conflitoIdPlaca: boolean;
+  /** "Placa (conferência)" da linha; undefined = coluna ausente/manual (sem checagem). */
+  placaConferencia: string | null | undefined;
 };
 
 type InfoArquivo = {
@@ -80,7 +82,7 @@ type InfoArquivo = {
   foraDoArquivo: number;
 };
 
-type ErroArquivo = { mensagem: string; outraRodada?: number | null };
+type ErroArquivo = { mensagem: string; outraRodada?: number | null; abas?: { file: File; nomes: string[] } };
 
 const ORDEM_NIVEL: Record<NivelLinha, number> = { bloqueio: 0, aviso: 1, sem_decisao: 2, ok: 3 };
 
@@ -153,6 +155,8 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
         contexto: contexto?.get(l.item.chassi.toUpperCase()) ?? null,
         duplicado: l.duplicado ? { linhas: l.duplicado.linhas, iguais: l.duplicado.iguais } : null,
         conflitoIdPlaca: l.conflitoIdPlaca,
+        // Valor redigitado aqui não veio da linha embaralhada: a conferência não se aplica.
+        placaConferencia: l.minimoTxt !== l.original.minimo || l.compreTxt !== l.original.compre ? undefined : l.placaConferencia,
       }),
     [contexto, dados.vigentes],
   );
@@ -191,7 +195,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
   }
 
   const processarArquivo = useCallback(
-    async (file: File) => {
+    async (file: File, aba?: string) => {
       setErroArquivo(null);
       const fmt = checarArquivoMesa(file.name, file.size);
       if (fmt) {
@@ -202,9 +206,12 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
       setNomeLendo(file.name);
       try {
         const buf = await file.arrayBuffer();
-        const [lido, sha] = await Promise.all([lerArquivoMesa(buf), sha256Hex(buf)]);
+        const [lido, sha] = await Promise.all([lerArquivoMesa(buf, { aba }), sha256Hex(buf)]);
         if (!lido.ok) {
-          setErroArquivo({ mensagem: mensagemErroArquivoMesa(lido.erro) });
+          setErroArquivo({
+            mensagem: mensagemErroArquivoMesa(lido.erro),
+            abas: lido.erro.codigo === "VARIAS_ABAS" ? { file, nomes: lido.erro.abas } : undefined,
+          });
           setModo("escolher");
           return;
         }
@@ -239,6 +246,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
             excluida: false,
             duplicado: dup,
             conflitoIdPlaca: g.some((x) => x.conflitoIdPlaca),
+            placaConferencia: lido.temPlacaConferencia ? primeira.placaConferencia : undefined,
           });
         }
         iniciarResumo(
@@ -277,7 +285,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
     const ls: LinhaEdit[] = dados.itens.map((item) => {
       const v: DecisaoVigente | undefined = dados.vigentes.get(item.id);
       const original = { minimo: txtNum(v?.valor_minimo ?? null), compre: txtNum(v?.valor_compre_por ?? null), obs: v?.observacao ?? "" };
-      return { item, minimoTxt: original.minimo, compreTxt: original.compre, obsTxt: original.obs, original, excluida: false, duplicado: null, conflitoIdPlaca: false };
+      return { item, minimoTxt: original.minimo, compreTxt: original.compre, obsTxt: original.obs, original, excluida: false, duplicado: null, conflitoIdPlaca: false, placaConferencia: undefined };
     });
     iniciarResumo(ls, null, "manual");
   }
@@ -293,6 +301,9 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
 
   function atualizar(id: number, patch: Partial<LinhaEdit>) {
     setLinhas((prev) => prev.map((l) => (l.item.id === id ? { ...l, ...patch } : l)));
+    // Conteúdo mudou → envio novo. Sem isso, uma falha de rede que gravou no
+    // servidor faria a 2ª tentativa (já editada) voltar "já aplicado" com os valores velhos.
+    setChave(crypto.randomUUID());
   }
 
   const paraGravar: DecisaoParaGravar[] = linhas.map((l) => {
@@ -339,6 +350,14 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
         },
         decisoes,
       });
+      if (res.ja_aplicado) {
+        showInfoToast(
+          `Este envio já tinha sido gravado na ${rotuloRodada(r.numero)} (provavelmente na tentativa anterior). Nada foi gravado em dobro.`,
+          { duracaoMs: 8000 },
+        );
+        router.push(`/mesa/${r.numero}/publicar`);
+        return;
+      }
       showSuccessToast(
         res.alteradas === 0
           ? `Nada mudou na ${rotuloRodada(r.numero)} (upload registrado)`
@@ -378,6 +397,16 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
               <Ban className="mt-0.5 h-4 w-4 shrink-0" /> {erroArquivo.mensagem}
             </p>
             <div className="mt-2 flex gap-3 pl-6">
+              {erroArquivo.abas?.nomes.map((nome) => (
+                <button
+                  key={nome}
+                  type="button"
+                  onClick={() => void processarArquivo(erroArquivo.abas!.file, nome)}
+                  className="font-semibold underline"
+                >
+                  Usar a aba &quot;{nome}&quot;
+                </button>
+              ))}
               {erroArquivo.outraRodada != null && (
                 <Link href={`/mesa/${erroArquivo.outraRodada}/upload`} className="font-semibold underline">
                   Abrir {rotuloRodada(erroArquivo.outraRodada)}
@@ -698,7 +727,14 @@ function LinhaResumo({
                         name={`dup-${l.item.id}`}
                         onChange={() => {
                           const original = { minimo: txt(a.minimo), compre: txt(a.compre), obs: a.observacao ?? "" };
-                          onChange({ minimoTxt: original.minimo, compreTxt: original.compre, obsTxt: original.obs, original, duplicado: { ...l.duplicado!, iguais: true } });
+                          onChange({
+                            minimoTxt: original.minimo,
+                            compreTxt: original.compre,
+                            obsTxt: original.obs,
+                            original,
+                            duplicado: { ...l.duplicado!, iguais: true },
+                            placaConferencia: l.placaConferencia === undefined ? undefined : a.placaConferencia,
+                          });
                         }}
                       />
                       Linha {a.linha}: {txt(a.minimo) || "vazio"} / {txt(a.compre) || "vazio"}
