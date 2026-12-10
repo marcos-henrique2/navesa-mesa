@@ -46,6 +46,8 @@ export function FipeBatchRunner() {
       // Persistência falhou em silêncio até aqui: a UI dizia "Pronto" com zero
       // linha gravada. Agora vira erro visível.
       if (r.persistenciaErro) setErro(r.persistenciaErro);
+      // 429 no meio: o que veio foi salvo, mas o resto ficou pra depois.
+      else if (r.interrompidoPorLimite) setErro(r.interrompidoPorLimite);
       // batch atualiza automaticamente via useFipeBatch hook
     } catch (err) {
       setErro(err instanceof Error ? err.message : String(err));

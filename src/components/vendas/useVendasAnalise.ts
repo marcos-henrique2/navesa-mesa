@@ -271,7 +271,8 @@ export function useVendasAnalise() {
         `FIPE atualizado para ${matches} carro${matches === 1 ? "" : "s"}` +
           (naoConfirmados > 0 ? ` · ${naoConfirmados} não confirmada${naoConfirmados === 1 ? "" : "s"}` : "") +
           (semMatch > 0 ? ` · ${semMatch} sem match` : "") +
-          ".",
+          "." +
+          (r.interrompidoPorLimite ? ` Atenção: ${r.interrompidoPorLimite}` : ""),
       );
     } catch (err) {
       setFipeMsg(`Erro ao buscar FIPE: ${err instanceof Error ? err.message : String(err)}`);

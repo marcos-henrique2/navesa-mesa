@@ -52,6 +52,8 @@ export type BatchFipeError = {
     | "modelo-nao-encontrado"
     | "ano-nao-encontrado"
     | "erro-api"
+    /** Não consultado: a rodada parou num 429 antes de chegar neste grupo. Volta na rodada seguinte. */
+    | "limite-taxa"
     | "preco-implausivel"
     | "score-baixo"
     /** Match aceito, mas sem `custo_total` — o guard de plausibilidade não pôde rodar. */
@@ -77,6 +79,14 @@ export type BatchResult = {
    * pode falhar em silêncio — o caller é obrigado a olhar esse campo.
    */
   persistenciaErro: string | null;
+  /**
+   * Preenchido quando a rodada PAROU no meio por limite de taxa da API (429).
+   * O que foi obtido até ali é gravado normalmente; os grupos não processados
+   * entram em `erros` como `erro-api` e voltam na próxima rodada. Opcional pra
+   * não obrigar os construtores de `BatchResult` que não fazem consulta
+   * (override manual, leitura do banco) a carregarem o campo.
+   */
+  interrompidoPorLimite?: string | null;
 };
 
 /** Score mínimo de `findModelos` pra exibir/usar o preço FIPE como referência. */
