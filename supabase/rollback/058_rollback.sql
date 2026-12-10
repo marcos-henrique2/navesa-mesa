@@ -1,5 +1,9 @@
 -- Navesa Mesa — ROLLBACK da 058 (acesso por perfil, fase 1)
 --
+-- ANTES DE TUDO: reverter o deploy do app que lê o papel (proxy por papel, /sem-acesso,
+-- exigirPapel). Sem `perfis` e sem `app_metadata.papel`, o proxy falha fechado e manda
+-- TODO MUNDO, inclusive o Marcos, para /sem-acesso; e `rpc("auth_papel")` passa a dar erro.
+--
 -- ORDEM: se a 059 estiver aplicada, rode ANTES supabase/rollback/059_rollback.sql
 -- (a view veiculos_atual e as policies da 059 dependem dos helpers daqui). Este arquivo
 -- aborta sozinho se ainda houver policy perfil_* fora de `perfis`.

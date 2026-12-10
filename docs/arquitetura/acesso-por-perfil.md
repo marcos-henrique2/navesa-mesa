@@ -109,8 +109,10 @@ Todas: `language sql`, `stable`, `security definer`, `set search_path = ''`, `re
 Padrão de uso nas policies (obrigatório, por performance):
 
 ```sql
-using ( (select auth_is_admin()) or cod_empresa = any((select auth_lojas())) )
+using ( (select auth_is_admin()) or cod_empresa = any((select auth_lojas())::integer[]) )
 ```
+
+O **cast `::integer[]` / `::text[]` é obrigatório** quando a função devolve array: sem ele, `col = any((select fn()))` é lido como `ANY(subquery)` e dá `ERROR 42883: operator does not exist: integer = integer[]`. Com o cast, o plano mostra `cod_empresa = ANY ((InitPlan n).col1)`, avaliado uma vez (conferido com EXPLAIN no remoto em 10/12/2026).
 
 `SECURITY DEFINER` aqui é seguro porque as funções só leem a linha do próprio `auth.uid()` ou derivam dela. Nenhuma aceita parâmetro.
 
@@ -394,4 +396,14 @@ Diferenças em relação ao rascunho do §4:
 - As policies "L" exigem **perfil ativo** (`auth_papel() is not null`), não só estar logado. Assim, um perfil desativado (ou uma conta sem perfil) vê 0 linhas em tudo (falha fechada, T9).
 - Nas funções `mesa_*` e `importar_*` (INVOKER) **não** foi posta a guarda `auth_is_admin()`: o RLS só-admin já barra todas as escritas delas, e reescrever esses corpos longos traria risco sem ganho de segurança. Fica como melhoria opcional.
 - `custos_detalhados` usa o helper `auth_placas_visiveis()` (placas normalizadas das vendas dele).
+- Todas as policies com array usam cast explícito (`(select public.auth_lojas())::integer[]`, `(select public.auth_chassis_visiveis())::text[]`, `(select public.auth_placas_visiveis())::text[]`). Correção do FAIL da Quinn: sem cast, ANY(subquery) → 42883.
+- 058 e 059 começam com uma trava de transação única (mesma do ensaio): se o editor rodasse instrução por instrução, elas param antes de criar qualquer coisa.
+- `fila_disparo_whatsapp` e `marcar_lead_contatado` passam a ter `search_path = public, pg_temp` (o rollback volta ao `public` original).
+
+### 13.1 Limitações conhecidas do escopo (aceitas no piloto)
+
+| # | Situação | Efeito para o vendedor | Por que ficou assim / saída futura |
+|---|---|---|---|
+| L1 | **Histórico × tabelas por chassi.** `veiculos` libera todos os snapshots da loja (D7), mas `cautelar`, `fipe_batch`, `preco_alvo`, `reprecificacao_sugerida`, `veiculos_flags` e `veiculos_origem_cache` usam `auth_chassis_visiveis()` = estoque **atual** da loja ∪ vendas dele | Num snapshot antigo, um carro que saiu da loja (vendido por colega, transferido) aparece em `veiculos`, mas a FIPE, a cautelar, as flags e a origem dele vêm vazias | Abrir essas tabelas para "todo chassi que já passou pela loja" custaria um array com milhares de chassis a cada consulta. Se o histórico precisar desses dados, trocar o helper por um `exists` em `veiculos` com índice `(chassi, cod_empresa)` |
+| L2 | **Placa revendida em `custos_detalhados`.** A tabela só tem `placa` (única) e casa com as vendas do vendedor por placa normalizada | Se a mesma placa foi vendida duas vezes (o carro voltou e foi revendido por um colega), o vendedor vê a linha de custos daquela placa, que pode ser a da venda do colega. Como a placa é única na tabela, existe uma linha só por placa | `custos_detalhados` não tem chassi nem data de venda vinculada ao vendedor. Correção definitiva: gravar `chassi` (ou `venda_id`) em `custos_detalhados` no sync e filtrar por ele |
 

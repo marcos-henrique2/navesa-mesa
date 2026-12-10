@@ -35,13 +35,32 @@
 --   Só leem a linha do próprio auth.uid() ou derivam dela. FALHA FECHADA: sem perfil ou
 --   ativo=false → null / false / '{}'. Dono = postgres (dono das tabelas, BYPASSRLS), então
 --   ler `perfis` dentro do helper não recursa no RLS de `perfis`.
---   Nas policies (059) SEMPRE no formato `(select public.fn())` → InitPlan, 1x por consulta.
+--   Nas policies (059) SEMPRE no formato `(select public.fn())` → InitPlan, 1x por consulta;
+--   com array, cast explícito: `col = any ((select public.auth_lojas())::integer[])` (sem o
+--   cast o parser lê ANY(subquery) e dá 42883 "integer = integer[]").
 --
 -- IDEMPOTENTE: create ... if not exists / create or replace / drop ... if exists.
 -- APLICAÇÃO: o Marcos cola no SQL Editor (roda tudo numa transação).
 --
 -- ROLLBACK: supabase/rollback/058_rollback.sql (só depois do 059_rollback, se a 059 já
 -- tiver sido aplicada: a view veiculos_atual da 059 depende de estoque_snapshot_atual_id).
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- 0. TRAVA DE TRANSAÇÃO ÚNICA
+-- ═════════════════════════════════════════════════════════════════════════════
+-- O seed e a verificação final só desfazem o resto se tudo estiver numa transação. Se o
+-- editor rodasse instrução por instrução, a configuração LOCAL abaixo some no commit da 1ª
+-- instrução, a conferência falha e nada além dela roda.
+select set_config('navesa.m058_txid', txid_current()::text, true);
+
+do $$
+begin
+  if coalesce(current_setting('navesa.m058_txid', true), '') <> txid_current()::text then
+    raise exception '058 ABORTADA: o script não está rodando como uma transação única (rode o arquivo inteiro de uma vez)';
+  end if;
+end
+$$;
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -162,18 +181,18 @@ language sql stable security definer
 set search_path = ''
 as $$
   select case
-    when public.auth_is_admin() then '{}'::text[]
+    when (select public.auth_is_admin()) then '{}'::text[]
     else coalesce((
       select array_agg(distinct c.chassi)
         from (
           select v.chassi
             from public.veiculos v
-           where v.snapshot_id = public.estoque_snapshot_atual_id()
-             and v.cod_empresa = any (public.auth_lojas())
+           where v.snapshot_id = (select public.estoque_snapshot_atual_id())
+             and v.cod_empresa = any ((select public.auth_lojas())::integer[])
           union
           select vd.chassi
             from public.vendas vd
-           where vd.vendedor_codigo = public.auth_vendedor_codigo()
+           where vd.vendedor_codigo = (select public.auth_vendedor_codigo())
         ) c
        where c.chassi is not null
     ), '{}'::text[])
@@ -189,11 +208,11 @@ language sql stable security definer
 set search_path = ''
 as $$
   select case
-    when public.auth_is_admin() then '{}'::text[]
+    when (select public.auth_is_admin()) then '{}'::text[]
     else coalesce((
       select array_agg(distinct regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g'))
         from public.vendas vd
-       where vd.vendedor_codigo = public.auth_vendedor_codigo()
+       where vd.vendedor_codigo = (select public.auth_vendedor_codigo())
          and vd.placa is not null
     ), '{}'::text[])
   end

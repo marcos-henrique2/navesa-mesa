@@ -1,9 +1,9 @@
 -- Navesa Mesa — 059: acesso por perfil, FASE 3 (policies com escopo)
 --
 -- Base: docs/arquitetura/acesso-por-perfil.md §4 e §7 + decisões D1–D11 (§11).
--- PRÉ-REQUISITO: 058 aplicada (perfis + helpers + Marcos admin). Ensaio 059 rodado e
--- 100% PASSOU (supabase/ensaios/059_ensaio.sql). Rollback pronto
--- (supabase/rollback/059_rollback.sql).
+-- PRÉ-REQUISITO: 058 aplicada (perfis + helpers + Marcos admin). Rodar ANTES o ensaio
+-- (supabase/ensaios/059_ensaio.sql) e só aplicar esta migration com 0 FALHOU. Rollback
+-- pronto em supabase/rollback/059_rollback.sql.
 --
 -- O QUE MUDA
 --   1. Em TODAS as tabelas do §4.1: sai `authenticated_all_access` (e as SELECT-only
@@ -53,6 +53,19 @@
 -- 0. PRÉ-CONDIÇÕES
 -- ═════════════════════════════════════════════════════════════════════════════
 
+-- Trava de transação única: se o editor rodasse instrução por instrução, as travas do fim
+-- não conseguiriam desfazer o que veio antes. A configuração LOCAL some no commit de cada
+-- instrução; então a conferência falha e nada além desta linha roda.
+select set_config('navesa.m059_txid', txid_current()::text, true);
+
+do $$
+begin
+  if coalesce(current_setting('navesa.m059_txid', true), '') <> txid_current()::text then
+    raise exception '059 ABORTADA: o script não está rodando como uma transação única (rode o arquivo inteiro de uma vez)';
+  end if;
+end
+$$;
+
 do $$
 declare
   f text;
@@ -83,9 +96,11 @@ $$;
 -- 1. POLICIES POR TABELA (doc §4.1)
 -- ═════════════════════════════════════════════════════════════════════════════
 -- Colunas: tabela · policy antiga · escrita admin? (s/n) · escopo do vendedor (SQL; '' = só admin)
--- Escopos (sempre `(select fn())` → InitPlan, avaliado 1x por consulta; risco R3):
---   E-loja   cod_empresa = any ((select public.auth_lojas()))
---   E-chassi chassi = any ((select public.auth_chassis_visiveis()))
+-- Escopos (sempre `(select fn())` → InitPlan, avaliado 1x por consulta; risco R3).
+-- O CAST é obrigatório: `x = any ((select fn()))` sem cast vira ANY(subquery) e dá
+-- 42883 "integer = integer[]". Com `(select fn())::tipo[]` vira ANY(array) sobre InitPlan.
+--   E-loja   cod_empresa = any ((select public.auth_lojas())::integer[])
+--   E-chassi chassi = any ((select public.auth_chassis_visiveis())::text[])
 --   E-vend   vendedor_codigo = (select public.auth_vendedor_codigo())
 --   L        (select public.auth_papel()) is not null      -- qualquer perfil ATIVO
 
@@ -93,19 +108,19 @@ do $$
 declare
   cfg constant text[][] := array[
     -- estoque / loja
-    ['veiculos',                      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas()))'],
-    ['custos_estoque_detalhado',      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas()))'],
+    ['veiculos',                      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas())::integer[])'],
+    ['custos_estoque_detalhado',      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas())::integer[])'],
     -- por chassi (estoque atual da loja ∪ vendas dele). veiculos_origem_cache NÃO usa
     -- cod_empresa: é a loja de ORIGEM (carro transferido sumiria para a loja atual)
-    ['veiculos_origem_cache',         'authenticated_select',                   'n', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['cautelar',                      'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['fipe_batch',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['preco_alvo',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['reprecificacao_sugerida',       'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
+    ['veiculos_origem_cache',         'authenticated_select',                   'n', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['cautelar',                      'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['fipe_batch',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['preco_alvo',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['reprecificacao_sugerida',       'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
     -- vendas (D2: sem loja; D3: só vendedor_codigo)
     ['vendas',                        'authenticated_all_access',               's', 'vendedor_codigo = (select public.auth_vendedor_codigo())'],
-    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis()))'],
+    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis())::text[])'],
     ['vendedores',                    'authenticated_all_access',               's', 'codigo = (select public.auth_vendedor_codigo())'],
     -- livres para qualquer perfil ativo (metadados / referência)
     ['estoque_snapshots',             'authenticated_all_access',               's', '(select public.auth_papel()) is not null'],
@@ -226,7 +241,9 @@ alter view public.veiculos_atual set (security_invoker = true);
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 3. FUNÇÕES SECURITY DEFINER QUE VAZAVAM (doc §4.3): guarda de admin
 -- ═════════════════════════════════════════════════════════════════════════════
--- Corpo IDÊNTICO ao remoto em 10/12/2026 (pg_get_functiondef), só com a guarda na frente.
+-- Corpo IDÊNTICO ao remoto em 10/12/2026 (pg_get_functiondef), só com a guarda na frente
+-- e search_path com pg_temp explícito por último (higiene de SECURITY DEFINER: sem isso o
+-- pg_temp entra implicitamente ANTES de public). O rollback restaura o original exato.
 -- create or replace preserva o ACL (authenticated + service_role; anon já não tinha).
 
 -- 3.1 fila_disparo_whatsapp: lia leads/telefones ignorando RLS.
@@ -235,7 +252,7 @@ CREATE OR REPLACE FUNCTION public.fila_disparo_whatsapp(p_limite integer DEFAULT
  RETURNS TABLE(lead_id bigint, nome text, telefone_whatsapp text, tipo text, repasse_id bigint, modelo_carro text, qtd_views_carro integer)
  LANGUAGE sql
  STABLE SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'pg_temp'
 AS $function$
   -- 059: só admin (antes qualquer authenticated lia todos os leads por aqui).
   SELECT public.auth_exigir_admin();
@@ -344,7 +361,7 @@ CREATE OR REPLACE FUNCTION public.marcar_lead_contatado(p_lead_id bigint, p_tipo
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE
   v_interesses_marcados INTEGER := 0;
@@ -435,7 +452,7 @@ grant execute on function public.importar_repasse_auto_avaliar(jsonb)         to
 do $$
 declare
   v_sobra      text;
-  v_cer_antes  integer := current_setting('navesa.m059_cerebro_pol')::integer;
+  v_cer_antes  integer := nullif(current_setting('navesa.m059_cerebro_pol', true), '')::integer;
   v_cer_depois integer;
   v_admin_id   uuid;
   v_pg_va      bigint;
@@ -445,6 +462,10 @@ declare
   v_ad_vd      bigint;
   v_ad_ld      bigint;
 begin
+  if v_cer_antes is null then
+    raise exception '059: contagem inicial de cerebro_leitor_select não encontrada (seção 0 não rodou nesta transação)';
+  end if;
+
   -- 5.1 nenhuma policy "qualquer logado" sobrando em public (fora o convite, que é à parte)
   select string_agg(tablename || '.' || policyname, ', ') into v_sobra
     from pg_policies

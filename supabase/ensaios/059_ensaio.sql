@@ -22,6 +22,12 @@
 -- (e-mail ensaio-059-vendedor@exemplo.invalid), com perfil vendedor, loja 71 e o
 -- vendedor_codigo com MAIS vendas na loja 71 (escolhido na hora, ver T0). Tudo desfeito.
 --
+-- SEQUÊNCIAS NÃO VOLTAM COM O ROLLBACK (comportamento normal do Postgres: nextval não é
+-- transacional). Os INSERTs de teste (T5 "default values" nas 11 tabelas, o carro fictício
+-- do T2c, o usuário de teste) consomem números das sequences; depois do ensaio, os próximos
+-- ids de veiculos/vendas/preco_alvo/etc. podem pular alguns valores. Inofensivo: nenhum
+-- código depende de id contíguo. Nenhuma LINHA fica gravada.
+--
 -- A seção "INÍCIO CÓPIA 059 … FIM CÓPIA 059" é cópia literal de
 -- supabase/migrations/059_rls_por_perfil.sql. Se a 059 mudar, refazer a cópia.
 
@@ -193,9 +199,9 @@ $$;
 -- Navesa Mesa — 059: acesso por perfil, FASE 3 (policies com escopo)
 --
 -- Base: docs/arquitetura/acesso-por-perfil.md §4 e §7 + decisões D1–D11 (§11).
--- PRÉ-REQUISITO: 058 aplicada (perfis + helpers + Marcos admin). Ensaio 059 rodado e
--- 100% PASSOU (supabase/ensaios/059_ensaio.sql). Rollback pronto
--- (supabase/rollback/059_rollback.sql).
+-- PRÉ-REQUISITO: 058 aplicada (perfis + helpers + Marcos admin). Rodar ANTES o ensaio
+-- (supabase/ensaios/059_ensaio.sql) e só aplicar esta migration com 0 FALHOU. Rollback
+-- pronto em supabase/rollback/059_rollback.sql.
 --
 -- O QUE MUDA
 --   1. Em TODAS as tabelas do §4.1: sai `authenticated_all_access` (e as SELECT-only
@@ -245,6 +251,19 @@ $$;
 -- 0. PRÉ-CONDIÇÕES
 -- ═════════════════════════════════════════════════════════════════════════════
 
+-- Trava de transação única: se o editor rodasse instrução por instrução, as travas do fim
+-- não conseguiriam desfazer o que veio antes. A configuração LOCAL some no commit de cada
+-- instrução; então a conferência falha e nada além desta linha roda.
+select set_config('navesa.m059_txid', txid_current()::text, true);
+
+do $$
+begin
+  if coalesce(current_setting('navesa.m059_txid', true), '') <> txid_current()::text then
+    raise exception '059 ABORTADA: o script não está rodando como uma transação única (rode o arquivo inteiro de uma vez)';
+  end if;
+end
+$$;
+
 do $$
 declare
   f text;
@@ -275,9 +294,11 @@ $$;
 -- 1. POLICIES POR TABELA (doc §4.1)
 -- ═════════════════════════════════════════════════════════════════════════════
 -- Colunas: tabela · policy antiga · escrita admin? (s/n) · escopo do vendedor (SQL; '' = só admin)
--- Escopos (sempre `(select fn())` → InitPlan, avaliado 1x por consulta; risco R3):
---   E-loja   cod_empresa = any ((select public.auth_lojas()))
---   E-chassi chassi = any ((select public.auth_chassis_visiveis()))
+-- Escopos (sempre `(select fn())` → InitPlan, avaliado 1x por consulta; risco R3).
+-- O CAST é obrigatório: `x = any ((select fn()))` sem cast vira ANY(subquery) e dá
+-- 42883 "integer = integer[]". Com `(select fn())::tipo[]` vira ANY(array) sobre InitPlan.
+--   E-loja   cod_empresa = any ((select public.auth_lojas())::integer[])
+--   E-chassi chassi = any ((select public.auth_chassis_visiveis())::text[])
 --   E-vend   vendedor_codigo = (select public.auth_vendedor_codigo())
 --   L        (select public.auth_papel()) is not null      -- qualquer perfil ATIVO
 
@@ -285,19 +306,19 @@ do $$
 declare
   cfg constant text[][] := array[
     -- estoque / loja
-    ['veiculos',                      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas()))'],
-    ['custos_estoque_detalhado',      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas()))'],
+    ['veiculos',                      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas())::integer[])'],
+    ['custos_estoque_detalhado',      'authenticated_all_access',               's', 'cod_empresa = any ((select public.auth_lojas())::integer[])'],
     -- por chassi (estoque atual da loja ∪ vendas dele). veiculos_origem_cache NÃO usa
     -- cod_empresa: é a loja de ORIGEM (carro transferido sumiria para a loja atual)
-    ['veiculos_origem_cache',         'authenticated_select',                   'n', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['cautelar',                      'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['fipe_batch',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['preco_alvo',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['reprecificacao_sugerida',       'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
-    ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis()))'],
+    ['veiculos_origem_cache',         'authenticated_select',                   'n', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['cautelar',                      'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['fipe_batch',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['preco_alvo',                    'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['reprecificacao_sugerida',       'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
+    ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
     -- vendas (D2: sem loja; D3: só vendedor_codigo)
     ['vendas',                        'authenticated_all_access',               's', 'vendedor_codigo = (select public.auth_vendedor_codigo())'],
-    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis()))'],
+    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis())::text[])'],
     ['vendedores',                    'authenticated_all_access',               's', 'codigo = (select public.auth_vendedor_codigo())'],
     -- livres para qualquer perfil ativo (metadados / referência)
     ['estoque_snapshots',             'authenticated_all_access',               's', '(select public.auth_papel()) is not null'],
@@ -418,7 +439,9 @@ alter view public.veiculos_atual set (security_invoker = true);
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 3. FUNÇÕES SECURITY DEFINER QUE VAZAVAM (doc §4.3): guarda de admin
 -- ═════════════════════════════════════════════════════════════════════════════
--- Corpo IDÊNTICO ao remoto em 10/12/2026 (pg_get_functiondef), só com a guarda na frente.
+-- Corpo IDÊNTICO ao remoto em 10/12/2026 (pg_get_functiondef), só com a guarda na frente
+-- e search_path com pg_temp explícito por último (higiene de SECURITY DEFINER: sem isso o
+-- pg_temp entra implicitamente ANTES de public). O rollback restaura o original exato.
 -- create or replace preserva o ACL (authenticated + service_role; anon já não tinha).
 
 -- 3.1 fila_disparo_whatsapp: lia leads/telefones ignorando RLS.
@@ -427,7 +450,7 @@ CREATE OR REPLACE FUNCTION public.fila_disparo_whatsapp(p_limite integer DEFAULT
  RETURNS TABLE(lead_id bigint, nome text, telefone_whatsapp text, tipo text, repasse_id bigint, modelo_carro text, qtd_views_carro integer)
  LANGUAGE sql
  STABLE SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'pg_temp'
 AS $function$
   -- 059: só admin (antes qualquer authenticated lia todos os leads por aqui).
   SELECT public.auth_exigir_admin();
@@ -536,7 +559,7 @@ CREATE OR REPLACE FUNCTION public.marcar_lead_contatado(p_lead_id bigint, p_tipo
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO 'public', 'pg_temp'
 AS $function$
 DECLARE
   v_interesses_marcados INTEGER := 0;
@@ -627,7 +650,7 @@ grant execute on function public.importar_repasse_auto_avaliar(jsonb)         to
 do $$
 declare
   v_sobra      text;
-  v_cer_antes  integer := current_setting('navesa.m059_cerebro_pol')::integer;
+  v_cer_antes  integer := nullif(current_setting('navesa.m059_cerebro_pol', true), '')::integer;
   v_cer_depois integer;
   v_admin_id   uuid;
   v_pg_va      bigint;
@@ -637,6 +660,10 @@ declare
   v_ad_vd      bigint;
   v_ad_ld      bigint;
 begin
+  if v_cer_antes is null then
+    raise exception '059: contagem inicial de cerebro_leitor_select não encontrada (seção 0 não rodou nesta transação)';
+  end if;
+
   -- 5.1 nenhuma policy "qualquer logado" sobrando em public (fora o convite, que é à parte)
   select string_agg(tablename || '.' || policyname, ', ') into v_sobra
     from pg_policies
@@ -754,6 +781,46 @@ begin
     v_va = ensaio_059.b('veiculos_atual') and v_md = ensaio_059.b('mesa_decisao_vigente'),
     format('veiculos_atual %s/%s, mesa_decisao_vigente %s/%s',
            v_va, ensaio_059.b('veiculos_atual'), v_md, ensaio_059.b('mesa_decisao_vigente')));
+end
+$$;
+
+-- T14: anon (sem login) não executa helpers/funções admin e não lê nada
+do $$
+declare
+  f      text;
+  v_ruim text := '';
+  t      text;
+  v_n    bigint;
+  v_res  text := '';
+  v_vaz  boolean := true;
+begin
+  foreach f in array array[
+    'public.auth_papel()', 'public.auth_is_admin()', 'public.auth_lojas()',
+    'public.auth_vendedor_codigo()', 'public.auth_chassis_visiveis()',
+    'public.auth_placas_visiveis()', 'public.estoque_snapshot_atual_id()',
+    'public.auth_exigir_admin()',
+    'public.admin_salvar_perfil(text,text,text,text,integer[])',
+    'public.admin_definir_ativo(text,boolean)'
+  ] loop
+    if has_function_privilege('anon', f, 'execute') then v_ruim := v_ruim || f || ' '; end if;
+  end loop;
+  perform ensaio_059.ok('T14a anon sem EXECUTE nos helpers e funções admin (10 funções)',
+    v_ruim = '', case when v_ruim = '' then 'nenhuma executável por anon' else 'executáveis: ' || v_ruim end);
+
+  perform set_config('request.jwt.claims', '', true);
+  execute 'set local role anon';
+  foreach t in array array['veiculos', 'vendas', 'perfis', 'leads', 'custos_estoque_detalhado', 'veiculos_atual'] loop
+    begin
+      execute format('select count(*) from public.%I', t) into v_n;
+      v_res := v_res || format('%s=%s; ', t, v_n);
+      if v_n <> 0 then v_vaz := false; end if;
+    exception when insufficient_privilege then
+      v_res := v_res || format('%s=negado; ', t);
+    end;
+  end loop;
+  execute 'reset role';
+
+  perform ensaio_059.ok('T14b anon lê 0 linhas (ou permissão negada)', v_vaz, v_res);
 end
 $$;
 
@@ -1018,6 +1085,43 @@ begin
 end
 $$;
 
+-- T6f: vendedor tenta se promover direto na tabela perfis
+do $$
+declare
+  v_rows bigint;
+  v_st   text;
+begin
+  begin
+    with u as (
+      update public.perfis set papel = 'admin', cod_empresas = '{2,71}'
+       where user_id = ensaio_059.v('vend_id')::uuid
+      returning 1)
+    select count(*) into v_rows from u;
+    v_st := format('%s linha(s)', v_rows);
+  exception when others then v_st := sqlstate;
+  end;
+  perform ensaio_059.ok('T6f update perfis (papel=admin, lojas {2,71}) bloqueado',
+    v_st in ('42501', '0 linha(s)'), 'resultado: ' || v_st);
+
+  begin
+    insert into public.perfis (user_id, papel, nome) values (gen_random_uuid(), 'admin', 'Golpe');
+    v_st := 'inseriu';
+  exception when others then v_st := sqlstate;
+  end;
+  perform ensaio_059.ok('T6g insert em perfis bloqueado', v_st = '42501', 'sqlstate ' || v_st);
+
+  begin
+    with d as (delete from public.perfis returning 1) select count(*) into v_rows from d;
+    v_st := format('%s linha(s)', v_rows);
+  exception when others then v_st := sqlstate;
+  end;
+  perform ensaio_059.ok('T6h delete em perfis bloqueado', v_st in ('42501', '0 linha(s)'), 'resultado: ' || v_st);
+
+  perform ensaio_059.ok('T6i depois das tentativas, continua vendedor da 71',
+    public.auth_papel() = 'vendedor' and public.auth_lojas() = array[71], format('papel=%s lojas=%s', public.auth_papel(), public.auth_lojas()));
+end
+$$;
+
 -- T10: plano/tempo como vendedor
 do $$
 declare
@@ -1042,10 +1146,91 @@ begin
     case when v_plan::text like '%"Parent Relationship": "SubPlan"%' then 'FALHOU'
          when v_plan::text not like '%InitPlan%' then 'ATENÇÃO' else 'PASSOU' end,
     format('%s ms; InitPlan=%s', round(v_ms, 1), v_plan::text like '%InitPlan%'));
+
+  -- histórico (D7): veiculos inteiro, todas as linhas da loja em todos os snapshots
+  execute 'explain (analyze, format json) select * from public.veiculos' into v_plan;
+  v_ms := (v_plan -> 0 ->> 'Execution Time')::numeric;
+  perform ensaio_059.reg('T10d explain veiculos (histórico, vendedor)',
+    case when v_plan::text like '%"Parent Relationship": "SubPlan"%' then 'FALHOU'
+         when v_plan::text not like '%InitPlan%' then 'ATENÇÃO' else 'PASSOU' end,
+    format('%s ms; InitPlan=%s; nó=%s', round(v_ms, 1), v_plan::text like '%InitPlan%',
+           v_plan -> 0 -> 'Plan' ->> 'Node Type'));
+
+  -- por chassi: auth_chassis_visiveis() 1x por consulta
+  execute 'explain (analyze, format json) select * from public.veiculos_origem_cache' into v_plan;
+  v_ms := (v_plan -> 0 ->> 'Execution Time')::numeric;
+  perform ensaio_059.reg('T10e explain veiculos_origem_cache (vendedor)',
+    case when v_plan::text like '%"Parent Relationship": "SubPlan"%' then 'FALHOU'
+         when v_plan::text not like '%InitPlan%' then 'ATENÇÃO' else 'PASSOU' end,
+    format('%s ms; InitPlan=%s', round(v_ms, 1), v_plan::text like '%InitPlan%'));
 end
 $$;
 
 reset role;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- E2. T2c: R2 de verdade — loja AUSENTE do snapshot atual não "volta no tempo"
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Monta (só nesta transação) uma loja fictícia 99971 com 1 carro num snapshot ANTIGO e
+-- nenhum no atual, e põe o vendedor de teste nela. Esperado: veiculos_atual vazia. A
+-- regra antiga (último snapshot com linhas VISÍVEIS) teria escolhido o snapshot antigo.
+
+select set_config('request.jwt.claims', '', true);
+
+do $$
+declare
+  v_old bigint;
+begin
+  select max(s.id) into v_old
+    from public.estoque_snapshots s
+   where s.id < ensaio_059.v('snap_atual')::bigint
+     and exists (select 1 from public.veiculos x where x.snapshot_id = s.id);
+  if v_old is null or exists (select 1 from public.veiculos where cod_empresa = 99971) then
+    insert into ensaio_059.ctx values ('r2_old', '');
+    return;
+  end if;
+  insert into ensaio_059.ctx values ('r2_old', v_old::text);
+  insert into public.veiculos (snapshot_id, cod_empresa, chassi, placa, modelo)
+  values (v_old, 99971, 'ENSAIO059R2CHASSI', 'ENS0R59', 'ENSAIO R2');
+  perform public.admin_salvar_perfil('ensaio-059-vendedor@exemplo.invalid', 'vendedor',
+                                     'Vendedor de teste (ensaio)', ensaio_059.v('vend_codigo'), array[99971]);
+end
+$$;
+
+select set_config('request.jwt.claims',
+  json_build_object('sub', ensaio_059.v('vend_id'), 'role', 'authenticated')::text, true);
+set local role authenticated;
+
+do $$
+declare
+  v_n       bigint;
+  v_antigo  bigint;
+begin
+  if ensaio_059.v('r2_old') = '' then
+    perform ensaio_059.reg('T2c R2: loja ausente do snapshot atual', 'ATENÇÃO',
+      'sem snapshot anterior com linhas (ou loja 99971 já existe): teste não montado');
+    return;
+  end if;
+  select count(*) into v_n from public.veiculos_atual;
+  -- o que a view ANTIGA escolheria para este vendedor (subselect sob o RLS dele)
+  select s.id into v_antigo
+    from public.estoque_snapshots s
+   where exists (select 1 from public.veiculos x where x.snapshot_id = s.id)
+   order by s.id desc limit 1;
+  perform ensaio_059.ok('T2c R2: loja ausente do snapshot atual → veiculos_atual vazia',
+    v_n = 0,
+    format('veiculos_atual = %s linha(s) (esperado 0); a regra antiga teria mostrado o snapshot %s em vez do atual %s',
+           v_n, coalesce(v_antigo::text, '-'), ensaio_059.v('snap_atual')));
+end
+$$;
+
+reset role;
+select set_config('request.jwt.claims', '', true);
+
+-- volta o vendedor de teste para a loja 71
+select public.admin_salvar_perfil('ensaio-059-vendedor@exemplo.invalid', 'vendedor',
+                                  'Vendedor de teste (ensaio)', ensaio_059.v('vend_codigo'), array[71]);
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
