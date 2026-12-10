@@ -37,7 +37,7 @@ export const ANUNCIO_CONFIG = {
   /** Atendentes da Mesa de Repasse — uma linha de WhatsApp por pessoa no anúncio. */
   contatos: [
     { nome: "Marcos Henrique", whatsapp: "(62) 98226-2543" },
-    { nome: "Viviane Ferreira", whatsapp: "(62) 98113-0266" },
+    { nome: "Viviane Freire", whatsapp: "(62) 98113-0266" },
   ],
 } as const;
 

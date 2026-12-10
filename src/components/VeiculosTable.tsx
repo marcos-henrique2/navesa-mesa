@@ -21,7 +21,6 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
 import { FipeBatchRunner } from "./FipeBatchRunner";
-import { CautelarBatchActions } from "./CautelarBatchActions";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { ExportDropdown } from "./ui/ExportDropdown";
 import { useExcelConsolidado } from "./veiculos/useExcelConsolidado";
@@ -266,7 +265,6 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   return (
     <div className="space-y-6">
       <FipeBatchRunner />
-      <CautelarBatchActions />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="inline-flex rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-1">
@@ -325,7 +323,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
 
       <div className="grid gap-4 md:grid-cols-3">
         <Kpi tone="green" title="Estoque REAL (custo)" value={formatBRL(kpis.realRs)} subtitle={`${formatInt(kpis.realQt)} carros`} active={statusFiltro === "real"} />
-        <Kpi tone="amber" title="Em PREPARAÇÃO (custo)" value={formatBRL(kpis.prepRs)} subtitle={`${formatInt(kpis.prepQt)} fantasmas`} active={statusFiltro === "prep"} />
+        <Kpi tone="amber" title="Em PREPARAÇÃO (custo)" value={formatBRL(kpis.prepRs)} subtitle={`${formatInt(kpis.prepQt)} em preparação`} active={statusFiltro === "prep"} />
         <Kpi tone="zinc" title="TOTAL (custo de fábrica)" value={formatBRL(kpis.totalRs)} subtitle={`${formatInt(kpis.totalQt)} carros`} active={statusFiltro === "all"} />
       </div>
 

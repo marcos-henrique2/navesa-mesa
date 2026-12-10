@@ -17,7 +17,6 @@ import {
   listCautelares,
   upsertCautelar,
   deleteCautelar,
-  upsertCautelaresEmLote,
 } from "@/lib/data/cautelar";
 import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 
@@ -63,7 +62,7 @@ export function getCautelar(chassi: string): StatusCautelar | null {
 
 /**
  * Retorna o mapa cautelar. Tipo `Readonly` previne mutação acidental do cache
- * por consumidores. Pra mutar use setCautelar/setMultipleCautelares/etc.
+ * por consumidores. Pra mutar use setCautelar.
  */
 export function getAllCautelares(): Readonly<Record<string, StatusCautelar>> {
   return cachedMap;
@@ -95,70 +94,6 @@ export function setCautelar(chassi: string, status: StatusCautelar | null): void
       notify();
     });
   }
-}
-
-/**
- * Aplica vários cautelares de uma vez (import em massa).
- * Por padrão NÃO sobrescreve placas que já têm cautelar — comportamento "merge".
- * Passe { overwrite: true } pra forçar.
- * Retorna stats {aplicados, ignorados (já existiam)}.
- */
-export function setMultipleCautelares(
-  novas: Record<string, StatusCautelar>,
-  opts: { overwrite?: boolean } = {},
-): { aplicados: number; ignorados: number } {
-  let aplicados = 0, ignorados = 0;
-  const paraSalvar: Record<string, StatusCautelar> = {};
-  const previos: Record<string, StatusCautelar | undefined> = {};
-  for (const [chassi, status] of Object.entries(novas)) {
-    if (!opts.overwrite && cachedMap[chassi]) {
-      ignorados++;
-      continue;
-    }
-    previos[chassi] = cachedMap[chassi];
-    cachedMap[chassi] = status;
-    paraSalvar[chassi] = status;
-    aplicados++;
-  }
-  if (aplicados > 0) {
-    notify();
-    upsertCautelaresEmLote(paraSalvar).catch((e) => {
-      console.error("Falha ao salvar cautelares em lote (rollback aplicado):", e);
-      for (const [chassi, anterior] of Object.entries(previos)) {
-        if (anterior === undefined) delete cachedMap[chassi];
-        else cachedMap[chassi] = anterior;
-      }
-      notify();
-    });
-  }
-  return { aplicados, ignorados };
-}
-
-/**
- * Marca todos os chassis fornecidos como "aprovado" — só se NÃO tiverem cautelar definido.
- * Útil pra default "aprovado em massa".
- */
-export function aprovarTodosSemCautelar(chassis: string[]): { aprovados: number } {
-  const paraSalvar: Record<string, StatusCautelar> = {};
-  const aprovadosLista: string[] = [];
-  let aprovados = 0;
-  for (const ch of chassis) {
-    if (!cachedMap[ch]) {
-      cachedMap[ch] = "aprovado";
-      paraSalvar[ch] = "aprovado";
-      aprovadosLista.push(ch);
-      aprovados++;
-    }
-  }
-  if (aprovados > 0) {
-    notify();
-    upsertCautelaresEmLote(paraSalvar).catch((e) => {
-      console.error("Falha ao aprovar em massa (rollback aplicado):", e);
-      for (const ch of aprovadosLista) delete cachedMap[ch];
-      notify();
-    });
-  }
-  return { aprovados };
 }
 
 // ───── Hook React ───────────────────────────────────────────────────────────
