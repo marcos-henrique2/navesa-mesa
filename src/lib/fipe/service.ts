@@ -5,6 +5,23 @@ const BASE = "https://parallelum.com.br/fipe/api/v1/carros";
 const REFERENCIAS_URL = "https://parallelum.com.br/fipe/api/v1/referencias";
 
 /**
+ * API v2 (mesmo provedor). Só é usada quando há token configurado
+ * (`configurarClienteFipe({ token })`): a documentação oficial
+ * (fipe.api.br/docs/api/fipe) descreve o header `X-Subscription-Token` APENAS
+ * pra v2 — não há garantia de que a v1 conte o token, e mandar token pra uma API
+ * que o ignora continuaria queimando a cota anônima de 500 req/dia.
+ *
+ * Numeração das referências é a MESMA da v1 (conferido em 10/12/2026:
+ * v2 `/references` → `{"code":"340","month":"dezembro/2026"}`, igual ao cod 340
+ * da v1), então `fipe_referencia_cod`/`fipe_referencia` gravados antes seguem
+ * válidos. Códigos de marca também coincidem (Acura=1, Agrale=2, Ford=22).
+ */
+const V2_CARROS = "https://fipe.parallelum.com.br/api/v2/cars";
+const V2_REFERENCIAS_URL = "https://fipe.parallelum.com.br/api/v2/references";
+/** Header de autenticação documentado em fipe.api.br/docs/api/fipe. */
+const HEADER_TOKEN = "X-Subscription-Token";
+
+/**
  * v2 do prefixo. A troca é intencional e obrigatória: o esquema v1 guardava o
  * valor SEM a referência na chave, então toda entrada antiga é potencialmente de
  * uma tabela FIPE diferente da corrente. Mudar o prefixo aposenta esse cache
@@ -139,14 +156,107 @@ export function podarOutrasReferencias(refAtual: number): number {
   }
 }
 
+// ───── Cliente (token + ritmo) ──────────────────────────────────────────────
+
+/**
+ * Configuração do cliente HTTP da FIPE.
+ *
+ * - `token`: token gratuito/pago de fipe.api.br. Quando presente, as consultas
+ *   vão pra v2 com o header `X-Subscription-Token` (cota de 1.000 req/dia no
+ *   plano gratuito, contra 500 sem token). SÓ o script de sync (Node) configura
+ *   isso — o token nunca pode ir pro bundle do browser.
+ * - `intervaloMinimoMs`: espaço mínimo entre duas requisições REAIS (cache hit
+ *   não conta). A FIPE recomenda ≤ 50–60 req/min; o sync usa ~1,1s.
+ */
+export type ConfigClienteFipe = {
+  token: string | null;
+  intervaloMinimoMs: number;
+};
+
+const CONFIG_PADRAO: ConfigClienteFipe = { token: null, intervaloMinimoMs: 0 };
+let configCliente: ConfigClienteFipe = { ...CONFIG_PADRAO };
+let ultimaRequisicaoEm = 0;
+
+/** Ajusta token/ritmo do cliente. Campos omitidos mantêm o valor atual. */
+export function configurarClienteFipe(c: Partial<ConfigClienteFipe>): void {
+  const token = c.token === undefined ? configCliente.token : c.token?.trim() || null;
+  configCliente = {
+    token,
+    intervaloMinimoMs: Math.max(0, c.intervaloMinimoMs ?? configCliente.intervaloMinimoMs),
+  };
+}
+
+/** Volta ao padrão (sem token, sem ritmo). Seam de teste. */
+export function __resetClienteFipe(): void {
+  configCliente = { ...CONFIG_PADRAO };
+  ultimaRequisicaoEm = 0;
+}
+
+/** `true` quando há token configurado e, portanto, as consultas vão pra v2. */
+export function usandoApiV2(): boolean {
+  return configCliente.token != null;
+}
+
+/**
+ * A API recusou por limite de taxa (HTTP 429). Tipado pra o batch conseguir
+ * PARAR na primeira ocorrência em vez de seguir martelando a API grupo a grupo
+ * (cada tentativa depois de um 429 só gasta tempo e devolve outro 429).
+ */
+export class FipeLimiteTaxaError extends Error {
+  readonly status = 429;
+  /** Segundos sugeridos pelo header `Retry-After`, quando a API manda. */
+  readonly retryAfterSeg: number | null;
+  constructor(url: string, detalhe: string, retryAfterSeg: number | null) {
+    const espera =
+      retryAfterSeg != null ? ` A API pede pra esperar ~${Math.ceil(retryAfterSeg / 60)} min.` : "";
+    super(
+      `FIPE 429 em ${url}${detalhe} — cota diária da API FIPE esgotada.${espera}` +
+        (configCliente.token ? "" : " Configure FIPE_API_TOKEN (token gratuito em fipe.api.br) pra dobrar a cota."),
+    );
+    this.name = "FipeLimiteTaxaError";
+    this.retryAfterSeg = retryAfterSeg;
+  }
+}
+
+export function ehErroLimiteTaxa(err: unknown): err is FipeLimiteTaxaError {
+  return err instanceof FipeLimiteTaxaError;
+}
+
 // ───── HTTP ─────────────────────────────────────────────────────────────────
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/** Espera o necessário pra respeitar `intervaloMinimoMs` desde a última requisição real. */
+async function aguardarRitmo(): Promise<void> {
+  const intervalo = configCliente.intervaloMinimoMs;
+  if (intervalo > 0) {
+    const falta = ultimaRequisicaoEm + intervalo - Date.now();
+    if (falta > 0) await sleep(falta);
+  }
+  ultimaRequisicaoEm = Date.now();
+}
+
+/** Headers da requisição. Exportado só pra teste — o token nunca é logado. */
+export function headersFipe(): Record<string, string> {
+  return configCliente.token ? { [HEADER_TOKEN]: configCliente.token } : {};
+}
+
+function lerRetryAfter(res: Response): number | null {
+  const bruto = res.headers.get("retry-after");
+  if (!bruto) return null;
+  const n = Number(bruto);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  await aguardarRitmo();
+  const res = await fetch(url, { headers: headersFipe() });
   if (!res.ok) {
     // O corpo costuma trazer a explicação real e acionável — o caso concreto é
     // pedir uma referência fora do plano gratuito, que responde HTTP 402 com
@@ -158,6 +268,7 @@ async function fetchJson<T>(url: string): Promise<T> {
         isRecord(body) && typeof body.error === "string" ? ` — ${body.error}` : "",
       )
       .catch(() => "");
+    if (res.status === 429) throw new FipeLimiteTaxaError(url, detalhe, lerRetryAfter(res));
     throw new Error(`FIPE ${res.status} em ${url}${detalhe}`);
   }
   const data: unknown = await res.json();
@@ -184,19 +295,110 @@ function comReferencia(path: string, ref: number): string {
   return `${BASE}${path}?referencia=${ref}`;
 }
 
+/**
+ * Mesma consulta na v2: rotas em inglês (`/brands/{m}/models/{mo}/years/{a}`)
+ * e parâmetro `reference` (documentado assim na v2). Se a v2 ignorar o
+ * parâmetro como a v1 ignora `reference`, a conferência de `MesReferencia` em
+ * `getValor` recusa o preço — a falha é ruidosa, nunca silenciosa.
+ */
+function urlDados(pathV1: string, pathV2: string, ref: number): string {
+  if (!usandoApiV2()) return comReferencia(pathV1, ref);
+  return `${V2_CARROS}${pathV2}?reference=${ref}`;
+}
+
+// ───── Normalização (v1 em português, v2 em inglês) ─────────────────────────
+
+function texto(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  return null;
+}
+
+/** `[{codigo,nome}]` (v1) ou `[{code,name}]` (v2) → pares código/nome. */
+function parseListaCodigoNome(data: unknown): { codigo: string; nome: string }[] {
+  if (!Array.isArray(data)) {
+    throw new Error("FIPE: resposta em formato inesperado (esperava uma lista).");
+  }
+  const out: { codigo: string; nome: string }[] = [];
+  for (const item of data) {
+    if (!isRecord(item)) continue;
+    const codigo = texto(item.codigo ?? item.code);
+    const nome = texto(item.nome ?? item.name);
+    if (codigo == null || nome == null) continue;
+    out.push({ codigo, nome });
+  }
+  return out;
+}
+
+export function parseMarcas(data: unknown): FipeMarca[] {
+  return parseListaCodigoNome(data);
+}
+
+/** v1: `{ modelos: [...] }`; v2: lista direta (ou `{ models: [...] }`, por defesa). */
+export function parseModelos(data: unknown): FipeModelo[] {
+  const lista = isRecord(data) && !Array.isArray(data) ? (data.modelos ?? data.models) : data;
+  const out: FipeModelo[] = [];
+  for (const m of parseListaCodigoNome(lista)) {
+    const codigo = Number(m.codigo);
+    if (Number.isFinite(codigo)) out.push({ codigo, nome: m.nome });
+  }
+  return out;
+}
+
+export function parseAnos(data: unknown): FipeAno[] {
+  return parseListaCodigoNome(data);
+}
+
+/** Converte a resposta de preço da v2 pro formato v1 (`FipeValor`) que o resto do código usa. */
+export function parseValorV2(data: unknown): FipeValor {
+  if (!isRecord(data)) throw new Error("FIPE: resposta de valor em formato inesperado.");
+  return {
+    TipoVeiculo: typeof data.vehicleType === "number" ? data.vehicleType : 1,
+    Valor: texto(data.price) ?? "",
+    Marca: texto(data.brand) ?? "",
+    Modelo: texto(data.model) ?? "",
+    AnoModelo: typeof data.modelYear === "number" ? data.modelYear : Number(data.modelYear),
+    Combustivel: texto(data.fuel) ?? "",
+    CodigoFipe: texto(data.codeFipe) ?? "",
+    MesReferencia: texto(data.referenceMonth) ?? "",
+    SiglaCombustivel: texto(data.fuelAcronym) ?? "",
+  };
+}
+
 // ───── Referências ──────────────────────────────────────────────────────────
 
-function parseReferencias(data: unknown): FipeReferencia[] {
+/** v1: `{Codigo: 340, Mes: "dezembro/2026"}`; v2: `{code: "340", month: "dezembro/2026"}`. */
+export function parseReferencias(data: unknown): FipeReferencia[] {
   if (!Array.isArray(data)) return [];
   const out: FipeReferencia[] = [];
   for (const item of data) {
     if (!isRecord(item)) continue;
-    const codigo = item.Codigo;
-    const mes = item.Mes;
-    if (typeof codigo !== "number" || typeof mes !== "string") continue;
+    // v1 sempre mandou `Codigo` numérico — string ali é resposta malformada.
+    // A v2 manda `code` como string de dígitos ("340"), documentado assim.
+    const codigo =
+      "Codigo" in item
+        ? item.Codigo
+        : typeof item.code === "string" && /^\d+$/.test(item.code.trim())
+          ? Number(item.code)
+          : item.code;
+    const mes = item.Mes ?? item.month;
+    if (typeof codigo !== "number" || !Number.isInteger(codigo) || typeof mes !== "string") continue;
     out.push({ codigo, mes: mes.trim() });
   }
   return out;
+}
+
+/** Lê uma entrada do cache mesmo vencida — só pra fallback quando a API falha. */
+function cacheGetMesmoVencido<T>(key: string): T | null {
+  const st = storage();
+  if (!st) return null;
+  try {
+    const raw = st.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    return (JSON.parse(raw) as CacheEntry<T>).v;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -208,7 +410,24 @@ function parseReferencias(data: unknown): FipeReferencia[] {
 export async function getReferencias(): Promise<FipeReferencia[]> {
   const cached = cacheGet<FipeReferencia[]>("refs");
   if (cached && cached.length > 0) return cached;
-  const refs = parseReferencias(await fetchJson<unknown>(REFERENCIAS_URL));
+  let bruto: unknown;
+  try {
+    bruto = await fetchJson<unknown>(usandoApiV2() ? V2_REFERENCIAS_URL : REFERENCIAS_URL);
+  } catch (err) {
+    // A lista só muda uma vez por mês. Se a API falhou (o caso real é 429 de
+    // cota) e existe uma lista conhecida, mesmo com o TTL de 6h vencido, ela é
+    // uma inferência muito melhor do que abortar: na pior hipótese o batch
+    // roda na referência anterior — e cada preço sai CARIMBADO com ela, então
+    // continua auditável. Sem lista nenhuma, o erro sobe como antes.
+    const vencida = cacheGetMesmoVencido<FipeReferencia[]>("refs");
+    if (vencida && vencida.length > 0) {
+      const detalhe = err instanceof Error ? err.message : String(err);
+      console.warn(`FIPE: lista de referências indisponível (${detalhe}); usando a última lista conhecida.`);
+      return vencida;
+    }
+    throw err;
+  }
+  const refs = parseReferencias(bruto);
   if (refs.length === 0) {
     throw new Error("FIPE: lista de referências veio vazia ou em formato inesperado.");
   }
@@ -288,7 +507,7 @@ export async function getMarcas(ref: number): Promise<FipeMarca[]> {
   const key = `marcas:${ref}`;
   const cached = cacheGet<FipeMarca[]>(key);
   if (cached) return cached;
-  const data = await fetchJson<FipeMarca[]>(comReferencia("/marcas", ref));
+  const data = parseMarcas(await fetchJson<unknown>(urlDados("/marcas", "/brands", ref)));
   cacheSet(key, data);
   return data;
 }
@@ -297,11 +516,11 @@ export async function getModelos(ref: number, marcaCod: string): Promise<FipeMod
   const key = `modelos:${ref}:${marcaCod}`;
   const cached = cacheGet<FipeModelo[]>(key);
   if (cached) return cached;
-  const data = await fetchJson<{ modelos: FipeModelo[] }>(
-    comReferencia(`/marcas/${marcaCod}/modelos`, ref),
+  const data = parseModelos(
+    await fetchJson<unknown>(urlDados(`/marcas/${marcaCod}/modelos`, `/brands/${marcaCod}/models`, ref)),
   );
-  cacheSet(key, data.modelos);
-  return data.modelos;
+  cacheSet(key, data);
+  return data;
 }
 
 export async function getAnos(
@@ -312,8 +531,14 @@ export async function getAnos(
   const key = `anos:${ref}:${marcaCod}:${modeloCod}`;
   const cached = cacheGet<FipeAno[]>(key);
   if (cached) return cached;
-  const data = await fetchJson<FipeAno[]>(
-    comReferencia(`/marcas/${marcaCod}/modelos/${modeloCod}/anos`, ref),
+  const data = parseAnos(
+    await fetchJson<unknown>(
+      urlDados(
+        `/marcas/${marcaCod}/modelos/${modeloCod}/anos`,
+        `/brands/${marcaCod}/models/${modeloCod}/years`,
+        ref,
+      ),
+    ),
   );
   cacheSet(key, data);
   return data;
@@ -340,9 +565,14 @@ export async function getValor(
   const cached = cacheGet<FipeValor>(key);
   if (cached) return cached;
 
-  const data = await fetchJson<FipeValor>(
-    comReferencia(`/marcas/${marcaCod}/modelos/${modeloCod}/anos/${anoCod}`, ref.codigo),
+  const url = urlDados(
+    `/marcas/${marcaCod}/modelos/${modeloCod}/anos/${anoCod}`,
+    `/brands/${marcaCod}/models/${modeloCod}/years/${anoCod}`,
+    ref.codigo,
   );
+  const data = usandoApiV2()
+    ? parseValorV2(await fetchJson<unknown>(url))
+    : await fetchJson<FipeValor>(url);
 
   if (typeof data.MesReferencia !== "string" || !data.MesReferencia.trim()) {
     throw new Error(

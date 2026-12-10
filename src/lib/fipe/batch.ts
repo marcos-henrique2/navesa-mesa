@@ -25,7 +25,9 @@ import {
   getValor,
   getReferenciaAtual,
   parseFipeValor,
+  ehErroLimiteTaxa,
 } from "./service";
+import { hojeLocal } from "@/lib/utils/data-local";
 import {
   loadBatchFromSupabase,
   saveBatchToSupabase,
@@ -43,7 +45,12 @@ export { FIPE_SCORE_MIN, isFipeConfirmado };
 export type { BatchFipeItem, BatchFipeError, BatchResult };
 
 const BATCH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias (FIPE muda mensalmente, mas estoque diariamente)
-const DELAY_BETWEEN_CALLS_MS = 100; // 10 req/s — confortável pra API gratuita
+/**
+ * Pausa entre grupos (caminho do browser). O sync de 2h não depende disto: ele
+ * configura `intervaloMinimoMs` no cliente (~1 req/s, dentro dos 50–60 req/min
+ * recomendados pela FIPE), que espaça cada requisição real.
+ */
+const DELAY_BETWEEN_CALLS_MS = 100;
 const EVT = "navesa-mesa:fipe-batch-updated";
 /** B.2b-F12: dispara quando o set de chassis com FIPE local "dirty" muda. */
 const EVT_DIRTY = "navesa-mesa:fipe-dirty-updated";
@@ -72,7 +79,30 @@ export type FipeBatchStatusRow = {
   score: number | null;
   plausibilidade_verificada: boolean | null;
   fipe_referencia_cod: number | null;
+  /** Última gravação da linha — usado pra limitar a retentativa a 1x/dia. */
+  atualizado_em?: string | null;
 };
+
+/**
+ * Última tentativa SEM SUCESSO de um chassi que não gerou linha em `fipe_batch`
+ * (marca/modelo/ano não encontrados, preço implausível). Mantido pelo script de
+ * sync num arquivo local, porque essas falhas não deixam rastro no banco.
+ */
+export type FipeTentativa = { refCod: number; em: string };
+
+export type OpcoesRetentativaDiaria = {
+  agora: Date;
+  /** chassi → última tentativa sem sucesso registrada localmente. */
+  tentativas?: Record<string, FipeTentativa>;
+};
+
+/** `true` se `iso` cai no mesmo dia (calendário de Brasília) que `agora`. */
+function mesmoDia(iso: string | null | undefined, agora: Date): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  return hojeLocal(d) === hojeLocal(agora);
+}
 
 /**
  * Filtra os veículos que AINDA precisam passar pelo batch FIPE nesta referência.
@@ -95,6 +125,7 @@ export function filtrarVeiculosPendentesFipe(
   veiculos: VeiculoParsed[],
   batchExistente: FipeBatchStatusRow[],
   refCodigo: number,
+  retentativaDiaria?: OpcoesRetentativaDiaria,
 ): VeiculoParsed[] {
   const confirmadosNestaReferencia = new Set(
     batchExistente
@@ -113,7 +144,55 @@ export function filtrarVeiculosPendentesFipe(
       )
       .map((r) => r.chassi),
   );
-  return veiculos.filter((v) => !confirmadosNestaReferencia.has(v.chassi));
+  const pendentes = veiculos.filter((v) => !confirmadosNestaReferencia.has(v.chassi));
+  if (!retentativaDiaria) return pendentes;
+
+  // Retentativa no máximo 1x/dia (sync de 2h). Carro que JÁ falhou hoje nesta
+  // referência quase sempre falha igual nas próximas 11 rodadas do dia (o
+  // matcher e o custo não mudam de hora em hora) — e cada repetição gastava
+  // cota da API gratuita até estourar (429) cedo no dia. Nunca tentado,
+  // referência anterior e falha de ontem continuam entrando.
+  const { agora, tentativas = {} } = retentativaDiaria;
+  const tentadosHoje = new Set<string>();
+  for (const r of batchExistente) {
+    if (r.fipe_referencia_cod === refCodigo && mesmoDia(r.atualizado_em, agora)) tentadosHoje.add(r.chassi);
+  }
+  for (const [chassi, t] of Object.entries(tentativas)) {
+    if (t.refCod === refCodigo && mesmoDia(t.em, agora)) tentadosHoje.add(chassi);
+  }
+  return pendentes.filter((v) => !tentadosHoje.has(v.chassi));
+}
+
+/**
+ * Atualiza o registro local de tentativas sem sucesso depois de uma rodada.
+ *
+ * Só entram falhas DEFINITIVAS do dia (não achou marca/modelo/ano, preço
+ * implausível, score baixo...). `erro-api` fica de fora de propósito: inclui
+ * os grupos que nem chegaram a ser consultados porque a rodada parou num 429 —
+ * esses têm que voltar já na rodada seguinte. Chassi que deu certo sai do
+ * registro; entradas de outra referência ou de antes de ontem são podadas.
+ */
+export function registrarTentativasFipe(
+  anteriores: Record<string, FipeTentativa>,
+  resultado: BatchResult,
+  refCodigo: number,
+  agora: Date,
+): Record<string, FipeTentativa> {
+  const limite = agora.getTime() - 2 * 24 * 60 * 60 * 1000;
+  const out: Record<string, FipeTentativa> = {};
+  for (const [chassi, t] of Object.entries(anteriores)) {
+    const ts = new Date(t.em).getTime();
+    if (t.refCod === refCodigo && Number.isFinite(ts) && ts >= limite) out[chassi] = t;
+  }
+  const em = agora.toISOString();
+  for (const e of resultado.erros) {
+    if (e.motivo === "erro-api") continue;
+    out[e.chassi] = { refCod: refCodigo, em };
+  }
+  for (const [chassi, item] of Object.entries(resultado.items)) {
+    if (isFipeConfirmado(item)) delete out[chassi];
+  }
+  return out;
 }
 
 export type BatchProgress = {
@@ -262,8 +341,10 @@ export async function runFipeBatch(
   const erros: BatchFipeError[] = [];
   let matches = 0;
   let idx = 0;
+  let interrompidoPorLimite: string | null = null;
+  const listaGrupos = Array.from(grupos.values());
 
-  for (const [, veiculosGrupo] of grupos) {
+  for (const veiculosGrupo of listaGrupos) {
     idx++;
     const sample = veiculosGrupo[0];
     report({
@@ -389,6 +470,19 @@ export async function runFipeBatch(
       await sleep(DELAY_BETWEEN_CALLS_MS);
     } catch (err) {
       const detalhe = err instanceof Error ? err.message : String(err);
+      if (ehErroLimiteTaxa(err)) {
+        // 429 = cota do dia acabou. Continuar só gera mais 429 (e prolonga o
+        // bloqueio): para aqui, grava o que já foi obtido e deixa o resto —
+        // este grupo inclusive — como `erro-api`, que volta na próxima rodada.
+        interrompidoPorLimite =
+          `Rodada FIPE interrompida no grupo ${idx}/${listaGrupos.length}: ${detalhe}`;
+        for (const g of listaGrupos.slice(idx - 1)) {
+          for (const v of g) {
+            erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "erro-api", detalhe: "não consultado — limite de taxa da API FIPE (429)" });
+          }
+        }
+        break;
+      }
       for (const v of veiculosGrupo) erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "erro-api", detalhe });
     }
   }
@@ -400,13 +494,16 @@ export async function runFipeBatch(
     totalGrupos: grupos.size,
     totalVeiculos: veiculos.length,
     persistenciaErro: null,
+    interrompidoPorLimite,
   };
 
   report({
     fase: "concluido",
     atual: grupos.size,
     total: grupos.size,
-    mensagem: `Pronto: ${matches} carros com FIPE · ${erros.length} sem match`,
+    mensagem: interrompidoPorLimite
+      ? `Interrompido por limite da API FIPE: ${matches} carros com FIPE · ${erros.length} sem match/pendentes`
+      : `Pronto: ${matches} carros com FIPE · ${erros.length} sem match`,
     matchesAteAgora: matches,
     errosAteAgora: erros.length,
   });

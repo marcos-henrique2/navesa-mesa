@@ -1,8 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Connection } from "oracledb";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import { getReferenciaAtual, __setFipeCacheStorage, type CacheStorageLike } from "@/lib/fipe/service";
-import { runFipeBatch, filtrarVeiculosPendentesFipe, type FipeBatchStatusRow } from "@/lib/fipe/batch";
+import { getReferenciaAtual, __setFipeCacheStorage, configurarClienteFipe, usandoApiV2 } from "@/lib/fipe/service";
+import {
+  runFipeBatch,
+  filtrarVeiculosPendentesFipe,
+  registrarTentativasFipe,
+  type FipeBatchStatusRow,
+} from "@/lib/fipe/batch";
+import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
 import { selectAll } from "@/lib/data/supabase";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
@@ -39,34 +45,11 @@ function criarClienteSupabaseServiceRole() {
 }
 
 /**
- * Cache HTTP do FIPE em memória, só pra rodar dentro deste processo Node.
- *
- * `src/lib/fipe/service.ts` usa `window.localStorage` como cache; em Node
- * `typeof window === "undefined"` faz `cacheGet`/`cacheSet` virarem no-op
- * silencioso. Sem isso, toda chamada do batch bate direto na API gratuita da
- * FIPE — inclusive `getModelos` repetido pra cada grupo que compartilha marca
- * na MESMA rodada (risco real de 429 com estoque grande). Só precisa viver
- * durante a rodada: a referência FIPE não muda no intervalo de 2h entre
- * execuções do script, e cada execução é um processo novo.
+ * Espaço mínimo entre requisições reais à API FIPE no sync (~55 req/min). A
+ * FIPE recomenda ficar em 50–60 req/min; o antigo 100ms (10 req/s) estava bem
+ * acima. Cache hit (a maioria, com o cache em disco) não espera nada.
  */
-class FipeCacheEmMemoria implements CacheStorageLike {
-  private readonly dados = new Map<string, string>();
-  getItem(key: string): string | null {
-    return this.dados.get(key) ?? null;
-  }
-  setItem(key: string, value: string): void {
-    this.dados.set(key, value);
-  }
-  removeItem(key: string): void {
-    this.dados.delete(key);
-  }
-  key(index: number): string | null {
-    return Array.from(this.dados.keys())[index] ?? null;
-  }
-  get length(): number {
-    return this.dados.size;
-  }
-}
+const FIPE_INTERVALO_MS = 1100;
 
 async function gravarSyncLog(fonte: "veiculos" | "vendas" | "fipe" | "markup_piloto" | "retencao", linha: {
   iniciado_em: Date;
@@ -401,46 +384,83 @@ async function main() {
       try {
         const sbEscrita = criarClienteSupabaseServiceRole();
 
-        // Restaura cache HTTP (inexistente por padrão em Node) pelo menos
-        // DENTRO desta rodada — ver `FipeCacheEmMemoria` acima.
-        __setFipeCacheStorage(new FipeCacheEmMemoria());
-
-        // Preço FIPE só muda uma vez por mês — rodar o batch inteiro pra todo
-        // o estoque a cada 2h é desperdício e martela a API gratuita sem
-        // necessidade. Descobre a referência corrente primeiro e pula quem já
-        // está confirmado NELA (já rodou com sucesso este mês); carros nunca
-        // tentados, de mês anterior, que falharam na plausibilidade ou com
-        // score baixo (match de modelo não confiável, mesmo com preço
-        // plausível) entram de novo (o matcher pode ter melhorado ou o custo
-        // pode ter sido corrigido).
-        const ref = await getReferenciaAtual();
-        console.log(`Referência FIPE corrente: ${ref.mes} (cod ${ref.codigo}).`);
-
-        const batchExistente = await selectAll<FipeBatchStatusRow>(sbEscrita, "fipe_batch", { orderBy: "chassi" });
-        const veiculosPendentes = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo);
-        const confirmados = veiculosEmEstoqueAtual.length - veiculosPendentes.length;
-        console.log(
-          `${veiculosEmEstoqueAtual.length} veículo(s) em estoque, ${confirmados} já confirmado(s) ` +
-            `nesta referência, ${veiculosPendentes.length} a processar.`,
-        );
-
-        const resultado = await runFipeBatch(
-          veiculosPendentes,
-          (p) => console.log(`  [FIPE ${p.fase}] ${p.atual}/${p.total} — ${p.mensagem}`),
-          sbEscrita,
-        );
-        linhasGravadasFipe = Object.keys(resultado.items).length;
-        console.log(`FIPE: ${linhasGravadasFipe} carro(s) com match, ${resultado.erros.length} erro(s)/pendência(s).`);
-
-        const fimFipe = new Date();
-        await gravarSyncLog("fipe", {
-          iniciado_em: inicioFipe,
-          finalizado_em: fimFipe,
-          status: resultado.persistenciaErro ? "erro" : "sucesso",
-          linhas_lidas: veiculosPendentes.length,
-          linhas_gravadas: linhasGravadasFipe,
-          erro_mensagem: resultado.persistenciaErro,
+        // Cache HTTP persistido em disco entre as rodadas (em Node não existe
+        // localStorage) — ver scripts/sync-nbs/fipe-estado-local.ts.
+        const cacheFipe = new FipeCacheEmArquivo();
+        __setFipeCacheStorage(cacheFipe);
+        // Token opcional (fipe.api.br): com ele a cota sobe de 500 pra 1.000
+        // req/dia e as consultas vão pra v2. Nunca logar o valor.
+        configurarClienteFipe({
+          token: process.env.FIPE_API_TOKEN ?? null,
+          intervaloMinimoMs: FIPE_INTERVALO_MS,
         });
+        console.log(
+          usandoApiV2()
+            ? "API FIPE: v2 com token (FIPE_API_TOKEN configurado)."
+            : "API FIPE: v1 sem token (cota anônima de 500 req/dia) — configure FIPE_API_TOKEN em .env.nbs-sync.local.",
+        );
+        try {
+          // Preço FIPE só muda uma vez por mês — rodar o batch inteiro pra todo
+          // o estoque a cada 2h é desperdício e martela a API gratuita sem
+          // necessidade. Descobre a referência corrente primeiro e pula quem já
+          // está confirmado NELA (já rodou com sucesso este mês); carros nunca
+          // tentados e de mês anterior entram sempre. Os que falharam
+          // (plausibilidade, score baixo, sem match) entram de novo no máximo
+          // 1x/dia — o matcher pode ter melhorado ou o custo ter sido
+          // corrigido, mas isso não muda de 2 em 2 horas.
+          const ref = await getReferenciaAtual();
+          console.log(`Referência FIPE corrente: ${ref.mes} (cod ${ref.codigo}).`);
+
+          const agora = new Date();
+          const batchExistente = await selectAll<FipeBatchStatusRow>(sbEscrita, "fipe_batch", { orderBy: "chassi" });
+          const tentativas = lerTentativasFipe();
+          const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo);
+          // Falhou hoje nesta referência → só tenta de novo amanhã.
+          const veiculosPendentes = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo, {
+            agora,
+            tentativas,
+          });
+          const confirmados = veiculosEmEstoqueAtual.length - naoConfirmados.length;
+          console.log(
+            `${veiculosEmEstoqueAtual.length} veículo(s) em estoque, ${confirmados} já confirmado(s) ` +
+              `nesta referência, ${naoConfirmados.length - veiculosPendentes.length} já tentado(s) hoje sem sucesso ` +
+              `(retentativa amanhã), ${veiculosPendentes.length} a processar.`,
+          );
+
+          const resultado = await runFipeBatch(
+            veiculosPendentes,
+            (p) => console.log(`  [FIPE ${p.fase}] ${p.atual}/${p.total} — ${p.mensagem}`),
+            sbEscrita,
+          );
+          linhasGravadasFipe = Object.keys(resultado.items).length;
+          console.log(`FIPE: ${linhasGravadasFipe} carro(s) com match, ${resultado.erros.length} erro(s)/pendência(s).`);
+          gravarTentativasFipe(registrarTentativasFipe(tentativas, resultado, ref.codigo, agora));
+
+          // 429 no meio: o obtido foi gravado, mas a rodada está incompleta —
+          // fica como 'erro' no sync_log pra não parecer que está tudo em dia.
+          const erroRodada = [resultado.persistenciaErro, resultado.interrompidoPorLimite]
+            .filter((m): m is string => Boolean(m))
+            .join(" | ");
+          if (resultado.interrompidoPorLimite) console.warn(`  (aviso) ${resultado.interrompidoPorLimite}`);
+
+          const fimFipe = new Date();
+          await gravarSyncLog("fipe", {
+            iniciado_em: inicioFipe,
+            finalizado_em: fimFipe,
+            status: erroRodada ? "erro" : "sucesso",
+            linhas_lidas: veiculosPendentes.length,
+            linhas_gravadas: linhasGravadasFipe,
+            erro_mensagem: erroRodada || null,
+          });
+        } finally {
+          // Salva o cache mesmo se a rodada falhou: o que já foi baixado não
+          // precisa ser pago de novo na próxima.
+          try {
+            cacheFipe.salvar();
+          } catch (err) {
+            console.warn(`  (aviso) falha ao salvar cache FIPE em disco: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
       } catch (err) {
         const fimFipe = new Date();
         const msg = err instanceof Error ? err.message : String(err);

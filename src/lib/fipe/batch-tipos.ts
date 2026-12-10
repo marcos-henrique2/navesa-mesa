@@ -77,6 +77,14 @@ export type BatchResult = {
    * pode falhar em silêncio — o caller é obrigado a olhar esse campo.
    */
   persistenciaErro: string | null;
+  /**
+   * Preenchido quando a rodada PAROU no meio por limite de taxa da API (429).
+   * O que foi obtido até ali é gravado normalmente; os grupos não processados
+   * entram em `erros` como `erro-api` e voltam na próxima rodada. Opcional pra
+   * não obrigar os construtores de `BatchResult` que não fazem consulta
+   * (override manual, leitura do banco) a carregarem o campo.
+   */
+  interrompidoPorLimite?: string | null;
 };
 
 /** Score mínimo de `findModelos` pra exibir/usar o preço FIPE como referência. */
