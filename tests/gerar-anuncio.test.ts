@@ -154,7 +154,7 @@ describe("gerarAnuncioRepasse", () => {
     const txt = gerarAnuncioRepasse(repasse());
     assert.ok(!txt.includes("Telefone"));
     assert.ok(txt.includes("WhatsApp: (62) 98226-2543 - Marcos Henrique"));
-    assert.ok(txt.includes("WhatsApp: (62) 98113-0266 - Viviane Ferreira"));
+    assert.ok(txt.includes("WhatsApp: (62) 98113-0266 - Viviane Freire"));
     assert.ok(!txt.includes("99884-2066"));
     assert.ok(!txt.includes("E-mail"));
   });
