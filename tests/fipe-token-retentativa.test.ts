@@ -573,10 +573,23 @@ test("getValor recusa (e não cacheia) preço de ano-modelo diferente do pedido"
   }
 });
 
-test("runFipeBatch recusa preço cujo modelo diverge do escolhido, mas aceita diferença cosmética", async () => {
-  const rodar = async (modeloResposta: string): Promise<BatchResult> => {
+test("runFipeBatch (v2/token) recusa preço cujo modelo diverge do escolhido, aceita diferença cosmética; v1 não confere nome", async () => {
+  const rodar = async (modeloResposta: string, comToken: boolean): Promise<BatchResult> => {
     setup((url) => {
-      if (/\/anos\/[^/?]+/.test(url)) {
+      if (comToken && /\/years\/[^/?]+/.test(url)) {
+        return json({
+          vehicleType: 1,
+          price: "R$ 275.379,00",
+          brand: "Ford",
+          model: modeloResposta,
+          modelYear: 2024,
+          fuel: "Diesel",
+          codeFipe: "003498-3",
+          referenceMonth: "dezembro de 2026",
+          fuelAcronym: "D",
+        });
+      }
+      if (!comToken && /\/anos\/[^/?]+/.test(url)) {
         return json({
           TipoVeiculo: 1,
           Valor: "R$ 275.379,00",
@@ -589,8 +602,9 @@ test("runFipeBatch recusa preço cujo modelo diverge do escolhido, mas aceita di
           SiglaCombustivel: "D",
         });
       }
-      return rotaV1(url);
+      return comToken ? rotaV2(url) : rotaV1(url);
     });
+    if (comToken) configurarClienteFipe({ token: "tok-teste" });
     const sbFake = {
       from: () => ({ upsert: () => Promise.resolve({ error: null }) }),
     } as unknown as SupabaseClient;
@@ -614,14 +628,18 @@ test("runFipeBatch recusa preço cujo modelo diverge do escolhido, mas aceita di
     }
   };
 
-  const outro = await rodar("Fiesta 1.6 Flex");
+  const outro = await rodar("Fiesta 1.6 Flex", true);
   assert.deepEqual(Object.keys(outro.items), []);
   assert.equal(outro.erros[0].motivo, "erro-api");
   assert.match(outro.erros[0].detalhe ?? "", /Fiesta/);
 
   // Caixa, espaços extras e acento não podem derrubar um match legítimo.
-  const cosmetico = await rodar("  RANGER   LÍMITED ");
+  const cosmetico = await rodar("  RANGER   LÍMITED ", true);
   assert.deepEqual(Object.keys(cosmetico.items), ["R1"]);
+
+  // v1 (sem token): conferência de nome desligada — comportamento de produção preservado.
+  const v1 = await rodar("Ranger Limited Cabine Dupla", false);
+  assert.deepEqual(Object.keys(v1.items), ["R1"]);
 });
 
 test("referenciaMaisNovaNoBanco: banco com referência mais nova que a da rodada aborta", () => {

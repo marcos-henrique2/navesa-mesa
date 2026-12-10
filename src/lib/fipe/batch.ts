@@ -27,6 +27,7 @@ import {
   parseFipeValor,
   ehErroLimiteTaxa,
   normalizarNomeModeloFipe,
+  usandoApiV2,
 } from "./service";
 import { hojeLocal } from "@/lib/utils/data-local";
 import {
@@ -413,7 +414,9 @@ export async function runFipeBatch(
       }
       // O preço tem que ser do modelo escolhido. Se a resposta fala de outro
       // modelo, o código consultado não aponta pro carro certo — recusa.
-      if (normalizarNomeModeloFipe(fipeValor.Modelo) !== normalizarNomeModeloFipe(fipeModelo.nome)) {
+      // Só na v2 (com token): é lá que códigos de modelo podem divergir da v1.
+      // Na v1 lista e valor vêm da mesma API e o caminho já é validado em produção.
+      if (usandoApiV2() && normalizarNomeModeloFipe(fipeValor.Modelo) !== normalizarNomeModeloFipe(fipeModelo.nome)) {
         for (const v of veiculosGrupo) {
           erros.push({
             chassi: v.chassi,
