@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { getRateLimiter } from "@/lib/ratelimit";
-import { createClient } from "@/lib/supabase/server";
+import { exigirPapel } from "@/lib/auth/papel";
 import { MSG_CHAT_SEM_CONFIG, responderComProviders, type RequestBody } from "@/lib/chat/providers";
 import {
   abrirStreamCerebro,
@@ -13,7 +13,10 @@ import {
 } from "@/lib/chat/cerebro-client";
 
 /**
- * Chat IA. Ordem: auth Supabase → rate limit → backend (docs/arquitetura/cerebro-claude.md §3.4).
+ * Chat IA. Ordem: auth Supabase + papel admin → rate limit → backend (docs/arquitetura/cerebro-claude.md §3.4).
+ *
+ * Só ADMIN (docs/arquitetura/acesso-por-perfil.md §5.2): LLM e cérebro leem dados de todas as
+ * lojas sem o RLS do usuário. `exigirPapel` confere o papel no banco (`auth_papel`), não no JWT.
  *
  * Backend por env (só servidor):
  *   CHAT_BACKEND=providers (default) — DeepSeek/Groq/Gemini/Anthropic, comportamento histórico.
@@ -39,31 +42,25 @@ export const maxDuration = 120;
 const json = (status: number, corpo: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json", ...headers } });
 
-async function autenticar() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-}
 
 /**
  * Backend ativo, para o Chat.tsx decidir se precisa montar/enviar o bundle
  * (no modo `cerebro` o browser não manda bundle). Não expõe URL nem token.
  */
 export async function GET() {
-  const user = await autenticar();
-  if (!user) return json(401, { error: "Não autenticado" });
+  const guarda = await exigirPapel("admin");
+  if (!guarda.ok) return json(guarda.status, { error: guarda.mensagem });
   return json(200, { backend: lerBackend() satisfies ChatBackend });
 }
 
 export async function POST(req: Request) {
   const inicioMs = Date.now();
   try {
-    // 1) Autenticação — precisa do user.id pra chavear o rate limit.
-    //    Sem user, devolve 401 antes de gastar qualquer recurso.
-    const user = await autenticar();
-    if (!user) return json(401, { error: "Não autenticado" });
+    // 1) Autenticação + papel admin — precisa do user.id pra chavear o rate limit.
+    //    Sem user (401) ou sem papel admin (403), sai antes de gastar qualquer recurso.
+    const guarda = await exigirPapel("admin");
+    if (!guarda.ok) return json(guarda.status, { error: guarda.mensagem });
+    const { user } = guarda;
 
     // 2) Rate limit por user (se Upstash configurado — senão pula gracefully).
     //    Bloqueia antes do parse do body e antes de instanciar providers.

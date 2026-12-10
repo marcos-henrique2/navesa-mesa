@@ -5,6 +5,8 @@ import { InventoryProvider } from "@/lib/store/inventory";
 import { AppShell } from "@/components/AppShell";
 import { chatHabilitado } from "@/lib/chat/cerebro-client";
 import { THEME_INIT_SCRIPT } from "@/lib/tema";
+import { lerPapelDaSessao } from "@/lib/auth/papel";
+import { PapelProvider } from "@/lib/auth/papel-contexto";
 
 // Fonte variável (400–800 num arquivo só), auto-hospedada no build: o CSP
 // `font-src 'self'` continua valendo. O subset latin já cobre ç/ã/õ/é.
@@ -36,11 +38,14 @@ export const metadata: Metadata = {
   description: "Plataforma interna de precificação e análise de vendas de seminovos do Grupo Navesa.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Papel da sessão (app_metadata, mesmo espelho do proxy) só para o que MOSTRAR: menu e
+  // controles de edição. Sem usuário (/login) vem null. Autorização de dado é do RLS.
+  const papel = await lerPapelDaSessao();
   return (
     // SSR já sai com .dark (tema padrão) para não piscar claro; o script do
     // <head> tira a classe antes da pintura para quem escolheu Claro/Sistema.
@@ -53,11 +58,13 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full bg-[var(--bg-app)] text-[var(--text-body)]">
-        <InventoryProvider>
-          {/* Flag booleana calculada no servidor (sem URL/token): o HTML do SSR já sai
-              com ou sem a aba "Chat IA", então não há flash nem hydration mismatch. */}
-          <AppShell chatHabilitado={chatHabilitado()}>{children}</AppShell>
-        </InventoryProvider>
+        <PapelProvider papel={papel}>
+          <InventoryProvider>
+            {/* Flag booleana calculada no servidor (sem URL/token): o HTML do SSR já sai
+                com ou sem a aba "Chat IA", então não há flash nem hydration mismatch. */}
+            <AppShell chatHabilitado={chatHabilitado()}>{children}</AppShell>
+          </InventoryProvider>
+        </PapelProvider>
       </body>
     </html>
   );

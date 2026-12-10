@@ -1,3 +1,14 @@
+-- ╔═══════════════════════════════════════════════════════════════════════════╗
+-- ║ ⚠️  NÃO APLICAR NO REMOTO DEPOIS DA 059 (acesso por perfil, 10/12/2026).    ║
+-- ║                                                                           ║
+-- ║ Este arquivo ainda cria as policies abertas `mvp_all_access` (qualquer     ║
+-- ║ usuário logado lê e grava tudo). Rodar no banco depois da                  ║
+-- ║ 059_rls_por_perfil.sql REABRE os dados de todas as lojas para o vendedor   ║
+-- ║ e devolve a ele o poder de apagar vendas. Use só para subir um banco       ║
+-- ║ LOCAL do zero e, em seguida, aplique as migrations 003…059 em ordem.       ║
+-- ║ Ver docs/arquitetura/acesso-por-perfil.md (§7 e risco R10).                ║
+-- ╚═══════════════════════════════════════════════════════════════════════════╝
+
 -- Navesa Mesa — Schema completo (Sprint 1)
 -- Cobre tudo que o sistema constrói hoje em localStorage.
 -- Idempotente: pode rodar várias vezes sem quebrar.

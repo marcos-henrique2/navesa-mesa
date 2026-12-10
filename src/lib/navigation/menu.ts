@@ -7,7 +7,14 @@
  * acessíveis pelo Ctrl+K e pela página Configurações.
  *
  * Ícones ficam no AppShell/CommandPalette (mapa `IconeMenu` → componente).
+ *
+ * Por papel (docs/arquitetura/acesso-por-perfil.md §5.3): tudo passa pela MESMA allowlist do
+ * proxy (`rotaPermitida` em src/lib/auth/rotas.ts). Admin vê o menu de sempre; vendedor vê
+ * Visão geral, Estoque e Vendas. O default dos parâmetros `papel` é "admin" (comportamento
+ * de antes) só para os chamadores antigos; o AppShell sempre passa o papel da sessão.
  */
+
+import { rotaPermitida, type Papel } from "@/lib/auth/rotas";
 
 export type IconeMenu =
   | "visao-geral"
@@ -96,7 +103,7 @@ export const DICA_CHAT_LAN = "Disponível na rede da Navesa";
  * definida) o "Chat IA" leva a /chat-ia, na mesma aba, com a UI do cérebro embutida e entrando
  * sem segunda senha; substitui o /chat antigo do site.
  */
-export function menuSecundario(chatHabilitado: boolean, chatLan = false): LinkMenu[] {
+export function menuSecundario(chatHabilitado: boolean, chatLan = false, papel: Papel | null = "admin"): LinkMenu[] {
   const itens: LinkMenu[] = [];
   if (chatLan) {
     itens.push({ tipo: "link", href: ROTA_CHAT_IA, label: "Chat IA", icone: "chat", dica: DICA_CHAT_LAN });
@@ -110,7 +117,27 @@ export function menuSecundario(chatHabilitado: boolean, chatLan = false): LinkMe
     icone: "configuracoes",
     match: (p) => prefixo("/configuracoes")(p) || LINKS_CONFIGURACOES.some((l) => linkAtivo(l, p)),
   });
-  return itens;
+  return itens.filter((l) => rotaPermitida(l.href, papel));
+}
+
+/**
+ * Menu principal filtrado pelo papel. Grupo que fica com um filho só vira link com o
+ * rótulo e o ícone do grupo (o vendedor vê "Vendas" direto, sem o "Painel Matriz").
+ * Grupo sem filho permitido some.
+ */
+export function menuPrincipal(papel: Papel | null): ItemMenu[] {
+  if (papel === "admin") return MENU_PRINCIPAL;
+  const out: ItemMenu[] = [];
+  for (const item of MENU_PRINCIPAL) {
+    if (item.tipo === "link") {
+      if (rotaPermitida(item.href, papel)) out.push(item);
+      continue;
+    }
+    const filhos = item.filhos.filter((f) => rotaPermitida(f.href, papel));
+    if (filhos.length === 1) out.push({ ...filhos[0], label: item.label, icone: item.icone });
+    else if (filhos.length > 1) out.push({ ...item, filhos });
+  }
+  return out;
 }
 
 export function linkAtivo(link: LinkMenu, path: string): boolean {
@@ -128,17 +155,19 @@ export type AtalhoPalette = { rota: string; label: string; icone: IconeMenu; ext
  * lateral). Se voltar a existir grupo, o rótulo do filho leva o nome do grupo
  * ("Grupo · Filho") pra busca pelo grupo achar todos.
  */
-export function atalhosPalette(chatHabilitado: boolean, chatLan = false): AtalhoPalette[] {
+export function atalhosPalette(chatHabilitado: boolean, chatLan = false, papel: Papel | null = "admin"): AtalhoPalette[] {
   const out: AtalhoPalette[] = [];
-  for (const item of MENU_PRINCIPAL) {
+  for (const item of menuPrincipal(papel)) {
     if (item.tipo === "link") out.push({ rota: item.href, label: item.label, icone: item.icone });
     else
       for (const f of item.filhos)
         out.push({ rota: f.href, label: f.label === item.label ? f.label : `${item.label} · ${f.label}`, icone: f.icone });
   }
-  for (const l of menuSecundario(chatHabilitado, chatLan)) {
+  for (const l of menuSecundario(chatHabilitado, chatLan, papel)) {
     out.push({ rota: l.href, label: l.label, icone: l.icone, ...(l.externo ? { externo: true } : {}) });
   }
-  for (const l of LINKS_CONFIGURACOES) out.push({ rota: l.href, label: l.label, icone: l.icone });
+  for (const l of LINKS_CONFIGURACOES) {
+    if (rotaPermitida(l.href, papel)) out.push({ rota: l.href, label: l.label, icone: l.icone });
+  }
   return out;
 }

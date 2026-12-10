@@ -43,6 +43,7 @@ import { EstoqueKpis, EstoqueKpisAnterior } from "@/components/veiculos/EstoqueK
 import { useLayoutEstoque } from "@/components/veiculos/useLayoutEstoque";
 import { FaixaConsignados } from "@/components/veiculos/FaixaConsignados";
 import { SeloConsignado } from "@/components/ui/SeloConsignado";
+import { usePodeEditar } from "@/lib/auth/papel-contexto";
 
 const ID_TABELA = "estoque-tabela";
 
@@ -70,6 +71,9 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   // Só a busca mais recente vale (fechar/reabrir o modal no meio não libera o Exportar errado).
   const [reqAA] = useState(criarUltimaRequisicao);
   const [mesaOpen, setMesaOpen] = useState(false);
+  // Vendedor é somente leitura (acesso-por-perfil D5/D6): sem FIPE em lote, cautelar em
+  // massa, repasse e mesa. Exportações e relatórios continuam (o RLS recorta o escopo).
+  const podeEditar = usePodeEditar();
   // Chave de reversão (PR 4a → sai no 4c): "anterior" = arrumação de antes, com o tema novo.
   const { layout, forcadoPorEnv, definir: definirLayout } = useLayoutEstoque();
   const novo = layout === "novo";
@@ -309,24 +313,26 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         <span className={cn("font-semibold", novo ? "text-[var(--text-strong)]" : "text-[var(--brand-900)] dark:text-[var(--brand-100)]")}>
           {selecionados.length} carro{selecionados.length === 1 ? "" : "s"} selecionado{selecionados.length === 1 ? "" : "s"}
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            if (previewBulk.jaEmRepasse.length > 0) {
-              showInfoToast(
-                `${previewBulk.jaEmRepasse.length} carro${previewBulk.jaEmRepasse.length === 1 ? "" : "s"} já em repasse — ignorado${previewBulk.jaEmRepasse.length === 1 ? "" : "s"}`,
-              );
-            }
-            if (previewBulk.elegiveis.length === 0) return;
-            setBulkVeiculos(previewBulk.elegiveis);
-          }}
-          disabled={previewBulk.elegiveis.length === 0}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
-          title={previewBulk.elegiveis.length === 0 ? "Nenhum carro elegível (todos já em repasse)" : `Subir ${previewBulk.elegiveis.length} carro(s) pra repasse`}
-        >
-          <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
-        </button>
-        {previewBulk.jaEmRepasse.length > 0 && (
+        {podeEditar && (
+          <button
+            type="button"
+            onClick={() => {
+              if (previewBulk.jaEmRepasse.length > 0) {
+                showInfoToast(
+                  `${previewBulk.jaEmRepasse.length} carro${previewBulk.jaEmRepasse.length === 1 ? "" : "s"} já em repasse — ignorado${previewBulk.jaEmRepasse.length === 1 ? "" : "s"}`,
+                );
+              }
+              if (previewBulk.elegiveis.length === 0) return;
+              setBulkVeiculos(previewBulk.elegiveis);
+            }}
+            disabled={previewBulk.elegiveis.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
+            title={previewBulk.elegiveis.length === 0 ? "Nenhum carro elegível (todos já em repasse)" : `Subir ${previewBulk.elegiveis.length} carro(s) pra repasse`}
+          >
+            <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
+          </button>
+        )}
+        {podeEditar && previewBulk.jaEmRepasse.length > 0 && (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
             {previewBulk.jaEmRepasse.length} já em repasse — ignorado{previewBulk.jaEmRepasse.length === 1 ? "" : "s"}
           </span>
@@ -361,14 +367,16 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     return (
       <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
         <p className="text-[var(--text-muted)]">Nenhum relatório carregado nessa sessão.</p>
-        <a href="/upload" className="mt-3 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">📤 Subir o XLSX do NBS</a>
+        {podeEditar && (
+          <a href="/upload" className="mt-3 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">📤 Subir o XLSX do NBS</a>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <FipeBatchRunner />
+      {podeEditar && <FipeBatchRunner />}
 
       <div className="flex flex-wrap items-center gap-3">
         {novo ? (
@@ -418,13 +426,18 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
                 disabled: !excel.disponivel || excel.gerando,
                 onSelect: () => excel.gerar(),
               },
-              {
-                label: "Relatório da mesa",
-                description: "Excel p/ gerente e diretor preencherem Mínimo e Compre por",
-                selo: "novo",
-                separadorAntes: true,
-                onSelect: () => setMesaOpen(true),
-              },
+              // Gera rodada da mesa (grava em mesa_*): só admin.
+              ...(podeEditar
+                ? [
+                    {
+                      label: "Relatório da mesa",
+                      description: "Excel p/ gerente e diretor preencherem Mínimo e Compre por",
+                      selo: "novo" as const,
+                      separadorAntes: true,
+                      onSelect: () => setMesaOpen(true),
+                    },
+                  ]
+                : []),
             ]}
           />
           <button
@@ -605,7 +618,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       {novo && barraSelecao}
       <ResumoPorDimensao veiculos={filtered} lojas={lojas} />
 
-      {bulkVeiculos && (
+      {podeEditar && bulkVeiculos && (
         <BulkMarcarRepasseModal
           veiculos={bulkVeiculos}
           open={true}
@@ -661,7 +674,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         ) : undefined}
       />
 
-      {mesaOpen && (
+      {podeEditar && mesaOpen && (
         <GerarRodadaModal
           open={mesaOpen}
           onClose={() => setMesaOpen(false)}
