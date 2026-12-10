@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import type { User } from "@supabase/supabase-js";
+import { exigirPapelCom, type AcessoPapel } from "@/lib/auth/exigir-papel";
 import {
   ROTA_SEM_ACESSO,
   decidirRota,
@@ -149,14 +152,14 @@ describe("menu por papel", () => {
     assert.deepEqual(atalhosPalette(true, false, "admin"), atalhosPalette(true, false));
   });
 
-  it("vendedor: só Visão geral, Estoque e Vendas (grupo vira link direto)", () => {
+  it("vendedor: só Visão geral, Estoque e Minhas vendas (Vendas cai na alternativa)", () => {
     const m = menuPrincipal("vendedor");
     assert.deepEqual(
       m.map((i) => [i.tipo, i.label, i.tipo === "link" ? i.href : null]),
       [
         ["link", "Visão geral", "/"],
         ["link", "Estoque", "/veiculos"],
-        ["link", "Vendas", "/vendas"],
+        ["link", "Minhas vendas", "/vendas"],
       ],
     );
     const vendas = m[2];
@@ -182,5 +185,99 @@ describe("menu por papel", () => {
     assert.deepEqual(menuPrincipal(null), []);
     assert.deepEqual(menuSecundario(true, true, null), []);
     assert.deepEqual(atalhosPalette(true, true, null), []);
+  });
+});
+
+// ─── Matcher do proxy (src/proxy.ts) ────────────────────────────────────────
+// O matcher tem de ser literal no proxy.ts (o Next analisa no build); o teste lê o arquivo.
+function matcherDoProxy(): RegExp {
+  const fonte = readFileSync("src/proxy.ts", "utf8");
+  const m = fonte.match(/matcher:\s*\[\s*"((?:[^"\\]|\\.)*)"/);
+  assert.ok(m, "matcher literal não encontrado em src/proxy.ts");
+  return new RegExp(`^${JSON.parse(`"${m[1]}"`)}$`);
+}
+
+describe("matcher do proxy", () => {
+  const passaPeloProxy = (p: string) => matcherDoProxy().test(p);
+
+  it("caminho com extensão em rota dinâmica passa pelo proxy (e é bloqueado ao vendedor)", () => {
+    for (const p of ["/leads/1.json", "/mesa/7.png", "/repasses/x.pdf", "/configuracoes.txt", "/veiculos/a.css"]) {
+      assert.ok(passaPeloProxy(p), p);
+    }
+    assert.deepEqual(decidirRota("/leads/1.json", "vendedor"), { tipo: "redirecionar", destino: "/" });
+    assert.deepEqual(decidirRota("/mesa/7.png", "vendedor"), { tipo: "redirecionar", destino: "/" });
+    assert.deepEqual(decidirRota("/mesa/7.png", null), { tipo: "redirecionar", destino: ROTA_SEM_ACESSO });
+  });
+
+  it("páginas e APIs passam pelo proxy", () => {
+    for (const p of ["/", "/login", "/veiculos", "/mesa", "/api/chat", "/api/cerebro/sso", "/monitoringx"]) {
+      assert.ok(passaPeloProxy(p), p);
+    }
+  });
+
+  it("o túnel do Sentry (/monitoring) fica fora do proxy, só ele", () => {
+    for (const p of ["/monitoring", "/monitoring/", "/monitoring/x"]) assert.ok(!passaPeloProxy(p), p);
+  });
+
+  it("só _next/static, _next/image, favicon e os arquivos reais de public/ ficam de fora", () => {
+    for (const p of ["/_next/static/chunks/a.js", "/_next/image", "/favicon.ico"]) assert.ok(!passaPeloProxy(p), p);
+    const publicos = readdirSync("public");
+    assert.ok(publicos.length > 0);
+    for (const f of publicos) assert.ok(!passaPeloProxy(`/${f}`), `public/${f} deveria ficar fora do proxy`);
+    // Mesmo nome em outra pasta NÃO é arquivo de public/.
+    assert.ok(passaPeloProxy("/leads/logo-navesa.png"));
+    assert.ok(passaPeloProxy("/favicon.ico.json"));
+  });
+});
+
+// ─── exigirPapel (núcleo puro com acesso falso) ─────────────────────────────
+const USER = { id: "u1", email: "a@b.c" } as User;
+const acesso = (user: User | null, rpc: { data: unknown; error: unknown }): AcessoPapel & { rpcChamadas: number } => {
+  const a = {
+    rpcChamadas: 0,
+    usuario: async () => user,
+    papelNoBanco: async () => {
+      a.rpcChamadas++;
+      return rpc;
+    },
+  };
+  return a;
+};
+
+describe("exigirPapel", () => {
+  it("sem usuário → 401, sem consultar o papel", async () => {
+    const a = acesso(null, { data: "admin", error: null });
+    assert.deepEqual(await exigirPapelCom(a, ["admin"]), { ok: false, status: 401, mensagem: "Não autenticado" });
+    assert.equal(a.rpcChamadas, 0);
+  });
+
+  it("erro na RPC (ex.: 058 não aplicada) → 403, mesmo com data", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: "admin", error: { message: "function auth_papel does not exist" } }), ["admin"]);
+    assert.deepEqual(r, { ok: false, status: 403, mensagem: "Sem permissão" });
+  });
+
+  it("papel nulo (sem perfil ou inativo) → 403", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: null, error: null }), ["admin"]);
+    assert.deepEqual(r, { ok: false, status: 403, mensagem: "Sem permissão" });
+  });
+
+  it("papel desconhecido → 403", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: "gerente", error: null }), ["admin"]);
+    assert.equal(r.ok, false);
+  });
+
+  it("vendedor em exigirPapel(\"admin\") → 403", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: "vendedor", error: null }), ["admin"]);
+    assert.deepEqual(r, { ok: false, status: 403, mensagem: "Sem permissão" });
+  });
+
+  it("admin → ok com o usuário e o papel", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: "admin", error: null }), ["admin"]);
+    assert.deepEqual(r, { ok: true, user: USER, papel: "admin" });
+  });
+
+  it("vendedor passa quando a lista o inclui", async () => {
+    const r = await exigirPapelCom(acesso(USER, { data: "vendedor", error: null }), ["admin", "vendedor"]);
+    assert.equal(r.ok && r.papel, "vendedor");
   });
 });

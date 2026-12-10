@@ -70,9 +70,13 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Exclui assets estáticos, otimização de imagem e o túnel do Sentry (/monitoring,
-  // `tunnelRoute` em next.config.ts). Inclui APIs (exceto /api/auth).
+  // Exclui SÓ o que nunca é página: _next/static, _next/image, o túnel do Sentry (/monitoring,
+  // `tunnelRoute` em next.config.ts) e os arquivos reais de public/ (nome exato). NÃO excluir
+  // por extensão: "/leads/1.json" ou "/mesa/7.png" casam com rotas dinâmicas de página e
+  // pulariam a checagem de papel. Arquivo novo em public/ que precise abrir sem login entra
+  // aqui (e no teste tests/acesso-por-papel.test.ts). Precisa ser literal: o Next analisa o
+  // matcher no build.
   matcher: [
-    "/((?!_next/static|_next/image|monitoring|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|ttf|otf|eot|pdf|txt|json|webmanifest|xml)$).*)",
+    "/((?!_next/static/|_next/image|monitoring(?:/|$)|favicon\\.ico$|logo-navesa\\.png$|file\\.svg$|globe\\.svg$|next\\.svg$|vercel\\.svg$|window\\.svg$).*)",
   ],
 };

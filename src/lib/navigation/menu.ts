@@ -10,7 +10,7 @@
  *
  * Por papel (docs/arquitetura/acesso-por-perfil.md §5.3): tudo passa pela MESMA allowlist do
  * proxy (`rotaPermitida` em src/lib/auth/rotas.ts). Admin vê o menu de sempre; vendedor vê
- * Visão geral, Estoque e Vendas. O default dos parâmetros `papel` é "admin" (comportamento
+ * Visão geral, Estoque e Minhas vendas. O default dos parâmetros `papel` é "admin" (comportamento
  * de antes) só para os chamadores antigos; o AppShell sempre passa o papel da sessão.
  */
 
@@ -44,6 +44,11 @@ export type LinkMenu = {
   externo?: boolean;
   /** Dica (tooltip/title) mostrada no item. */
   dica?: string;
+  /**
+   * Item que entra no lugar deste para o papel que não pode abrir `href` (e pode abrir o da
+   * alternativa). Ex.: "Vendas" (painel) vira "Minhas vendas" para o vendedor.
+   */
+  alternativa?: LinkMenu;
 };
 
 export type GrupoMenu = {
@@ -73,6 +78,9 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
     label: "Vendas",
     icone: "painel-matriz",
     match: (p) => prefixo("/vendas-usados-matriz")(p) || prefixo("/vendas")(p),
+    // Vendedor não abre o painel (todas as lojas, ranking, Play Plan): vê "Minhas vendas"
+    // (/vendas, as vendas em que ele é o vendedor; §5.3 do doc de acesso por perfil).
+    alternativa: { tipo: "link", href: "/vendas", label: "Minhas vendas", icone: "vendas" },
   },
   { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
   { tipo: "link", href: "/mesa", label: "Mesa de precificação", icone: "mesa" },
@@ -121,20 +129,23 @@ export function menuSecundario(chatHabilitado: boolean, chatLan = false, papel: 
 }
 
 /**
- * Menu principal filtrado pelo papel. Grupo que fica com um filho só vira link com o
- * rótulo e o ícone do grupo (o vendedor vê "Vendas" direto, sem o "Painel Matriz").
- * Grupo sem filho permitido some.
+ * Menu principal filtrado pelo papel. Link proibido cai na `alternativa` (se ela for
+ * permitida) ou some. Grupo fica só com os filhos permitidos; com um filho só, vira o link
+ * desse filho; sem nenhum, some.
  */
 export function menuPrincipal(papel: Papel | null): ItemMenu[] {
   if (papel === "admin") return MENU_PRINCIPAL;
+  const permitido = (l: LinkMenu): LinkMenu | null =>
+    rotaPermitida(l.href, papel) ? l : l.alternativa && rotaPermitida(l.alternativa.href, papel) ? l.alternativa : null;
   const out: ItemMenu[] = [];
   for (const item of MENU_PRINCIPAL) {
     if (item.tipo === "link") {
-      if (rotaPermitida(item.href, papel)) out.push(item);
+      const l = permitido(item);
+      if (l) out.push(l);
       continue;
     }
-    const filhos = item.filhos.filter((f) => rotaPermitida(f.href, papel));
-    if (filhos.length === 1) out.push({ ...filhos[0], label: item.label, icone: item.icone });
+    const filhos = item.filhos.map(permitido).filter((f): f is LinkMenu => f !== null);
+    if (filhos.length === 1) out.push(filhos[0]);
     else if (filhos.length > 1) out.push({ ...item, filhos });
   }
   return out;

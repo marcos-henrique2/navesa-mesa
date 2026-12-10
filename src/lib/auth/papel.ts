@@ -14,25 +14,24 @@
  *   `user.app_metadata.papel` do `getUser()` (Auth server, valor atual), o mesmo espelho que
  *   o proxy usa, sem query extra. Nunca usar como autorização de dado: isso é do RLS.
  */
-import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { lerPapel, type Papel } from "@/lib/auth/rotas";
+import { exigirPapelCom, type ResultadoPapel } from "@/lib/auth/exigir-papel";
 
-export type ResultadoPapel =
-  | { ok: true; user: User; papel: Papel }
-  | { ok: false; status: 401 | 403; mensagem: string };
+export type { ResultadoPapel };
 
 export async function exigirPapel(...permitidos: Papel[]): Promise<ResultadoPapel> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { ok: false, status: 401, mensagem: "Não autenticado" };
-
-  const { data, error } = await supabase.rpc("auth_papel");
-  const papel = error ? null : lerPapel(data as unknown);
-  if (!papel || !permitidos.includes(papel)) return { ok: false, status: 403, mensagem: "Sem permissão" };
-  return { ok: true, user, papel };
+  return exigirPapelCom(
+    {
+      usuario: async () => (await supabase.auth.getUser()).data.user,
+      papelNoBanco: async () => {
+        const { data, error } = await supabase.rpc("auth_papel");
+        return { data: data as unknown, error };
+      },
+    },
+    permitidos,
+  );
 }
 
 export async function lerPapelDaSessao(): Promise<Papel | null> {
