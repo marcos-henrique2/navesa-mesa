@@ -10,6 +10,7 @@ import {
   type FipeBatchStatusRow,
 } from "@/lib/fipe/batch";
 import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
+import { aplicarCustoTotalDoBanco, mapaCustoTotalPorChassi } from "./custo-total-fipe";
 import { selectAll } from "@/lib/data/supabase";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
@@ -425,16 +426,33 @@ async function main() {
                 `defasado na virada do mês). Nada foi consultado nem gravado; a próxima rodada tenta de novo.`,
             );
           }
+          // custo_total do Oracle (CUSTO_TOTAL_FINAL) vem vazio pra carro em
+          // estoque; o oficial (COD_CUSTO=105) só existe no banco, gravado pelo
+          // bloco MARKUP OFICIAL acima. Sem ele a plausibilidade nunca é
+          // verificada e nenhum preço do sync conta como confirmado — ver
+          // custo-total-fipe.ts.
+          const linhasCusto = await selectAll<{ chassi: string | null; custo_total: number | string | null }>(
+            sbEscrita,
+            "veiculos_atual",
+            { orderBy: "chassi" },
+          );
+          const comCusto = aplicarCustoTotalDoBanco(veiculosEmEstoqueAtual, mapaCustoTotalPorChassi(linhasCusto));
+          const veiculosFipe = comCusto.veiculos;
+          console.log(
+            `custo_total do banco (veiculos_atual) em ${comCusto.doBanco}/${veiculosFipe.length} veículo(s); ` +
+              `${comCusto.semCusto} sem custo (plausibilidade não verificável).`,
+          );
+
           const tentativas = lerTentativasFipe();
-          const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo);
+          const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo);
           // Falhou hoje nesta referência → só tenta de novo amanhã.
-          const veiculosPendentes = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo, {
+          const veiculosPendentes = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo, {
             agora,
             tentativas,
           });
-          const confirmados = veiculosEmEstoqueAtual.length - naoConfirmados.length;
+          const confirmados = veiculosFipe.length - naoConfirmados.length;
           console.log(
-            `${veiculosEmEstoqueAtual.length} veículo(s) em estoque, ${confirmados} já confirmado(s) ` +
+            `${veiculosFipe.length} veículo(s) em estoque, ${confirmados} já confirmado(s) ` +
               `nesta referência, ${naoConfirmados.length - veiculosPendentes.length} já tentado(s) hoje sem sucesso ` +
               `(retentativa amanhã), ${veiculosPendentes.length} a processar.`,
           );
