@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Relatórios salvos (planilhas vivas)</title>
+<!--
+  MOCKUP ESTÁTICO (Uma/UX · 10/12/2026) — para aprovação do Marcos antes do Dex.
+  Escopo novo aprovado: o "Controle do pátio" vira um caso de "Relatórios salvos" (planilhas vivas).
+  Substitui o fluxo de docs/mockups/controle-patio.html (mantido para referência).
+  Não é código de produção. Dados fictícios.
+  Tokens: src/app/globals.css (light + dark). Modal: src/components/veiculos/ConfigurarRelatorioEstoqueModal.tsx.
+-->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config = { darkMode: 'class' }</script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --brand-50:#EFF4FB; --brand-100:#DBE5F2; --brand-200:#B7CBE5; --brand-300:#8FAFD4; --brand-400:#6792C2;
+    --brand-500:#4476B0; --brand-600:#2F5E96; --brand-700:#234876; --brand-800:#18345A; --brand-900:#0F2542;
+    --bg-app:#F6F8FC; --bg-surface:#FFFFFF; --bg-muted:#F1F4FA;
+    --text-strong:#0F172A; --text-body:#334155; --text-muted:#64748B; --text-subtle:#94A3B8;
+    --border-soft:#E2E8F0; --border-base:#CBD5E1;
+    --cell-edit:#FFF7D6; --cell-edit-hover:#FFEFB0;
+    --mudou:#2F5E96; --mudou-bg:#E6EEF9;
+    --conflito-bg:#FFEDD5; --conflito-bd:#EA580C; --conflito-tx:#9A3412;
+    --aviso-tx:#B45309; --erro-tx:#B91C1C;
+  }
+  .dark {
+    color-scheme: dark;
+    --bg-app:#0A0E16; --bg-surface:#111827; --bg-muted:#1F2937;
+    --text-strong:#F1F5F9; --text-body:#CBD5E1; --text-muted:#94A3B8; --text-subtle:#64748B;
+    --border-soft:#1F2937; --border-base:#334155;
+    --cell-edit:#2A2410; --cell-edit-hover:#3A3214;
+    --mudou:#6792C2; --mudou-bg:#14243B;
+    --conflito-bg:#431407; --conflito-bd:#F97316; --conflito-tx:#FDBA74;
+    --aviso-tx:#FBBF24; --erro-tx:#F87171;
+  }
+  html, body { background: var(--bg-app); color: var(--text-body); }
+  [hidden] { display: none !important; }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-base); border-radius: 999px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+  button.sort { text-transform: inherit; letter-spacing: inherit; font-weight: inherit; }
+
+  .grade { border-collapse: separate; border-spacing: 0; }
+  .grade th { position: sticky; z-index: 20; background: var(--bg-muted); }
+  .grade thead tr.grupo th { top: 0; height: 22px; }
+  .grade thead tr.cols th { top: 22px; }
+  .grade td, .grade th { border-bottom: 1px solid var(--border-soft); }
+  .grade .col-placa { position: sticky; left: 0; z-index: 10; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-soft); }
+  .grade th.col-placa { z-index: 30; background: var(--bg-muted); }
+  .grade tbody tr:hover td { background-color: color-mix(in srgb, var(--bg-muted) 70%, transparent); }
+  .grade tbody tr:hover td.col-placa { background: var(--bg-muted); }
+  .grade tbody tr.sel td { background-color: color-mix(in srgb, var(--brand-500) 12%, var(--bg-surface)); }
+  td { position: relative; }
+  td.ed { background: var(--cell-edit) !important; padding: 0 !important; }
+  td.ed:hover { background: var(--cell-edit-hover) !important; }
+  td.ed input { width: 100%; height: 30px; background: transparent; border: 0; outline: none; padding: 0 8px 0 20px; font: inherit; color: var(--text-strong); text-align: right; }
+  td.ed.texto input { text-align: left; padding-left: 8px; }
+  td.ed input:focus { box-shadow: inset 0 0 0 2px var(--brand-500); background: var(--bg-surface); }
+  td.ed input::placeholder { color: var(--text-subtle); }
+  .mudou { box-shadow: inset 3px 0 0 var(--mudou); }
+  td.mudou:not(.ed) { background: var(--mudou-bg) !important; }
+  .mudou::after { content:''; position:absolute; top:3px; right:3px; width:6px; height:6px; border-radius:999px; background: var(--mudou); }
+  td.conflito { background: var(--conflito-bg) !important; box-shadow: inset 0 0 0 2px var(--conflito-bd); }
+  td.conflito input { color: var(--conflito-tx); font-weight: 600; }
+  td.aviso input { color: var(--aviso-tx); font-weight: 600; }
+  td.erro { box-shadow: inset 0 0 0 2px var(--erro-tx); }
+  [data-tip] { position: relative; }
+  [data-tip]:hover > .tip, [data-tip]:focus-within > .tip, [data-tip]:focus > .tip { display:block; }
+  .tip { display:none; position:absolute; z-index:60; top: calc(100% + 4px); right: 0; min-width: 220px; max-width: 300px;
+    background: var(--text-strong); color: var(--bg-surface); font-size: 11px; line-height: 1.35; text-align: left; text-transform:none; letter-spacing:0;
+    padding: 6px 8px; border-radius: 6px; box-shadow: 0 12px 24px -8px rgba(0,0,0,.35); white-space: normal; font-weight: 400; }
+  .tip.esq { left:0; right:auto; }
+  .popover { position:absolute; z-index:55; top: calc(100% + 2px); right: 0; width: 290px; text-align:left;
+    background: var(--bg-surface); border: 1px solid var(--conflito-bd); border-radius: 8px; padding: 10px;
+    box-shadow: 0 12px 24px -8px rgba(0,0,0,.35); font-size: 12px; color: var(--text-body); white-space: normal; }
+  .skel { background: linear-gradient(90deg, var(--bg-muted) 0%, var(--border-soft) 50%, var(--bg-muted) 100%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 4px; }
+  @keyframes sk { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+  .drawer { transition: transform .2s ease; }
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .chip[aria-pressed="true"] { background: var(--brand-700); color: #fff; border-color: var(--brand-700); }
+  .chip[aria-pressed="true"] .cnt { background: rgba(255,255,255,.2); color:#fff; }
+  .btn1 { display:inline-flex; align-items:center; gap:.5rem; border-radius:.375rem; background:var(--brand-700); padding:.5rem 1rem; font-size:.875rem; font-weight:500; color:#fff; }
+  .btn1:hover { background:var(--brand-800); }
+  .btn2 { display:inline-flex; align-items:center; gap:.5rem; border-radius:.375rem; border:1px solid var(--border-base); background:var(--bg-surface); padding:.375rem .75rem; font-size:.875rem; font-weight:500; color:var(--text-body); }
+  .btn2:hover { background:var(--bg-muted); }
+  .inp { width:100%; border-radius:.375rem; border:1px solid var(--border-base); background:var(--bg-surface); padding:.5rem .75rem; font-size:.875rem; color:var(--text-strong); }
+  .inp:focus { outline:none; border-color:var(--brand-500); box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-500) 25%, transparent); }
+  .vista[hidden] { display:none !important; }
+  .novo-flag { background:#FDF4FF; color:#86198F; border:1px dashed #D946EF; }
+  .dark .novo-flag { background:#3B0764; color:#F5D0FE; }
+  /* Preview de impressão A4 paisagem (297x210 → 1.414) */
+  .folha { width: 990px; height: 700px; background:#fff; color:#0f172a; box-shadow: 0 12px 24px -8px rgba(0,0,0,.4); padding: 28px 30px; font-size: 9px; overflow: hidden; display:flex; flex-direction:column; }
+  .folha .corpo { flex:1; overflow:hidden; }
+  .folha table { width:100%; border-collapse: collapse; }
+  .folha th { background:#F1F4FA; text-align:left; font-size:8px; text-transform:uppercase; letter-spacing:.03em; padding:3px 4px; border:1px solid #e2e8f0; }
+  .folha td { padding:2.5px 4px; border:1px solid #e2e8f0; }
+  .folha td.n { text-align:right; font-variant-numeric: tabular-nums; }
+  .folha td.p { background:#FFFBEB; }
+</style>
+</head>
+<body class="font-sans text-sm antialiased">
+
+<!-- ===== Barra só do mockup ===== -->
+<div class="sticky top-0 z-[70] flex flex-wrap items-center gap-1.5 border-b-2 border-dashed border-fuchsia-500 bg-fuchsia-50 px-4 py-1.5 text-xs text-fuchsia-900 dark:bg-fuchsia-950/60 dark:text-fuchsia-100">
+  <strong>MOCKUP</strong> · dados fictícios · Fluxo:
+  <button class="mk-vista rounded border border-fuchsia-400 px-2 py-0.5" data-v="estoque">1. Estoque › Salvar como relatório</button>
+  <button class="mk-vista rounded border border-fuchsia-400 px-2 py-0.5" data-v="lista">2. Meus relatórios</button>
+  <button class="mk-vista rounded border border-fuchsia-400 px-2 py-0.5 font-semibold" data-v="rel">3. Relatório aberto</button>
+  <span class="mx-1">|</span> Estado:
+  <button class="mk-est rounded border border-fuchsia-400 px-2 py-0.5" data-e="normal">Normal</button>
+  <button class="mk-est rounded border border-fuchsia-400 px-2 py-0.5" data-e="loading">Carregando</button>
+  <button class="mk-est rounded border border-fuchsia-400 px-2 py-0.5" data-e="vazio">Vazio</button>
+  <button class="mk-est rounded border border-fuchsia-400 px-2 py-0.5" data-e="erro">Erro</button>
+  <span class="mx-1">|</span>
+  <button id="mk-tema" class="rounded border border-fuchsia-400 px-2 py-0.5">Claro/escuro</button>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- ===== Sidebar (AppShell existente + item novo) ===== -->
+  <aside class="hidden w-56 shrink-0 flex-col border-r border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-4 lg:flex" aria-label="Menu principal">
+    <div class="mb-4 px-2 text-sm font-bold text-[var(--text-strong)]">Navesa Mesa</div>
+    <nav class="space-y-0.5 text-[13px]">
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5 text-[var(--text-muted)]"><i data-lucide="layout-dashboard" class="h-4 w-4"></i> Visão geral</a>
+      <a class="nav-it flex items-center gap-2 rounded-md px-2 py-1.5 text-[var(--text-muted)]" data-v="estoque"><i data-lucide="car" class="h-4 w-4"></i> Estoque</a>
+      <a class="nav-it flex items-center gap-2 rounded-md px-2 py-1.5 text-[var(--text-muted)]" data-v="lista" data-v2="rel">
+        <i data-lucide="sheet" class="h-4 w-4"></i> Relatórios <span class="novo-flag ml-auto rounded px-1 text-[9px] font-semibold">NOVO</span></a>
+      <p class="px-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">Vendas</p>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Painel Matriz</a>
+      <p class="px-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">Repasses</p>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Repasses</a>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Mesa de precificação</a>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Conferência Auto Avaliar</a>
+      <a class="mt-2 block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Leads</a>
+    </nav>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+
+  <!-- ================================================================== -->
+  <!-- VISTA 1 · ESTOQUE (tela existente, intocada) + modal com "Salvar"  -->
+  <!-- ================================================================== -->
+  <section class="vista" id="v-estoque" hidden>
+    <header class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-6 py-5">
+      <div><h1 class="text-xl font-bold text-[var(--text-strong)]">Estoque</h1>
+      <p class="mt-0.5 text-sm text-[var(--text-muted)]">Tela atual, sem mudança. Só o modal "Relatório customizado" ganha o botão novo.</p></div>
+      <div class="flex gap-2 opacity-60">
+        <span class="btn2">Imprimir conferência ▾</span><span class="btn2">Relatório gerencial ▾</span>
+        <button class="btn2 !opacity-100 ring-2 ring-fuchsia-500" id="abre-modal-custom"><i data-lucide="file-spreadsheet" class="h-4 w-4"></i> Relatório customizado</button>
+      </div>
+    </header>
+    <div class="px-6 py-5">
+      <div class="rounded-lg border border-dashed border-[var(--border-base)] p-8 text-center text-[var(--text-muted)]">
+        (tela de Estoque atual, filtros: <strong>Pátio = AEROPORTO</strong> · Status = Só estoque real → 273 veículos)
+      </div>
+    </div>
+
+    <!-- MODAL real (ConfigurarRelatorioEstoqueModal) com acréscimos marcados -->
+    <div id="modal-custom" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="mc-t">
+      <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl">
+        <div class="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 id="mc-t" class="text-lg font-bold text-[var(--text-strong)]">Relatório de estoque customizado</h2>
+            <p id="mc-sub" class="mt-0.5 text-xs text-[var(--text-muted)]">Escolha as colunas. O arquivo já vem com filtro em todas as colunas. Exporta os 273 veículos filtrados.</p>
+          </div>
+          <button class="fecha-mc rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto pr-1">
+          <!-- PASSO A: igual ao modal atual (resumido) -->
+          <div id="mc-colunas">
+            <div class="relative mb-2"><i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[var(--text-muted)]"></i>
+              <input class="inp pl-8" placeholder="Buscar coluna por nome" aria-label="Buscar coluna por nome"></div>
+            <button class="flex min-h-[40px] w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-[var(--text-strong)] hover:bg-[var(--bg-muted)]" aria-expanded="true"><i data-lucide="chevron-down" class="h-4 w-4"></i> Identificação (5/8)</button>
+            <div class="grid grid-cols-2 gap-x-4 pb-2 pl-4 text-sm">
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" checked class="h-4 w-4 accent-[var(--brand-700)]"> Placa</label>
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" checked class="h-4 w-4 accent-[var(--brand-700)]"> Modelo</label>
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" checked class="h-4 w-4 accent-[var(--brand-700)]"> Ano/Modelo</label>
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" checked class="h-4 w-4 accent-[var(--brand-700)]"> KM</label>
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" class="h-4 w-4 accent-[var(--brand-700)]"> Chassi</label>
+              <label class="flex min-h-[36px] items-center gap-2"><input type="checkbox" class="h-4 w-4 accent-[var(--brand-700)]"> Cor</label>
+            </div>
+            <button class="flex min-h-[40px] w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-[var(--text-strong)] hover:bg-[var(--bg-muted)]"><i data-lucide="chevron-right" class="h-4 w-4"></i> Localização e status (2/7)</button>
+            <button class="flex min-h-[40px] w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-[var(--text-strong)] hover:bg-[var(--bg-muted)]"><i data-lucide="chevron-right" class="h-4 w-4"></i> Custos (4/9)</button>
+            <button class="flex min-h-[40px] w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-[var(--text-strong)] hover:bg-[var(--bg-muted)]"><i data-lucide="chevron-right" class="h-4 w-4"></i> Custos detalhados (Oracle) (0/8)</button>
+            <button class="flex min-h-[40px] w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold text-[var(--text-strong)] hover:bg-[var(--bg-muted)]"><i data-lucide="chevron-right" class="h-4 w-4"></i> Venda e margem (0/6)</button>
+            <div class="my-3 border-t border-[var(--border-soft)]"></div>
+
+            <!-- ACRÉSCIMO: tipo da coluna em branco -->
+            <section class="px-2 pb-2" aria-labelledby="cb-h">
+              <h3 id="cb-h" class="mb-1 text-sm font-semibold text-[var(--text-strong)]">Colunas em branco personalizadas (4/15)</h3>
+              <p class="mb-2 text-xs text-[var(--text-muted)]"><span class="novo-flag rounded px-1 text-[9px] font-semibold">NOVO</span> O tipo só importa se você salvar como relatório: vira coluna preenchível na tela.</p>
+              <div class="flex flex-col gap-2" id="mc-brancos"></div>
+              <button class="mt-2 rounded-md border border-[var(--border-base)] px-3 py-2 text-sm hover:bg-[var(--bg-muted)]">+ Adicionar coluna em branco</button>
+            </section>
+          </div>
+
+          <!-- PASSO B: Salvar como relatório (abre no lugar das colunas) -->
+          <div id="mc-salvar" hidden>
+            <button id="mc-voltar" class="mb-3 inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]"><i data-lucide="arrow-left" class="h-4 w-4"></i> Voltar às colunas</button>
+            <label class="block text-sm font-semibold text-[var(--text-strong)]" for="mc-nome">Nome do relatório</label>
+            <input id="mc-nome" class="inp mt-1" value="Pátio Aeroporto" maxlength="60" aria-describedby="mc-nome-aj">
+            <p id="mc-nome-aj" class="mt-1 text-xs text-[var(--text-muted)]">Aparece em Relatórios. Até 60 caracteres. Já existe "Pátio Aeroporto — antigo"? Nome igual não é aceito.</p>
+
+            <fieldset class="mt-4">
+              <legend class="text-sm font-semibold text-[var(--text-strong)]">Quais carros</legend>
+              <div class="mt-1 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] px-3 py-2 text-xs">
+                Filtro da tela de Estoque: <strong class="text-[var(--text-strong)]">Pátio = AEROPORTO</strong> · <strong class="text-[var(--text-strong)]">Só estoque real</strong> · hoje 273 carros
+              </div>
+              <label class="mt-2 flex cursor-pointer items-start gap-2 rounded-md border-2 border-[var(--brand-500)] p-2.5">
+                <input type="radio" name="modo" checked class="mt-0.5 h-4 w-4 accent-[var(--brand-700)]">
+                <span><strong class="text-[var(--text-strong)]">Automático: seguir o filtro</strong> <span class="text-xs text-[var(--text-muted)]">(recomendado)</span><br>
+                <span class="text-xs text-[var(--text-muted)]">Carro que entra no pátio aparece sozinho com selo "novo"; carro que sai vai para "Saíram". Você ainda pode adicionar carros à mão.</span></span>
+              </label>
+              <label class="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-[var(--border-base)] p-2.5">
+                <input type="radio" name="modo" class="mt-0.5 h-4 w-4 accent-[var(--brand-700)]">
+                <span><strong class="text-[var(--text-strong)]">Lista fixa: só estes 273 carros</strong><br>
+                <span class="text-xs text-[var(--text-muted)]">Carro novo não entra sozinho. Bom para conferências pontuais.</span></span>
+              </label>
+            </fieldset>
+
+            <div class="mt-4">
+              <p class="text-sm font-semibold text-[var(--text-strong)]">Colunas</p>
+              <p class="mt-1 text-xs text-[var(--text-muted)]">10 do estoque (atualizam sozinhas) + <strong>4 preenchíveis</strong>: Valor mínimo (moeda) · Compre já (moeda) · Valor Webmotors (moeda) · Observação (texto). Dá para mudar depois em "Editar colunas".</p>
+            </div>
+
+            <label class="mt-4 flex items-start gap-2 text-sm">
+              <input type="checkbox" class="mt-0.5 h-4 w-4 accent-[var(--brand-700)]" checked>
+              <span>Visível para os outros admins <span class="text-xs text-[var(--text-muted)]">(Ana pode ver e preencher)</span></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Rodapé: acréscimo do botão "Salvar como relatório" -->
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2" id="mc-rodape-a">
+          <button class="fecha-mc rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm hover:bg-[var(--bg-muted)]">Cancelar</button>
+          <button id="mc-ir-salvar" class="btn2 !py-2 ring-2 ring-fuchsia-500"><i data-lucide="bookmark-plus" class="h-4 w-4"></i> Salvar como relatório…</button>
+          <button class="btn1"><i data-lucide="file-spreadsheet" class="h-4 w-4"></i> Exportar</button>
+        </div>
+        <div class="mt-5 flex flex-wrap items-center justify-end gap-2" id="mc-rodape-b" hidden>
+          <span class="mr-auto text-xs text-[var(--text-muted)]">Nada é exportado. Você vai para o relatório salvo.</span>
+          <button class="fecha-mc rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm hover:bg-[var(--bg-muted)]">Cancelar</button>
+          <button id="mc-confirmar" class="btn1"><i data-lucide="bookmark-check" class="h-4 w-4"></i> Salvar e abrir</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <!-- VISTA 2 · MEUS RELATÓRIOS                                          -->
+  <!-- ================================================================== -->
+  <section class="vista" id="v-lista" hidden>
+    <header class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-6 py-5">
+      <div><h1 class="text-xl font-bold text-[var(--text-strong)]">Relatórios</h1>
+      <p class="mt-0.5 text-sm text-[var(--text-muted)]">Planilhas vivas: os dados do estoque atualizam sozinhos, as colunas amarelas vocês preenchem.</p></div>
+      <button class="btn1" id="btn-novo-rel"><i data-lucide="plus" class="h-4 w-4"></i> Novo relatório</button>
+    </header>
+    <div class="space-y-3 px-6 py-5">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="relative"><span class="sr-only">Buscar relatório</span>
+          <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-subtle)]"></i>
+          <input class="inp w-64 py-1.5 pl-8" placeholder="Buscar relatório"></label>
+        <span class="ml-auto text-xs text-[var(--text-muted)]">4 relatórios · ordenados pela última edição</span>
+      </div>
+
+      <div id="lista-erro" hidden role="alert" class="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+        <i data-lucide="alert-circle" class="mt-0.5 h-4 w-4 shrink-0"></i><span class="flex-1">Não consegui carregar os relatórios.</span><button class="font-semibold underline">Tentar de novo</button>
+      </div>
+
+      <div id="lista-vazia" hidden class="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
+        <i data-lucide="sheet" class="mx-auto h-9 w-9 text-[var(--text-subtle)]"></i>
+        <p class="mt-3 font-semibold text-[var(--text-strong)]">Nenhum relatório salvo ainda</p>
+        <p class="mx-auto mt-1 max-w-md text-sm text-[var(--text-muted)]">No Estoque, filtre os carros (ex.: Pátio = AEROPORTO), abra <strong>Relatório customizado</strong>, escolha as colunas e clique em <strong>Salvar como relatório</strong>.</p>
+        <button class="btn1 mt-4 ir-estoque"><i data-lucide="car" class="h-4 w-4"></i> Ir para o Estoque</button>
+      </div>
+
+      <div id="lista-tab" class="overflow-x-auto rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <table class="w-full text-[13px]">
+          <thead class="bg-[var(--bg-muted)] text-[10px] uppercase tracking-wide text-[var(--text-body)]">
+            <tr>
+              <th scope="col" class="px-4 py-2 text-left font-semibold">Relatório</th>
+              <th scope="col" class="px-3 text-left font-semibold">Carros</th>
+              <th scope="col" class="px-3 text-right font-semibold">Nº</th>
+              <th scope="col" class="px-3 text-right font-semibold">Sem preencher</th>
+              <th scope="col" class="px-3 text-left font-semibold">Última edição</th>
+              <th scope="col" class="px-3 text-right font-semibold"><span class="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody id="lista-body" class="text-[var(--text-body)]"></tbody>
+        </table>
+      </div>
+      <p class="text-xs text-[var(--text-muted)]">"Sem preencher" = carros com alguma coluna de moeda vazia. Passe o mouse para ver por coluna.</p>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <!-- VISTA 3 · RELATÓRIO ABERTO                                         -->
+  <!-- ================================================================== -->
+  <section class="vista" id="v-rel">
+    <header class="border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-6 pt-3">
+      <nav aria-label="Trilha" class="mb-1.5 text-xs text-[var(--text-muted)]"><a href="#" class="ir-lista hover:text-[var(--text-strong)]">Relatórios</a> › <span class="text-[var(--text-body)]">Pátio Aeroporto</span></nav>
+      <div class="flex flex-wrap items-start justify-between gap-3 pb-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl font-bold text-[var(--text-strong)]">Pátio Aeroporto</h1>
+            <button class="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Renomear relatório"><i data-lucide="pencil" class="h-3.5 w-3.5"></i></button>
+          </div>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px]">
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-400)] bg-[var(--brand-50)] px-2.5 py-0.5 text-xs font-medium text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]" data-tip tabindex="0">
+              <i data-lucide="filter" class="h-3 w-3"></i> Pátio = AEROPORTO · Só estoque real · <strong>automático</strong>
+              <span class="tip esq">Filtro salvo. Carro que entra no pátio aparece sozinho; que sai vai para "Saíram". Para mudar o filtro: menu ⋯ › Alterar filtro.</span>
+            </span>
+            <span class="inline-flex items-center gap-1 rounded-full border border-[var(--border-base)] px-2 py-0.5 text-xs">+ 2 manuais</span>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-muted)] px-2.5 py-0.5 text-xs" data-tip tabindex="0">
+              <i data-lucide="refresh-cw" class="h-3 w-3"></i> NBS às <strong class="text-[var(--text-strong)]">14:00</strong>
+              <span class="tip esq">Custos, entradas e saídas vêm do NBS a cada 2 h (próxima: 16:00). O que vocês digitam aparece para o outro na hora.</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-muted)] px-2.5 py-0.5 text-xs" data-tip tabindex="0">
+              <i data-lucide="file-spreadsheet" class="h-3 w-3"></i> AA de <strong class="text-[var(--text-strong)]">10/12 08:41</strong>
+              <span class="tip esq">Último XLS de avaliações do Auto Avaliar. Fica amarelo depois de 1 dia. Importar: menu ⋯.</span>
+            </span>
+            <span class="tabular-nums text-[var(--text-muted)]"><strong class="text-[var(--text-strong)]">275</strong> carros · <strong class="text-[var(--text-strong)]">241</strong> com FIPE ·
+              <button class="font-semibold text-amber-700 underline decoration-dotted underline-offset-2 dark:text-amber-400" data-atalho="semPreencher">58 sem Valor mínimo</button></span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="mr-1 hidden items-center gap-1.5 text-xs text-[var(--text-muted)] xl:inline-flex"><span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true"></span> Ana também está aqui</span>
+          <button class="btn2" id="btn-add"><i data-lucide="plus" class="h-4 w-4"></i> Adicionar carro</button>
+          <button class="btn2" id="btn-colunas"><i data-lucide="columns-3" class="h-4 w-4"></i> Editar colunas</button>
+          <button class="btn2" id="btn-print"><i data-lucide="printer" class="h-4 w-4"></i> Imprimir</button>
+          <button class="btn1"><i data-lucide="download" class="h-4 w-4"></i> Exportar Excel</button>
+          <div class="relative">
+            <button class="btn2 !px-2" id="btn-mais" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações"><i data-lucide="more-horizontal" class="h-4 w-4"></i></button>
+            <div id="menu-mais" hidden role="menu" class="absolute right-0 z-40 mt-1 w-64 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] py-1 text-sm shadow-lg">
+              <button role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--bg-muted)]" id="mi-aa"><i data-lucide="upload" class="h-4 w-4"></i> Importar avaliações AA (XLS)</button>
+              <button role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--bg-muted)]"><i data-lucide="filter" class="h-4 w-4"></i> Alterar filtro…</button>
+              <button role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[var(--bg-muted)]"><i data-lucide="copy" class="h-4 w-4"></i> Duplicar relatório</button>
+              <div class="my-1 border-t border-[var(--border-soft)]"></div>
+              <button role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"><i data-lucide="trash-2" class="h-4 w-4"></i> Excluir relatório…</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="space-y-4 px-6 py-5">
+      <div id="rel-erro" hidden role="alert" class="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+        <i data-lucide="alert-circle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <span class="flex-1">Não consegui carregar o relatório (sem conexão com o banco). Nada que você digitou foi perdido: as células não salvas ficam marcadas.</span>
+        <button class="font-semibold underline">Tentar de novo</button>
+      </div>
+
+      <!-- O que mudou -->
+      <details id="mudou" open class="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <summary class="flex flex-wrap items-center gap-3 px-4 py-2.5">
+          <i data-lucide="chevron-right" class="chev h-4 w-4 text-[var(--text-muted)] transition-transform"></i>
+          <span class="text-sm font-semibold text-[var(--text-strong)]">O que mudou</span>
+          <span class="text-xs text-[var(--text-muted)]">desde ontem 00:00</span>
+          <span class="flex flex-wrap gap-x-3 text-xs tabular-nums">
+            <span><strong class="text-emerald-700 dark:text-emerald-400">3</strong> entraram</span>
+            <span><strong class="text-[var(--text-strong)]">2</strong> saíram</span>
+            <span><strong class="text-red-700 dark:text-red-400">5</strong> custos subiram</span>
+            <span><strong class="text-[var(--mudou)]">12</strong> valores alterados</span>
+          </span>
+          <span class="ml-auto inline-flex rounded-lg border border-[var(--border-soft)] p-0.5 text-xs" role="group" aria-label="Período" onclick="event.preventDefault()">
+            <button class="rounded-md px-2 py-0.5 text-[var(--text-muted)]">Hoje</button>
+            <button class="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 font-semibold text-[var(--text-strong)]" aria-pressed="true">Desde ontem</button>
+            <button class="rounded-md px-2 py-0.5 text-[var(--text-muted)]">7 dias</button>
+          </span>
+        </summary>
+        <div class="grid gap-px border-t border-[var(--border-soft)] bg-[var(--border-soft)] md:grid-cols-2 xl:grid-cols-4 text-xs">
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left font-semibold uppercase tracking-wide hover:text-[var(--brand-600)]" data-placas="RTE4F21,SBA9C03,QXR2H77"><i data-lucide="log-in" class="h-3.5 w-3.5 text-emerald-600"></i> Entraram (3)<span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span></button>
+            <ul class="space-y-1">
+              <li><button class="feed-linha" data-placa="RTE4F21"><b class="font-mono">RTE4F21</b> · Ranger XLS 2.2 · <span class="text-[var(--text-muted)]">hoje 14:00</span></button></li>
+              <li><button class="feed-linha" data-placa="SBA9C03"><b class="font-mono">SBA9C03</b> · Territory Titanium · <span class="text-[var(--text-muted)]">hoje 10:00</span></button></li>
+              <li><button class="feed-linha" data-placa="QXR2H77"><b class="font-mono">QXR2H77</b> · Onix LT 1.0 · <span class="text-[var(--text-muted)]">ontem 16:00</span></button></li>
+            </ul>
+          </section>
+          <section class="bg-[var(--bg-surface)] p-3">
+            <a href="#saidas" class="mb-2 flex w-full items-center gap-2 font-semibold uppercase tracking-wide hover:text-[var(--brand-600)]"><i data-lucide="log-out" class="h-3.5 w-3.5"></i> Saíram (2)<span class="ml-auto font-normal normal-case text-[var(--brand-600)]">ver ›</span></a>
+            <ul class="space-y-1">
+              <li><b class="font-mono">PQM7J12</b> · Ka SE 1.0 · vendido · <span class="text-[var(--text-muted)]">hoje 12:00</span></li>
+              <li><b class="font-mono">OGB3D45</b> · EcoSport · transferido p/ Matriz · <span class="text-[var(--text-muted)]">ontem 18:00</span></li>
+            </ul>
+          </section>
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left font-semibold uppercase tracking-wide hover:text-[var(--brand-600)]" data-placas="RBN2B89,QWE8A11,PZK5G60,RHT1E02,QAL4M90"><i data-lucide="trending-up" class="h-3.5 w-3.5 text-red-600"></i> Custos subiram (5) <span class="font-normal normal-case text-[var(--text-muted)]">+R$ 4.320</span><span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span></button>
+            <ul class="space-y-1 tabular-nums">
+              <li><button class="feed-linha" data-placa="RBN2B89">Funilaria <b class="text-red-700 dark:text-red-400">+R$ 1.200</b> · <b class="font-mono">RBN2B89</b> · <span class="text-[var(--text-muted)]">14:00</span></button></li>
+              <li><button class="feed-linha" data-placa="QWE8A11">Revisões <b class="text-red-700 dark:text-red-400">+R$ 850</b> · <b class="font-mono">QWE8A11</b> · <span class="text-[var(--text-muted)]">12:00</span></button></li>
+              <li><button class="feed-linha" data-placa="PZK5G60">Acessórios <b class="text-red-700 dark:text-red-400">+R$ 1.090</b> · <b class="font-mono">PZK5G60</b> · <span class="text-[var(--text-muted)]">10:00</span></button></li>
+              <li class="text-[var(--text-muted)]">+2 carros…</li>
+            </ul>
+          </section>
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left font-semibold uppercase tracking-wide hover:text-[var(--brand-600)]" data-placas="RBN2B89,QJS6K33,PTA0L58,RKV7N14,QDD3P81"><i data-lucide="pencil" class="h-3.5 w-3.5 text-[var(--mudou)]"></i> Valores alterados (12)<span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span></button>
+            <ul class="space-y-1 tabular-nums">
+              <li><button class="feed-linha" data-placa="RBN2B89"><b>Ana</b> · Valor mínimo 152.000 → 151.000 · <b class="font-mono">RBN2B89</b> · <span class="text-[var(--text-muted)]">14:02</span></button></li>
+              <li><button class="feed-linha" data-placa="QJS6K33"><b>Você</b> · Compre já 178.500 → 177.900 · <b class="font-mono">QJS6K33</b> · <span class="text-[var(--text-muted)]">11:47</span></button></li>
+              <li><button class="feed-linha" data-placa="RZZ1A00"><b>Você</b> adicionou <b class="font-mono">RZZ1A00</b> à mão · <span class="text-[var(--text-muted)]">09:30</span></button></li>
+              <li class="text-[var(--text-muted)]">+9 alterações…</li>
+            </ul>
+          </section>
+        </div>
+      </details>
+
+      <!-- Busca + filtros -->
+      <div class="flex flex-wrap items-center gap-2" role="search">
+        <label class="relative"><span class="sr-only">Buscar por placa ou modelo</span>
+          <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-subtle)]"></i>
+          <input id="busca" type="search" placeholder="Placa ou modelo  ( / )" class="inp w-64 py-1.5 pl-8"></label>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtros rápidos">
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="semPreencher">Sem preencher <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">58</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="semFipe">Sem FIPE <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">32</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="mudou">Mudou desde ontem <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">19</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="nbs">Custo NBS <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">47</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="manual">Manuais <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">2</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="aviso">Com aviso <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">6</span></button>
+        </div>
+        <span id="filtro-feed" hidden class="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-500)] bg-[var(--brand-50)] px-2.5 py-1 text-xs font-medium text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
+          <span id="filtro-feed-txt"></span><button id="filtro-feed-x" aria-label="Remover filtro do resumo" class="rounded p-0.5 hover:bg-black/10"><i data-lucide="x" class="h-3 w-3"></i></button></span>
+        <span class="ml-auto text-xs tabular-nums text-[var(--text-muted)]" id="contagem" aria-live="polite"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)]">
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-[var(--border-base)]" style="background:var(--cell-edit)"></span> preenchível (salva ao sair da célula)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm" style="background:var(--mudou-bg);box-shadow:inset 3px 0 0 var(--mudou)"></span> mudou desde ontem</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm" style="background:var(--conflito-bg);box-shadow:inset 0 0 0 2px var(--conflito-bd)"></span> conflito</span>
+        <span class="inline-flex items-center gap-1.5"><i data-lucide="alert-triangle" class="h-3 w-3 text-amber-600"></i> aviso</span>
+        <span>Enter = salva e desce · Tab = próxima · Esc = desfaz</span>
+        <label class="ml-auto inline-flex cursor-pointer items-center gap-1.5 text-[var(--text-body)]"><input type="checkbox" id="tg-autor" checked class="h-3.5 w-3.5 accent-[var(--brand-700)]"> Mostrar coluna "Última alteração"</label>
+      </div>
+
+      <!-- Grade -->
+      <div class="overflow-hidden rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <div id="grade-wrap" class="max-h-[calc(100vh-230px)] overflow-auto">
+          <table class="grade w-full text-[13px]" aria-label="Carros do relatório Pátio Aeroporto">
+            <thead id="thead"></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div id="vazio" hidden class="m-6 rounded-lg border border-dashed border-[var(--border-base)] p-10 text-center">
+            <i data-lucide="search-x" class="mx-auto h-8 w-8 text-[var(--text-subtle)]"></i>
+            <p class="mt-2 font-medium text-[var(--text-strong)]">Nenhum carro com esses filtros</p>
+            <p class="text-sm text-[var(--text-muted)]">O carro pode ter saído (veja "Saíram") ou não estar no filtro do relatório: use <strong>Adicionar carro</strong>.</p>
+            <div class="mt-3 flex justify-center gap-2"><button class="btn2">Limpar filtros</button><button class="btn2 abre-add"><i data-lucide="plus" class="h-4 w-4"></i> Adicionar carro</button></div>
+          </div>
+          <div id="vazio-rel" hidden class="m-6 rounded-lg border border-dashed border-[var(--border-base)] p-10 text-center">
+            <i data-lucide="car" class="mx-auto h-8 w-8 text-[var(--text-subtle)]"></i>
+            <p class="mt-2 font-medium text-[var(--text-strong)]">Nenhum carro bate com o filtro agora</p>
+            <p class="text-sm text-[var(--text-muted)]">"Pátio = AEROPORTO" não tem carros hoje. Quando entrar algum, ele aparece aqui sozinho.</p>
+            <div class="mt-3 flex justify-center gap-2"><button class="btn2">Alterar filtro</button><button class="btn2 abre-add"><i data-lucide="plus" class="h-4 w-4"></i> Adicionar carro</button></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between border-t border-[var(--border-soft)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
+          <span>Cabeçalho e Placa fixos · todas as linhas numa página (rolagem virtualizada).</span>
+          <span class="inline-flex items-center gap-1.5" id="status-salvar" aria-live="polite"><i data-lucide="check" class="h-3 w-3 text-emerald-600"></i> Tudo salvo</span>
+        </div>
+      </div>
+
+      <!-- Saíram -->
+      <details id="saidas" class="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <summary class="flex items-center gap-2 px-4 py-2.5">
+          <i data-lucide="chevron-right" class="chev h-4 w-4 text-[var(--text-muted)] transition-transform"></i>
+          <span class="text-sm font-semibold text-[var(--text-strong)]">Saíram</span>
+          <span class="text-xs text-[var(--text-muted)]">últimos 7 dias · 9 carros · os valores preenchidos ficam guardados se o carro voltar</span>
+        </summary>
+        <div class="overflow-x-auto border-t border-[var(--border-soft)]">
+          <table class="w-full text-[13px]">
+            <thead class="bg-[var(--bg-muted)] text-[10px] uppercase tracking-wide"><tr>
+              <th class="px-3 py-1.5 text-left">Placa</th><th class="px-2 text-left">Modelo</th><th class="px-2 text-left">Saiu</th><th class="px-2 text-left">Motivo</th><th class="px-2 text-right">Dias</th><th class="px-2 text-right">Custo total</th><th class="px-2 text-right">Último Valor mínimo</th><th class="px-2 text-right">Último Compre já</th></tr></thead>
+            <tbody class="tabular-nums">
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold"><button class="abre-hist underline decoration-dotted" data-placa="PQM7J12">PQM7J12</button></td><td class="px-2">Ka SE 1.0 2019</td><td class="px-2">hoje 12:00</td><td class="px-2">Vendido</td><td class="px-2 text-right">74</td><td class="px-2 text-right">41.280</td><td class="px-2 text-right">44.000</td><td class="px-2 text-right">46.500</td></tr>
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold">OGB3D45</td><td class="px-2">EcoSport FreeStyle 1.5 2020</td><td class="px-2">ontem 18:00</td><td class="px-2">Saiu do filtro (transferido p/ Matriz)</td><td class="px-2 text-right">112</td><td class="px-2 text-right">63.900</td><td class="px-2 text-right">66.000</td><td class="px-2 text-right">68.900</td></tr>
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold">PHX3K88 <span class="rounded-full bg-sky-100 px-1.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300">manual</span></td><td class="px-2">Fusion Titanium 2.0 2019</td><td class="px-2">08/12 10:12</td><td class="px-2">Removido por Ana</td><td class="px-2 text-right">—</td><td class="px-2 text-right">98.300</td><td class="px-2 text-right">101.000</td><td class="px-2 text-right">—</td></tr>
+              <tr class="border-t border-[var(--border-soft)] text-[var(--text-muted)]"><td class="px-3 py-1.5" colspan="8">+6 carros (05/12 a 07/12)…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </section>
+  </main>
+</div>
+
+<!-- ===== Painel lateral: histórico ===== -->
+<div id="overlay" hidden class="fixed inset-0 z-[80] bg-black/40"></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-titulo" class="drawer fixed inset-y-0 right-0 z-[90] flex w-full max-w-[440px] translate-x-full flex-col border-l border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+  <div class="flex items-start gap-3 border-b border-[var(--border-soft)] px-5 py-4">
+    <div class="min-w-0 flex-1"><h2 id="dr-titulo" class="font-mono text-lg font-bold text-[var(--text-strong)]"></h2><p id="dr-sub" class="text-xs text-[var(--text-muted)]"></p></div>
+    <button id="dr-fechar" class="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar histórico (Esc)"><i data-lucide="x" class="h-5 w-5"></i></button>
+  </div>
+  <dl id="dr-resumo" class="grid grid-cols-3 gap-px border-b border-[var(--border-soft)] bg-[var(--border-soft)] text-xs tabular-nums"></dl>
+  <div class="flex gap-1.5 border-b border-[var(--border-soft)] px-5 py-2 text-xs" role="group" aria-label="Filtrar eventos">
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="true">Tudo</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">Custos</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">Preenchidos</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">FIPE / AA</button>
+    <select class="ml-auto rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-1.5 text-xs" aria-label="Filtrar por pessoa"><option>Todas as pessoas</option><option>Você</option><option>Ana</option><option>Sistema (NBS/FIPE/AA)</option></select>
+  </div>
+  <ol id="dr-lista" class="flex-1 overflow-y-auto px-5 py-4 text-[13px]"></ol>
+  <div class="border-t border-[var(--border-soft)] px-5 py-3 text-[11px] text-[var(--text-muted)]">O histórico de custos é do carro (vale em qualquer relatório); o dos valores preenchidos é deste relatório.</div>
+</aside>
+
+<!-- ===== Modal: Adicionar carro ===== -->
+<div id="m-add" hidden class="fixed inset-0 z-[95] flex items-start justify-center bg-black/50 p-4 pt-[10vh]" role="dialog" aria-modal="true" aria-labelledby="add-t">
+  <div class="w-full max-w-xl rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+    <div class="flex items-start justify-between border-b border-[var(--border-soft)] px-5 py-4">
+      <div><h2 id="add-t" class="text-lg font-bold text-[var(--text-strong)]">Adicionar carro</h2>
+        <p class="text-xs text-[var(--text-muted)]">Busca no estoque inteiro (todas as lojas e pátios). Entra com selo "manual" e pode ser removido.</p></div>
+      <button class="fecha-m rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    <div class="px-5 py-4">
+      <label class="relative block"><span class="sr-only">Placa, chassi ou modelo</span>
+        <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[var(--text-subtle)]"></i>
+        <input class="inp pl-8 font-mono uppercase" value="RZZ" aria-describedby="add-aj" autofocus></label>
+      <p id="add-aj" class="mt-1 text-xs text-[var(--text-muted)]">Digite 3+ letras da placa (com ou sem hífen), chassi ou modelo.</p>
+      <ul class="mt-3 divide-y divide-[var(--border-soft)] rounded-lg border border-[var(--border-soft)] text-[13px]" role="listbox" aria-label="Resultados">
+        <li class="flex items-center gap-3 px-3 py-2"><span class="w-20 font-mono font-semibold text-[var(--text-strong)]">RZZ1A00</span><span class="flex-1">Ranger XLT 3.2 2020 · <span class="text-[var(--text-muted)]">Matriz · pátio MATRIZ · 38 dias</span></span><span class="text-xs text-[var(--text-muted)]">já está (manual)</span></li>
+        <li class="flex items-center gap-3 px-3 py-2"><span class="w-20 font-mono font-semibold text-[var(--text-strong)]">RZZ4C71</span><span class="flex-1">Bronco Sport 2022 · <span class="text-[var(--text-muted)]">Bueno · pátio BUENO · 12 dias</span></span><button class="btn2 !py-1 !text-xs fecha-m"><i data-lucide="plus" class="h-3.5 w-3.5"></i> Adicionar</button></li>
+        <li class="flex items-center gap-3 px-3 py-2"><span class="w-20 font-mono font-semibold text-[var(--text-strong)]">RZZ8F02</span><span class="flex-1">Ka SE 1.0 2019 · <span class="text-[var(--text-muted)]">Aeroporto · <strong>já está pelo filtro</strong></span></span><span class="text-xs text-[var(--text-muted)]">já está</span></li>
+        <li class="flex items-center gap-3 px-3 py-2 text-[var(--text-muted)]"><span class="w-20 font-mono font-semibold">RZZ3B19</span><span class="flex-1">Fiesta 2017 · vendido em 02/12</span><span class="text-xs">fora do estoque</span></li>
+      </ul>
+      <p class="mt-2 text-xs text-[var(--text-muted)]">Sem resultado? O carro precisa estar no estoque do NBS (último sync 14:00).</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: Editar colunas ===== -->
+<div id="m-col" hidden class="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="col-t">
+  <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+    <div class="flex items-start justify-between border-b border-[var(--border-soft)] px-6 py-4">
+      <div><h2 id="col-t" class="text-lg font-bold text-[var(--text-strong)]">Editar colunas · Pátio Aeroporto</h2>
+        <p class="text-xs text-[var(--text-muted)]">Vale para todo mundo que usa este relatório. Renomear não apaga nada.</p></div>
+      <button class="fecha-m rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-6 py-4">
+      <h3 class="text-sm font-semibold text-[var(--text-strong)]">Colunas preenchíveis <span class="font-normal text-[var(--text-muted)]">(<span id="col-n"></span>/15)</span></h3>
+      <p class="mb-2 text-xs text-[var(--text-muted)]">Ficam amarelas na grade e no Excel. Ordem = ordem na tela e no Excel.</p>
+      <div id="col-lista" class="flex flex-col gap-2"></div>
+      <button id="col-add" class="mt-2 rounded-md border border-[var(--border-base)] px-3 py-2 text-sm hover:bg-[var(--bg-muted)]">+ Adicionar coluna preenchível</button>
+
+      <div class="my-4 border-t border-[var(--border-soft)]"></div>
+      <h3 class="text-sm font-semibold text-[var(--text-strong)]">Avisos <span class="font-normal text-[var(--text-muted)]">(opcional, só colunas de moeda)</span></h3>
+      <div class="mt-2 space-y-2 text-sm">
+        <div class="flex flex-wrap items-center gap-2"><span class="font-medium">Compre já</span> avisar se ficar abaixo de
+          <select class="inp !w-auto !py-1"><option>Valor mínimo</option><option>Custo total</option><option>—</option></select></div>
+        <div class="flex flex-wrap items-center gap-2"><span class="font-medium">Valor mínimo</span> avisar se ficar abaixo de
+          <select class="inp !w-auto !py-1"><option>Custo total</option><option>Custo real</option><option>—</option></select></div>
+      </div>
+
+      <div class="my-4 border-t border-[var(--border-soft)]"></div>
+      <div class="flex items-center justify-between">
+        <div><h3 class="text-sm font-semibold text-[var(--text-strong)]">Colunas do estoque <span class="font-normal text-[var(--text-muted)]">(10, atualizam sozinhas)</span></h3>
+          <p class="text-xs text-[var(--text-muted)]">Placa, Loja, Modelo, Ano/Modelo, KM, Dias parados, FIPE, Custo real, Valoriza, Custo total</p></div>
+        <button class="btn2 !text-xs">Escolher colunas…</button>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-[var(--border-soft)] px-6 py-3">
+      <button class="fecha-m rounded-md border border-[var(--border-base)] px-4 py-2 text-sm hover:bg-[var(--bg-muted)]">Cancelar</button>
+      <button id="col-salvar" class="btn1">Salvar colunas</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: Imprimir (preview A4 paisagem) ===== -->
+<div id="m-print" hidden class="fixed inset-0 z-[95] flex flex-col bg-[var(--bg-app)]" role="dialog" aria-modal="true" aria-labelledby="pr-t">
+  <div class="flex flex-wrap items-center gap-3 border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-5 py-3">
+    <h2 id="pr-t" class="text-base font-bold text-[var(--text-strong)]">Imprimir · A4 paisagem</h2>
+    <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" checked class="accent-[var(--brand-700)]"> Só os carros da tela (filtros/busca atuais)</label>
+    <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" checked class="accent-[var(--brand-700)]"> Colunas preenchíveis</label>
+    <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" class="accent-[var(--brand-700)]"> Linhas em branco para escrever à mão</label>
+    <span class="ml-auto text-xs text-[var(--text-muted)]">275 carros · 9 páginas</span>
+    <button class="fecha-m btn2">Fechar</button>
+    <button class="btn1" onclick="window.print()"><i data-lucide="printer" class="h-4 w-4"></i> Imprimir</button>
+  </div>
+  <div class="flex-1 overflow-auto p-8"><div class="folha mx-auto" id="folha"></div></div>
+</div>
+
+<!-- ===== Modal: Import AA ===== -->
+<div id="m-aa" hidden class="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="aa-t">
+  <div class="w-full max-w-lg rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+    <div class="flex items-start justify-between border-b border-[var(--border-soft)] px-5 py-4">
+      <div><h2 id="aa-t" class="text-lg font-bold text-[var(--text-strong)]">Importar avaliações do Auto Avaliar</h2><p class="text-xs text-[var(--text-muted)]">relatorio_avaliacoes_10-12-2026.xls · lido, ainda não gravado</p></div>
+      <button class="fecha-m rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    <div class="space-y-3 px-5 py-4 text-sm">
+      <dl class="grid grid-cols-3 gap-2 text-center tabular-nums">
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Lidas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">1.284</dd></div>
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Novas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">37</dd></div>
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Atualizadas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">112</dd></div>
+      </dl>
+      <p>21 carros deste relatório afetados · <strong>6</strong> passam de custo NBS para AA · 2 avaliações antigas ignoradas.</p>
+      <p class="text-xs text-[var(--text-muted)]">Vale para o sistema inteiro (todos os relatórios). Nome e CPF do cliente não são gravados.</p>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-[var(--border-soft)] px-5 py-3">
+      <button class="fecha-m rounded-md border border-[var(--border-base)] px-3 py-1.5 text-sm hover:bg-[var(--bg-muted)]">Cancelar</button>
+      <button class="fecha-m btn1">Gravar 149 avaliações</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Modal: excluir relatório ===== -->
+<div id="m-del" hidden class="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="del-t">
+  <div class="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 shadow-2xl">
+    <h2 id="del-t" class="text-lg font-bold text-[var(--text-strong)]">Excluir "Repasse +120 dias"?</h2>
+    <p class="mt-2 text-sm">41 carros e <strong>96 valores preenchidos</strong> por você e pela Ana. O relatório vai para a lixeira por 30 dias e pode ser restaurado. Os carros e custos não são afetados.</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button class="fecha-m rounded-md border border-[var(--border-base)] px-4 py-2 text-sm hover:bg-[var(--bg-muted)]">Cancelar</button>
+      <button class="fecha-m inline-flex items-center gap-2 rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800"><i data-lucide="trash-2" class="h-4 w-4"></i> Excluir</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== DADOS FICTÍCIOS =====================
+// Colunas preenchíveis do relatório "Pátio Aeroporto" (dinâmicas; o modal Editar colunas mexe aqui).
+let COLS = [
+  {id:'min', nome:'Valor mínimo', tipo:'moeda'},
+  {id:'cj',  nome:'Compre já', tipo:'moeda'},
+  {id:'wm',  nome:'Valor Webmotors', tipo:'moeda'},
+  {id:'obs', nome:'Observação', tipo:'texto'},
+];
+const R = [
+ {p:'RBN2B89', loja:'Aeroporto', m:'Ranger XLT 3.2 4x4 Aut', a:'2021/2022', km:68420, d:96, fipe:162400, f:'AA', cr:138000, v:4000, ct:148920, val:{min:151000,cj:158900,wm:164990,obs:'Funilaria porta tras. ok'}, mud:{ct:{quem:'NBS',hora:'14:00',antes:'147.720 (Funilaria +1.200)'}, min:{quem:'Ana',hora:'14:02',antes:'152.000'}}},
+ {p:'QWE8A11', loja:'Matriz', m:'Territory Titanium 1.5', a:'2022/2023', km:41200, d:142, fipe:168900, f:'AA', cr:149500, v:5200, ct:158240, val:{min:160000,cj:155000,wm:169900}, mud:{ct:{quem:'NBS',hora:'12:00',antes:'157.390 (Revisões +850)'}}},
+ {p:'RZZ1A00', loja:'Matriz', m:'Ranger XLT 3.2 4x4', a:'2019/2020', km:96300, d:38, fipe:139800, f:'AA', cr:118000, v:3800, ct:124650, val:{min:127000,cj:null,wm:null,obs:'Pátio Matriz: trazer p/ Aeroporto?'}, mud:{}, manual:{quem:'Você', quando:'hoje 09:30'}},
+ {p:'PZK5G60', loja:'Aeroporto', m:'Ka SE 1.0', a:'2020/2020', km:83110, d:131, fipe:null, f:'NBS', cr:39800, v:0, ct:44210, val:{}, mud:{ct:{quem:'NBS',hora:'10:00',antes:'43.120 (Acessórios +1.090)'}}},
+ {p:'QJS6K33', loja:'Bueno', m:'Bronco Sport Wildtrak', a:'2021/2022', km:52300, d:118, fipe:189500, f:'AA', cr:162000, v:6800, ct:171350, val:{min:174000,cj:177900,wm:184900}, mud:{cj:{quem:'Você',hora:'11:47',antes:'178.500'}}},
+ {p:'RHT1E02', loja:'Aeroporto', m:'EcoSport SE 1.5 Aut', a:'2019/2020', km:71800, d:109, fipe:74300, f:'NBS', cr:61200, v:1800, ct:66440, val:{min:68000,cj:71500,wm:74990,obs:'Cliente pediu test-drive sáb.'}, mud:{ct:{quem:'NBS',hora:'ontem 16:00',antes:'65.760 (Despesas gerais +680)'}}},
+ {p:'PTA0L58', loja:'Anápolis', m:'Fiesta Titanium 1.6', a:'2018/2019', km:64900, d:101, fipe:58100, f:'AA', cr:49000, v:2100, ct:53880, val:{min:56000,cj:59900,wm:64990}, mud:{wm:{quem:'Ana',hora:'10:15',antes:'vazio'}}},
+ {p:'QAL4M90', loja:'Aeroporto', m:'Maverick Lariat Hybrid', a:'2022/2023', km:28700, d:94, fipe:214000, f:'AA', cr:188000, v:7500, ct:196210, val:{min:199000,cj:205900,wm:212000}, mud:{}, ult:{quem:'Ana',hora:'06/12 16:40',o:'Compre já'}},
+ {p:'RKV7N14', loja:'Rio Verde', m:'Ranger Storm 3.2', a:'2020/2021', km:89500, d:88, fipe:146000, f:'NBS', cr:121500, v:3200, ct:129870, val:{wm:139900,obs:'Revisar pneus'}, mud:{obs:{quem:'Você',hora:'ontem 17:30',antes:'vazio'}}},
+ {p:'QDD3P81', loja:'Aeroporto', m:'Onix Plus Premier 1.0T', a:'2021/2022', km:47600, d:83, fipe:86200, f:'AA', cr:72000, v:2500, ct:76920, val:{min:79000,cj:83900,wm:87900}, mud:{}, conflito:{campo:'min', quem:'Ana', hora:'14:06', val:'80.500', meu:'79.000'}},
+ {p:'PXL2R36', loja:'Matriz', m:'Ka Sedan SE Plus 1.5', a:'2019/2020', km:77300, d:79, fipe:null, f:'AA', cr:42800, v:1500, ct:46710, val:{min:48000,cj:51900}, mud:{}},
+ {p:'RAC5S09', loja:'Aeroporto', m:'Ranger XLS 2.2 Aut', a:'2020/2021', km:93200, d:77, fipe:128900, f:'AA', cr:109000, v:4100, ct:116350, val:{min:118000,cj:123900,wm:126900}, mud:{}, voltou:'14/11'},
+ {p:'QGT9T44', loja:'Jataí', m:'Compass Longitude 2.0D', a:'2019/2020', km:102400, d:72, fipe:132600, f:'NBS', cr:116800, v:0, ct:122940, val:{}, mud:{}},
+ {p:'RLB6U71', loja:'Aeroporto', m:'Territory SEL 1.5', a:'2021/2021', km:58800, d:68, fipe:152300, f:'AA', cr:132000, v:4800, ct:139110, val:{min:141000,cj:147900,wm:154900}, mud:{}, ult:{quem:'Você',hora:'04/12 10:02',o:'Valor mínimo'}},
+ {p:'PJF8W15', loja:'Bueno', m:'HB20S Platinum 1.0T', a:'2022/2022', km:39100, d:64, fipe:91800, f:'AA', cr:77500, v:2600, ct:82840, val:{min:85000,cj:89900,wm:92900}, mud:{}, ult:{quem:'Ana',hora:'03/12 09:15',o:'Valor Webmotors'}},
+ {p:'QMN1X28', loja:'Aeroporto', m:'Ranger Limited 3.2', a:'2019/2019', km:121000, d:61, fipe:138700, f:'AA', cr:118500, v:3900, ct:124380, val:{min:122000,cj:129900,wm:134900,obs:'Abaixo do custo: ok diretoria'}, mud:{}, ult:{quem:'Você',hora:'08/12 18:21',o:'Observação'}},
+ {p:'RCS3Y52', loja:'Anápolis', m:'Fiesta SE 1.6', a:'2017/2018', km:98700, d:57, fipe:null, f:'NBS', cr:38500, v:0, ct:41960, val:{}, mud:{}},
+ {p:'QPV7Z63', loja:'Aeroporto', m:'Bronco Sport Big Bend', a:'2022/2022', km:33400, d:52, fipe:171200, f:'AA', cr:148000, v:5900, ct:155620, val:{min:158000,cj:164900,wm:169990}, mud:{}},
+ {p:'RFD0A87', loja:'Matriz', m:'T-Cross Highline 1.4 TSI', a:'2021/2021', km:61900, d:48, fipe:126800, f:'AA', cr:108000, v:3700, ct:114260, val:{min:117000,cj:122900,wm:126900}, mud:{}, salvando:'cj'},
+ {p:'PNB4B33', loja:'Aeroporto', m:'Ka SE Plus 1.0', a:'2020/2021', km:54200, d:44, fipe:56900, f:'AA', cr:46800, v:1700, ct:50120, val:{min:52000,cj:55900,wm:57990}, mud:{}, erroSalvar:'wm'},
+ {p:'QTU6C48', loja:'Rio Verde', m:'Ranger XLT 2.2 Aut', a:'2019/2020', km:110300, d:39, fipe:118400, f:'NBS', cr:99800, v:2200, ct:106570, val:{min:109000,cj:114900}, mud:{}},
+ {p:'RJW2D19', loja:'Aeroporto', m:'EcoSport Titanium 2.0', a:'2020/2021', km:49700, d:33, fipe:89300, f:'AA', cr:75000, v:2700, ct:79980, val:{}, mud:{}},
+ {p:'QYH3F85', loja:'Aeroporto', m:'Territory Titanium 1.5', a:'2023/2023', km:22900, d:21, fipe:null, f:'NBS', cr:168200, v:0, ct:172860, val:{}, mud:{}},
+ {p:'RPE5G06', loja:'Bueno', m:'Ka Sedan SE 1.5 Aut', a:'2021/2021', km:44800, d:16, fipe:66700, f:'AA', cr:55500, v:2000, ct:59330, val:{min:61000,cj:64900,wm:67990}, mud:{}},
+ {p:'PLW1H40', loja:'Aeroporto', m:'Fiesta Hatch 1.6', a:'2016/2017', km:131200, d:153, fipe:41900, f:'AA', cr:33000, v:900, ct:37480, val:{min:38500,cj:40900,wm:42990,obs:'Repasse se não sair até 20/12'}, mud:{}},
+ {p:'QXR2H77', loja:'Aeroporto', m:'Onix LT 1.0', a:'2020/2021', km:58200, d:1, fipe:69400, f:'AA', cr:58000, v:2200, ct:58000, val:{}, mud:{}, novo:'ontem 16:00'},
+ {p:'SBA9C03', loja:'Aeroporto', m:'Territory Titanium 1.5', a:'2022/2023', km:31800, d:0, fipe:null, f:'NBS', cr:154000, v:0, ct:154000, val:{}, mud:{}, novo:'hoje 10:00'},
+ {p:'RTE4F21', loja:'Matriz', m:'Ranger XLS 2.2', a:'2019/2019', km:118600, d:0, fipe:null, f:'NBS', cr:94000, v:0, ct:94000, val:{}, mud:{}, novo:'hoje 14:00'},
+ {p:'PCV6M51', loja:'Rio Verde', m:'Corolla Cross XRE 2.0', a:'2022/2023', km:27400, d:9, fipe:158300, f:'AA', cr:139000, v:5000, ct:142880, val:{min:146000,obs:'Pedido do gerente Rio Verde'}, mud:{}, manual:{quem:'Ana', quando:'ontem 15:20'}},
+ {p:'QFR5K92', loja:'Aeroporto', m:'Maverick FX4 2.0T', a:'2022/2023', km:39800, d:7, fipe:198600, f:'AA', cr:176000, v:6900, ct:183420, val:{}, mud:{}},
+];
+const RELS = [
+  {nome:'Pátio Aeroporto', filtro:'Pátio = AEROPORTO · Só estoque real', modo:'automático', n:275, manuais:2, sem:58, semTip:'Valor mínimo 58 · Compre já 61 · Valor Webmotors 74', quem:'Ana', quando:'hoje 14:02', cols:'Valor mínimo, Compre já, Valor Webmotors, Observação', fixo:false},
+  {nome:'Repasse +120 dias', filtro:'Dias parados ≥ 120 · Todas as lojas', modo:'automático', n:41, manuais:0, sem:7, semTip:'Lance mínimo 7', quem:'Você', quando:'hoje 09:12', cols:'Lance mínimo, Destino, Observação', fixo:false},
+  {nome:'Seminovos Matriz · revisão', filtro:'Loja = Matriz · Status = Em preparação', modo:'automático', n:88, manuais:3, sem:0, semTip:'Tudo preenchido', quem:'Você', quando:'ontem 18:40', cols:'Data revisão, Oficina, Valor orçado', fixo:false},
+  {nome:'Conferência de pneus 12/2026', filtro:'Lista fixa de 12 carros', modo:'fixo', n:12, manuais:0, sem:4, semTip:'Valor orçado 4', quem:'Ana', quando:'05/12 11:03', cols:'Estado pneus, Valor orçado', fixo:true},
+];
+
+const fmt = v => v == null || v === '' ? '' : Math.round(v).toLocaleString('pt-BR');
+let filtros = new Set(), busca = '', feedPlacas = null, sortK = 'd', sortDir = -1, verAutor = true;
+// Última alteração MANUAL da linha (quem/quando/o quê). NBS não conta: autoria é de pessoa.
+function ultima(r){
+  if (r.conflito) return {quem:r.conflito.quem, hora:r.conflito.hora, o:(COLS.find(c=>c.id===r.conflito.campo)||{}).nome+' → '+r.conflito.val};
+  const m = Object.entries(r.mud||{}).filter(([k,x])=>x.quem!=='NBS');
+  if (m.length){ const [k,x]=m[0]; const c=COLS.find(c=>c.id===k); return {quem:x.quem, hora:x.hora, o:(c?c.nome:k)}; }
+  if (r.manual) return {quem:r.manual.quem, hora:r.manual.quando, o:'adicionou o carro'};
+  if (r.ult) return r.ult;
+  return null;
+}
+const COR_PESSOA = {'Ana':'bg-pink-100 text-pink-800 dark:bg-pink-950/60 dark:text-pink-200', 'Você':'bg-[var(--brand-100)] text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]'};
+function avatar(q){ return `<span class="inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${COR_PESSOA[q]||'bg-slate-200 text-slate-700'}" aria-hidden="true">${q==='Você'?'EU':q.slice(0,2).toUpperCase()}</span>`; }
+const val = (r,id) => (r.val||{})[id] ?? null;
+const temAviso = r => (val(r,'min')!=null && val(r,'cj')!=null && val(r,'cj') < val(r,'min')) || (val(r,'min')!=null && val(r,'min') < r.ct);
+
+// ===================== GRADE =====================
+function thead(){
+  const nFill = COLS.length;
+  document.getElementById('thead').innerHTML = `
+  <tr class="grupo text-[10px] uppercase tracking-wide">
+    <th class="col-placa px-2"></th>
+    <th colspan="5" class="px-2 text-left font-semibold text-[var(--text-subtle)]">Carro</th>
+    <th colspan="4" class="border-l border-[var(--border-soft)] px-2 text-left font-semibold text-[var(--text-subtle)]">Do estoque · atualiza sozinho (R$)</th>
+    <th colspan="${nFill}" class="border-l border-[var(--border-soft)] px-2 text-left font-semibold text-amber-700 dark:text-amber-400">Preenchível <button class="ml-1 normal-case text-[var(--brand-600)] underline abre-col">editar colunas</button></th>
+    ${verAutor?'<th class="border-l border-[var(--border-soft)] px-2 text-left font-semibold text-[var(--text-subtle)]">Autoria</th>':''}
+  </tr>
+  <tr class="cols text-[10px] uppercase tracking-wide text-[var(--text-body)]">
+    <th scope="col" class="col-placa px-2 py-1.5 text-left font-semibold">Placa</th>
+    <th scope="col" class="px-2 text-left font-semibold">Loja</th>
+    <th scope="col" class="px-2 text-left font-semibold">Modelo</th>
+    <th scope="col" class="px-2 text-left font-semibold whitespace-nowrap">Ano/Mod</th>
+    <th scope="col" class="px-2 text-right font-semibold"><button class="sort" data-k="km">KM</button></th>
+    <th scope="col" class="px-2 text-right font-semibold whitespace-nowrap" aria-sort="${sortK==='d'?(sortDir<0?'descending':'ascending'):'none'}"><button class="sort inline-flex items-center gap-0.5" data-k="d">Dias ${sortK==='d'?'<i data-lucide="arrow-down" class="h-3 w-3"></i>':''}</button></th>
+    <th scope="col" class="border-l border-[var(--border-soft)] px-2 text-right font-semibold"><button class="sort" data-k="fipe">FIPE</button></th>
+    <th scope="col" class="px-2 text-right font-semibold whitespace-nowrap" title="Custo real sem valoriza">Custo real</th>
+    <th scope="col" class="px-2 text-right font-semibold">Valoriza</th>
+    <th scope="col" class="px-2 text-right font-semibold whitespace-nowrap" title="Custo total sem Forplan"><button class="sort" data-k="ct">Custo total</button></th>
+    ${COLS.map((c,i)=>`<th scope="col" class="${i===0?'border-l border-[var(--border-soft)] ':''}px-2 ${c.tipo==='texto'?'text-left min-w-[200px]':'text-right'} font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">${c.nome} ✎</th>`).join('')}
+    ${verAutor?'<th scope="col" class="border-l border-[var(--border-soft)] px-2 text-left font-semibold whitespace-nowrap">Última alteração</th>':''}
+  </tr>`;
+}
+
+function tipMudou(r,k){
+  const m = r.mud && r.mud[k]; if(!m) return '';
+  const quem = m.quem==='NBS' ? 'NBS (sync)' : m.quem==='Você' ? 'você' : m.quem;
+  return `<span class="tip">Alterado por <strong>${quem}</strong> às ${m.hora}<br>Antes: ${m.antes==='vazio'?'vazio':'R$ '+m.antes}<br><em>Clique na placa para o histórico</em></span><span class="sr-only">(mudou desde ontem)</span>`;
+}
+function celEd(r,c,first){
+  const k=c.id, v=val(r,k), cls=['ed','whitespace-nowrap'];
+  if (first) cls.push('border-l','border-[var(--border-soft)]');
+  if (c.tipo==='texto') cls.push('texto');
+  const label = `${c.nome} de ${r.p}`;
+  if (r.mud && r.mud[k]) cls.push('mudou');
+  if (r.conflito && r.conflito.campo===k){
+    cls.push('conflito');
+    return `<td class="${cls.join(' ')}"><label class="sr-only" for="i-${r.p}-${k}">${label}</label><input id="i-${r.p}-${k}" value="${r.conflito.meu}" aria-invalid="true">
+      <div class="popover" role="alertdialog" aria-label="Conflito em ${c.nome} de ${r.p}">
+        <p class="flex items-start gap-1.5 font-medium" style="color:var(--conflito-tx)"><i data-lucide="users" class="mt-0.5 h-3.5 w-3.5 shrink-0"></i><span>${r.conflito.quem} mudou para <strong>R$ ${r.conflito.val}</strong> às ${r.conflito.hora}, enquanto você digitava.</span></p>
+        <p class="mt-1 text-[11px] text-[var(--text-muted)]">Seu valor (R$ ${r.conflito.meu}) ainda <strong>não</strong> foi salvo.</p>
+        <div class="mt-2 flex gap-1.5">
+          <button class="res-conf rounded-md bg-[var(--brand-700)] px-2.5 py-1 text-xs font-medium text-white" data-acao="meu" data-p="${r.p}">Manter o meu (${r.conflito.meu})</button>
+          <button class="res-conf rounded-md border border-[var(--border-base)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-muted)]" data-acao="dela" data-p="${r.p}">Usar o dela (${r.conflito.val})</button>
+        </div></div></td>`;
+  }
+  let icone='';
+  if (k==='cj' && v!=null && val(r,'min')!=null && v < val(r,'min')){ cls.push('aviso');
+    icone=`<span class="absolute left-1 top-[7px] text-amber-600" data-tip tabindex="0" aria-label="Aviso"><i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i><span class="tip esq">Compre já (${fmt(v)}) abaixo do Valor mínimo (${fmt(val(r,'min'))}). Salvou, mas confira.</span></span>`; }
+  if (k==='min' && v!=null && v < r.ct){ cls.push('aviso');
+    icone=`<span class="absolute left-1 top-[7px] text-amber-600" data-tip tabindex="0" aria-label="Aviso"><i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i><span class="tip esq">Valor mínimo abaixo do custo total (${fmt(r.ct)}): prejuízo de R$ ${fmt(r.ct-v)}. Salvou, mas confira.</span></span>`; }
+  if (r.salvando===k) icone=`<span class="absolute left-1 top-[8px] text-[var(--text-muted)]"><i data-lucide="loader-2" class="h-3.5 w-3.5 animate-spin"></i><span class="sr-only">Salvando</span></span>`;
+  if (r.erroSalvar===k){ cls.push('erro'); icone=`<span class="absolute left-1 top-[7px]" style="color:var(--erro-tx)" data-tip tabindex="0"><i data-lucide="cloud-off" class="h-3.5 w-3.5"></i><span class="tip esq">Não salvou (sem conexão). Tento de novo sozinho; o valor fica aqui. <u>Tentar agora</u></span></span>`; }
+  const tip = tipMudou(r,k);
+  const shown = c.tipo==='texto' ? (v||'') : (c.tipo==='numero' ? (v??'') : fmt(v));
+  return `<td class="${cls.join(' ')}" ${tip?'data-tip':''}>${icone}<label class="sr-only" for="i-${r.p}-${k}">${label}</label><input id="i-${r.p}-${k}" data-p="${r.p}" data-k="${k}" value="${shown}" placeholder="${c.tipo==='texto'?'':'—'}" ${c.tipo==='texto'?'maxlength="500"':'inputmode="decimal"'}>${tip}</td>`;
+}
+function linha(r){
+  const selos=[];
+  if (r.novo) selos.push(`<span class="rounded-full bg-emerald-100 px-1.5 py-px text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title="Entrou ${r.novo}">novo</span>`);
+  if (r.voltou) selos.push(`<span class="rounded-full bg-violet-100 px-1.5 py-px text-[10px] font-semibold text-violet-800 dark:bg-violet-950/50 dark:text-violet-300" data-tip tabindex="0">voltou<span class="tip esq">Saiu em 18/11 e voltou hoje. Os valores preenchidos são de <strong>${r.voltou}</strong>: confira.</span></span>`);
+  if (r.manual) selos.push(`<span class="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-px text-[10px] font-semibold text-sky-800 dark:bg-sky-950/50 dark:text-sky-300" data-tip tabindex="0">manual<span class="tip esq">Adicionado por ${r.manual.quem} ${r.manual.quando}. Não bate com o filtro do relatório (pátio ${r.loja.toUpperCase()}).</span></span><button class="remove-manual rounded p-0.5 text-[var(--text-muted)] hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-950/40" data-p="${r.p}" aria-label="Remover ${r.p} do relatório"><i data-lucide="x" class="h-3 w-3"></i></button>`);
+  const u = ultima(r); const recente = u && (r.conflito || r.manual || Object.values(r.mud||{}).some(x=>x.quem!=='NBS'));
+  if (recente) selos.push(`<span data-tip tabindex="0" class="inline-flex">${avatar(u.quem)}<span class="tip esq"><strong>${u.quem}</strong> · ${u.hora} · ${u.o}</span><span class="sr-only">alterado por ${u.quem} às ${u.hora}</span></span>`);
+  const diasCor = r.d>=120 ? 'text-red-700 dark:text-red-400 font-semibold' : r.d>=90 ? 'text-amber-700 dark:text-amber-400 font-semibold' : '';
+  const ctMud = r.mud && r.mud.ct;
+  const fonte = r.f==='NBS' ? `<span class="mr-1 rounded bg-slate-200 px-1 py-px text-[9px] font-semibold uppercase text-slate-700 dark:bg-slate-700 dark:text-slate-200" data-tip tabindex="0">custo NBS<span class="tip esq">Sem avaliação válida no Auto Avaliar: custo do NBS (aquisição − valoriza).</span></span>` : '';
+  return `<tr data-p="${r.p}" class="h-[30px]">
+    <td class="col-placa whitespace-nowrap px-2"><span class="inline-flex items-center gap-1"><button class="abre-hist font-mono font-semibold text-[var(--text-strong)] underline decoration-[var(--border-base)] decoration-dotted underline-offset-2 hover:text-[var(--brand-600)]" data-placa="${r.p}" aria-label="Histórico de ${r.p}">${r.p}</button> ${selos.join(' ')}</span></td>
+    <td class="whitespace-nowrap px-2 text-xs text-[var(--text-muted)]">${r.loja}</td>
+    <td class="max-w-[190px] truncate px-2 text-[var(--text-strong)]" title="${r.m}">${r.m}</td>
+    <td class="whitespace-nowrap px-2 text-xs tabular-nums">${r.a}</td>
+    <td class="px-2 text-right text-xs tabular-nums">${fmt(r.km)}</td>
+    <td class="px-2 text-right tabular-nums ${diasCor}">${r.d}</td>
+    <td class="border-l border-[var(--border-soft)] px-2 text-right tabular-nums">${r.fipe==null?'<span class="sr-only">FIPE não confirmada</span>':fmt(r.fipe)}</td>
+    <td class="whitespace-nowrap px-2 text-right tabular-nums">${fonte}${fmt(r.cr)}</td>
+    <td class="px-2 text-right tabular-nums text-[var(--text-muted)]">${fmt(r.v)}</td>
+    <td class="px-2 text-right font-semibold tabular-nums text-[var(--text-strong)] ${ctMud?'mudou':''}" ${ctMud?'data-tip tabindex="0"':''}>${fmt(r.ct)}${ctMud?`<span class="tip">Custo subiu no NBS às ${r.mud.ct.hora}<br>Antes: R$ ${r.mud.ct.antes}</span>`:''}</td>
+    ${COLS.map((c,i)=>celEd(r,c,i===0)).join('')}
+    ${verAutor?celAutor(r):''}
+  </tr>`;
+}
+function celAutor(r){
+  const u=ultima(r);
+  if(!u) return '<td class="border-l border-[var(--border-soft)] px-2 text-xs text-[var(--text-subtle)]">—</td>';
+  return `<td class="whitespace-nowrap border-l border-[var(--border-soft)] px-2 text-xs"><button class="abre-hist inline-flex items-center gap-1.5 hover:underline" data-placa="${r.p}" title="${u.quem} · ${u.hora} · ${u.o} (abrir histórico)">${avatar(u.quem)}<span class="font-medium text-[var(--text-strong)]">${u.quem}</span><span class="tabular-nums text-[var(--text-muted)]">${u.hora}</span><span class="max-w-[110px] truncate text-[var(--text-muted)]">· ${u.o}</span></button></td>`;
+}
+function render(){
+  thead();
+  const rows = R.filter(r=>{
+    if (feedPlacas && !feedPlacas.includes(r.p)) return false;
+    if (busca && !(r.p.toLowerCase().includes(busca) || r.m.toLowerCase().includes(busca))) return false;
+    if (filtros.has('semPreencher') && COLS.filter(c=>c.tipo!=='texto').every(c=>val(r,c.id)!=null)) return false;
+    if (filtros.has('semFipe') && r.fipe!=null) return false;
+    if (filtros.has('mudou') && !(Object.keys(r.mud||{}).length || r.novo || r.manual)) return false;
+    if (filtros.has('nbs') && r.f!=='NBS') return false;
+    if (filtros.has('manual') && !r.manual) return false;
+    if (filtros.has('aviso') && !temAviso(r) && !r.conflito) return false;
+    return true;
+  }).sort((a,b)=>((a[sortK]??-1)-(b[sortK]??-1))*sortDir);
+  document.getElementById('tbody').innerHTML = rows.map(linha).join('');
+  document.getElementById('vazio').hidden = rows.length>0;
+  document.getElementById('vazio-rel').hidden = true;
+  document.getElementById('contagem').textContent = `Mostrando ${rows.length} de ${R.length} (no real: 275) · ${COLS.length} colunas preenchíveis`;
+  lucide.createIcons();
+}
+
+// ===================== LISTA DE RELATÓRIOS =====================
+function renderLista(){
+  document.getElementById('lista-body').innerHTML = RELS.map((r,i)=>`
+    <tr class="border-t border-[var(--border-soft)] hover:bg-[var(--bg-muted)]">
+      <td class="px-4 py-2.5"><button class="abre-rel text-left font-semibold text-[var(--text-strong)] hover:text-[var(--brand-600)] hover:underline">${r.nome}</button>
+        <p class="text-[11px] text-[var(--text-muted)]">Preenche: ${r.cols}</p></td>
+      <td class="px-3 text-xs"><span class="inline-flex items-center gap-1 rounded-full border border-[var(--border-base)] px-2 py-0.5"><i data-lucide="${r.fixo?'list':'filter'}" class="h-3 w-3"></i>${r.filtro}</span>
+        <span class="ml-1 text-[var(--text-muted)]">${r.modo}${r.manuais?` · +${r.manuais} manuais`:''}</span></td>
+      <td class="px-3 text-right tabular-nums">${r.n}</td>
+      <td class="px-3 text-right tabular-nums" data-tip tabindex="0">${r.sem?`<span class="font-semibold text-amber-700 dark:text-amber-400">${r.sem}</span>`:'<span class="text-emerald-700 dark:text-emerald-400">0 ✓</span>'}<span class="tip">${r.semTip}</span></td>
+      <td class="whitespace-nowrap px-3 text-xs"><strong>${r.quem}</strong> · ${r.quando}</td>
+      <td class="whitespace-nowrap px-3 text-right">
+        <button class="abre-rel btn2 !px-2 !py-1 !text-xs">Abrir</button>
+        <button class="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Duplicar ${r.nome}" title="Duplicar (copia filtro e colunas, sem os valores)"><i data-lucide="copy" class="h-4 w-4"></i></button>
+        <button class="abre-del rounded p-1.5 text-[var(--text-muted)] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30" aria-label="Excluir ${r.nome}" title="Excluir"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+      </td></tr>`).join('');
+  lucide.createIcons();
+}
+
+// ===================== MODAL CUSTOMIZADO: colunas em branco com tipo =====================
+function renderBrancos(){
+  document.getElementById('mc-brancos').innerHTML = COLS.map((c,i)=>`
+    <div class="flex min-h-[40px] items-center gap-2">
+      <input class="inp flex-1" value="${c.nome}" aria-label="Nome da coluna em branco ${i+1}">
+      <select class="inp !w-32" aria-label="Tipo da coluna ${c.nome}">
+        <option ${c.tipo==='moeda'?'selected':''}>Moeda (R$)</option><option ${c.tipo==='numero'?'selected':''}>Número</option><option ${c.tipo==='texto'?'selected':''}>Texto</option></select>
+      <button class="flex h-10 w-10 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Remover coluna ${c.nome}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+    </div>`).join('');
+}
+
+// ===================== EDITAR COLUNAS =====================
+let rascunho = [];
+function renderColEdit(){
+  document.getElementById('col-n').textContent = rascunho.length;
+  document.getElementById('col-lista').innerHTML = rascunho.map((c,i)=>`
+    <div class="flex min-h-[40px] items-center gap-2" data-i="${i}">
+      <span class="w-5 text-right text-xs tabular-nums text-[var(--text-muted)]">${i+1}</span>
+      <input class="inp col-nome flex-1" value="${c.nome}" data-i="${i}" aria-label="Nome da coluna ${i+1}">
+      <select class="inp col-tipo !w-32" data-i="${i}" aria-label="Tipo de ${c.nome}" ${c.preenchidos?'disabled title="Tem valores preenchidos: o tipo não muda (duplique a coluna)"':''}>
+        <option value="moeda" ${c.tipo==='moeda'?'selected':''}>Moeda (R$)</option><option value="numero" ${c.tipo==='numero'?'selected':''}>Número</option><option value="texto" ${c.tipo==='texto'?'selected':''}>Texto</option></select>
+      <button class="col-mv flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-muted)] disabled:opacity-30" data-i="${i}" data-d="-1" ${i===0?'disabled':''} aria-label="Subir ${c.nome}"><i data-lucide="chevron-up" class="h-4 w-4"></i></button>
+      <button class="col-mv flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-muted)] disabled:opacity-30" data-i="${i}" data-d="1" ${i===rascunho.length-1?'disabled':''} aria-label="Descer ${c.nome}"><i data-lucide="chevron-down" class="h-4 w-4"></i></button>
+      <button class="col-rm flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30" data-i="${i}" aria-label="Remover ${c.nome}"><i data-lucide="trash-2" class="h-4 w-4"></i></button>
+    </div>
+    ${c.aviso?`<p class="-mt-1 pl-7 text-xs text-amber-700 dark:text-amber-400">${c.aviso}</p>`:''}`).join('');
+  lucide.createIcons();
+}
+
+// ===================== IMPRESSÃO =====================
+function renderFolha(){
+  const rows = [...R].sort((a,b)=>b.d-a.d).slice(0,20);
+  document.getElementById('folha').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #18345A;padding-bottom:6px;margin-bottom:8px">
+      <div><div style="font-size:15px;font-weight:700;color:#0F2542">Pátio Aeroporto</div>
+      <div style="color:#64748B">Pátio = AEROPORTO · Só estoque real · 275 carros · NBS de 10/12 14:00 · AA de 10/12 08:41</div></div>
+      <div style="text-align:right;color:#64748B">Navesa · impresso 10/12/2026 14:20 por Marcos</div></div>
+    <div class="corpo"><table><thead><tr><th>Placa</th><th>Loja</th><th>Modelo</th><th>Ano</th><th>KM</th><th>Dias</th><th>FIPE</th><th>Custo real</th><th>Valoriza</th><th>Custo total</th>
+      ${COLS.map(c=>`<th style="background:#FEF3C7">${c.nome}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r=>`<tr><td style="font-family:monospace;font-weight:600">${r.p}${r.manual?' (m)':''}</td><td>${r.loja}</td><td>${r.m}</td><td>${r.a}</td><td class="n">${fmt(r.km)}</td><td class="n">${r.d}</td><td class="n">${fmt(r.fipe)}</td><td class="n">${fmt(r.cr)}</td><td class="n">${fmt(r.v)}</td><td class="n" style="font-weight:600">${fmt(r.ct)}</td>
+      ${COLS.map(c=>`<td class="p ${c.tipo!=='texto'?'n':''}">${c.tipo==='texto'?(val(r,c.id)||''):fmt(val(r,c.id))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div style="display:flex;justify-content:space-between;margin-top:8px;color:#94A3B8"><span>(m) = adicionado à mão · valores em R$ · ordenado por dias parados</span><span>Página 1 de 9</span></div>`;
+}
+
+// ===================== HISTÓRICO =====================
+const HIST = {
+  RBN2B89: [
+    {d:'HOJE', itens:[
+      {h:'14:02', ic:'pencil', cor:'var(--mudou)', t:'<strong>Ana</strong> mudou <strong>Valor mínimo</strong>: 152.000 → <strong>151.000</strong>', s:'Custo total no momento: 148.920 · FIPE 162.400'},
+      {h:'14:00', ic:'wrench', cor:'#DC2626', t:'<strong>Funilaria +R$ 1.200</strong> · custo total 147.720 → <strong>148.920</strong>', s:'NBS (sync das 14:00)'}]},
+    {d:'ONTEM · 09/12', itens:[
+      {h:'16:31', ic:'pencil', cor:'var(--mudou)', t:'<strong>Você</strong> mudou <strong>Observação</strong>: vazio → "Funilaria porta tras. ok"', s:''},
+      {h:'10:00', ic:'badge-check', cor:'#059669', t:'<strong>FIPE confirmada</strong>: 162.400', s:'Sync FIPE'}]},
+    {d:'05/12', itens:[
+      {h:'09:12', ic:'file-spreadsheet', cor:'var(--brand-500)', t:'<strong>Avaliação AA</strong> importada: avaliado 138.000 · Top Dealer 4.000', s:'Custo passou de NBS para AA'},
+      {h:'09:05', ic:'pencil', cor:'var(--mudou)', t:'<strong>Você</strong> preencheu Valor mínimo 152.000 · Compre já 158.900 · Valor Webmotors 164.990', s:''}]},
+    {d:'05/09/2026', itens:[{h:'08:00', ic:'log-in', cor:'#059669', t:'<strong>Entrou no filtro</strong> (pátio Aeroporto) · aquisição 142.000', s:'NBS'}]},
+  ],
+};
+function abrirDrawer(p){
+  const r = R.find(x=>x.p===p) || {p, m:'Ka SE 1.0', a:'2019', loja:'Aeroporto', d:74, ct:41280, val:{min:44000,cj:46500}, mud:{}};
+  document.getElementById('dr-titulo').textContent=p;
+  document.getElementById('dr-sub').textContent=`${r.m} ${r.a} · ${r.loja} · ${r.d} dias${r.manual?' · adicionado à mão':''}`;
+  document.getElementById('dr-resumo').innerHTML = [['Custo total',fmt(r.ct)],[COLS[0].nome,fmt(val(r,COLS[0].id))||'—'],[COLS[1]?COLS[1].nome:'',fmt(val(r,COLS[1]&&COLS[1].id))||'—']]
+    .map(([a,b])=>`<div class="bg-[var(--bg-surface)] px-4 py-2"><dt class="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">${a}</dt><dd class="text-sm font-semibold text-[var(--text-strong)]">${b}</dd></div>`).join('');
+  const grupos = HIST[p] || [{d:'ÚLTIMOS EVENTOS', itens:[
+      ...Object.entries(r.mud||{}).map(([k,m])=>({h:m.hora, ic:k==='ct'?'wrench':'pencil', cor:k==='ct'?'#DC2626':'var(--mudou)', t:`<strong>${m.quem}</strong> · ${(COLS.find(c=>c.id===k)||{nome:'Custo total'}).nome} (antes ${m.antes})`, s:''})),
+      r.manual ? {h:r.manual.quando, ic:'user-plus', cor:'#0284C7', t:`<strong>${r.manual.quem}</strong> adicionou à mão`, s:'Fora do filtro do relatório'} : null,
+      r.voltou ? {h:'hoje 08:00', ic:'undo-2', cor:'#7C3AED', t:'<strong>Voltou ao filtro</strong> · valores de '+r.voltou+' mantidos', s:'Saiu em 18/11'} : null,
+      r.manual ? null : {h:r.novo||('há '+r.d+' dias'), ic:'log-in', cor:'#059669', t:'<strong>Entrou no filtro</strong>', s:'NBS'},
+    ].filter(Boolean)}];
+  document.getElementById('dr-lista').innerHTML = grupos.map(g=>`
+    <li class="mb-4"><p class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">${g.d}</p>
+      <ol class="relative space-y-3 border-l border-[var(--border-base)] pl-5">${g.itens.map(i=>`<li class="relative">
+        <span class="absolute -left-[29px] top-0 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)]" style="color:${i.cor}" aria-hidden="true"><i data-lucide="${i.ic}" class="h-3 w-3"></i></span>
+        <p><span class="mr-1.5 text-xs tabular-nums text-[var(--text-muted)]">${i.h}</span>${i.t}</p>${i.s?`<p class="text-[11px] text-[var(--text-muted)]">${i.s}</p>`:''}</li>`).join('')}</ol></li>`).join('');
+  document.getElementById('overlay').hidden=false;
+  document.getElementById('drawer').classList.remove('translate-x-full');
+  lucide.createIcons(); document.getElementById('dr-fechar').focus();
+}
+function fecharDrawer(){ document.getElementById('overlay').hidden=true; document.getElementById('drawer').classList.add('translate-x-full'); }
+
+// ===================== NAVEGAÇÃO DO MOCKUP =====================
+let vistaAtual='rel';
+function vista(v){
+  vistaAtual=v;
+  ['estoque','lista','rel'].forEach(x=>document.getElementById('v-'+x).hidden = x!==v);
+  document.querySelectorAll('.mk-vista').forEach(b=>b.classList.toggle('font-semibold', b.dataset.v===v));
+  document.querySelectorAll('.nav-it').forEach(a=>{
+    const on = a.dataset.v===v || a.dataset.v2===v;
+    a.classList.toggle('bg-[var(--bg-muted)]',on); a.classList.toggle('font-medium',on); a.classList.toggle('text-[var(--text-strong)]',on);
+  });
+  if (v==='estoque'){ document.getElementById('modal-custom').hidden=false; passoModal('a'); }
+  if (v==='lista') renderLista();
+  if (v==='rel') render();
+  estado('normal');
+  window.scrollTo(0,0); lucide.createIcons();
+}
+function passoModal(p){
+  document.getElementById('mc-colunas').hidden = p!=='a';
+  document.getElementById('mc-rodape-a').hidden = p!=='a';
+  document.getElementById('mc-salvar').hidden = p!=='b';
+  document.getElementById('mc-rodape-b').hidden = p!=='b';
+  document.getElementById('mc-t').textContent = p==='a' ? 'Relatório de estoque customizado' : 'Salvar como relatório';
+  document.getElementById('mc-sub').textContent = p==='a' ? 'Escolha as colunas. O arquivo já vem com filtro em todas as colunas. Exporta os 273 veículos filtrados.' : 'Guarda o filtro e as colunas. Os dados do estoque atualizam sozinhos; as colunas preenchíveis vocês preenchem na tela.';
+  if (p==='b') setTimeout(()=>document.getElementById('mc-nome').select(),0);
+  lucide.createIcons();
+}
+function estado(e){
+  const L = vistaAtual==='lista';
+  document.getElementById('lista-erro').hidden = !(L && e==='erro');
+  document.getElementById('lista-vazia').hidden = !(L && e==='vazio');
+  document.getElementById('lista-tab').hidden = L && (e==='vazio'||e==='erro');
+  document.getElementById('rel-erro').hidden = !(vistaAtual==='rel' && e==='erro');
+  if (L && e==='loading') document.getElementById('lista-body').innerHTML = Array.from({length:4}).map(()=>`<tr class="border-t border-[var(--border-soft)]">${Array.from({length:6}).map(()=>'<td class="px-3 py-3"><div class="skel h-3 w-24"></div></td>').join('')}</tr>`).join('');
+  else if (L) renderLista();
+  if (vistaAtual==='rel'){
+    if (e==='loading'){ thead(); document.getElementById('tbody').innerHTML = Array.from({length:12}).map(()=>`<tr class="h-[30px]">${Array.from({length:10+COLS.length+(verAutor?1:0)}).map((_,i)=>`<td class="${i===0?'col-placa ':''}px-2"><div class="skel h-3 ${i===2?'w-32':'w-14'} ${i>4?'ml-auto':''}"></div></td>`).join('')}</tr>`).join(''); document.getElementById('vazio').hidden=true; }
+    else if (e==='vazio'){ thead(); document.getElementById('tbody').innerHTML=''; document.getElementById('vazio').hidden=true; document.getElementById('vazio-rel').hidden=false; }
+    else if (e==='erro'){ thead(); document.getElementById('tbody').innerHTML=''; document.getElementById('vazio').hidden=true; document.getElementById('vazio-rel').hidden=true; }
+    else render();
+  }
+  document.querySelectorAll('.mk-est').forEach(b=>b.classList.toggle('font-semibold', b.dataset.e===e));
+  lucide.createIcons();
+}
+function abre(id){ document.getElementById(id).hidden=false; lucide.createIcons(); }
+
+// ===================== EVENTOS =====================
+document.querySelectorAll('.mk-vista').forEach(b=>b.addEventListener('click',()=>vista(b.dataset.v)));
+document.querySelectorAll('.mk-est').forEach(b=>b.addEventListener('click',()=>estado(b.dataset.e)));
+document.querySelectorAll('.nav-it').forEach(a=>a.addEventListener('click',()=>vista(a.dataset.v)));
+document.getElementById('mk-tema').addEventListener('click',()=>document.documentElement.classList.toggle('dark'));
+document.getElementById('abre-modal-custom').addEventListener('click',()=>{document.getElementById('modal-custom').hidden=false;passoModal('a');});
+document.querySelectorAll('.fecha-mc').forEach(b=>b.addEventListener('click',()=>document.getElementById('modal-custom').hidden=true));
+document.getElementById('mc-ir-salvar').addEventListener('click',()=>passoModal('b'));
+document.getElementById('mc-voltar').addEventListener('click',()=>passoModal('a'));
+document.getElementById('mc-confirmar').addEventListener('click',()=>{document.getElementById('modal-custom').hidden=true; vista('rel');});
+document.getElementById('btn-novo-rel').addEventListener('click',()=>vista('estoque'));
+document.querySelectorAll('.ir-estoque').forEach(b=>b.addEventListener('click',()=>vista('estoque')));
+document.querySelectorAll('.ir-lista').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();vista('lista');}));
+
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if (t.closest('.abre-rel')) vista('rel');
+  if (t.closest('.abre-del')) abre('m-del');
+  if (t.closest('.abre-hist')) abrirDrawer(t.closest('.abre-hist').dataset.placa);
+  if (t.closest('.abre-col')) document.getElementById('btn-colunas').click();
+  if (t.closest('.abre-add')) abre('m-add');
+  if (t.closest('.fecha-m')) t.closest('[role=dialog],[role=alertdialog]').hidden=true;
+  const rm=t.closest('.remove-manual');
+  if (rm){ const r=R.find(x=>x.p===rm.dataset.p);
+    if (confirm(`Remover ${r.p} do relatório "Pátio Aeroporto"?\n\nOs valores preenchidos ficam guardados no histórico e o carro vai para "Saíram".`)){ R.splice(R.indexOf(r),1); render(); } }
+  const rc=t.closest('.res-conf');
+  if (rc){ const r=R.find(x=>x.p===rc.dataset.p);
+    r.val.min = Number((rc.dataset.acao==='meu'?r.conflito.meu:r.conflito.val).replace('.',''));
+    r.mud.min={quem:rc.dataset.acao==='meu'?'Você':'Ana',hora:'14:07',antes:rc.dataset.acao==='meu'?r.conflito.val:'79.000'};
+    delete r.conflito; render(); }
+  if (!t.closest('#btn-mais') && !t.closest('#menu-mais')) document.getElementById('menu-mais').hidden=true;
+});
+document.getElementById('btn-mais').addEventListener('click',()=>{const m=document.getElementById('menu-mais'); m.hidden=!m.hidden; document.getElementById('btn-mais').setAttribute('aria-expanded',!m.hidden);});
+document.getElementById('mi-aa').addEventListener('click',()=>{document.getElementById('menu-mais').hidden=true; abre('m-aa');});
+document.getElementById('btn-add').addEventListener('click',()=>abre('m-add'));
+document.getElementById('btn-print').addEventListener('click',()=>{renderFolha(); abre('m-print');});
+document.getElementById('btn-colunas').addEventListener('click',()=>{
+  rascunho = COLS.map(c=>({...c, preenchidos: c.id!=='obs' || true}));
+  rascunho.forEach(c=>{ c.preenchidos = ['min','cj','wm','obs'].includes(c.id); });
+  renderColEdit(); abre('m-col');
+});
+document.getElementById('col-lista').addEventListener('click',e=>{
+  const mv=e.target.closest('.col-mv'), rm=e.target.closest('.col-rm');
+  if (mv){ const i=+mv.dataset.i, j=i+(+mv.dataset.d); [rascunho[i],rascunho[j]]=[rascunho[j],rascunho[i]]; renderColEdit(); }
+  if (rm){ const c=rascunho[+rm.dataset.i];
+    if (c.preenchidos && !c.confirmaRm){ c.confirmaRm=true; c.aviso=`"${c.nome}" tem valores preenchidos em 217 carros. Clique de novo na lixeira para remover (os valores ficam no histórico e voltam se você recriar a coluna).`; renderColEdit(); }
+    else { rascunho.splice(+rm.dataset.i,1); renderColEdit(); } }
+});
+document.getElementById('col-lista').addEventListener('input',e=>{
+  const i=e.target.dataset.i; if(i==null) return;
+  if (e.target.classList.contains('col-nome')) rascunho[i].nome=e.target.value;
+});
+document.getElementById('col-lista').addEventListener('change',e=>{
+  const i=e.target.dataset.i; if (e.target.classList.contains('col-tipo')) rascunho[i].tipo=e.target.value;
+});
+document.getElementById('col-add').addEventListener('click',()=>{ if(rascunho.length<15){ rascunho.push({id:'c'+Date.now(), nome:'Nova coluna', tipo:'moeda'}); renderColEdit(); const ins=document.querySelectorAll('.col-nome'); ins[ins.length-1].select(); }});
+document.getElementById('col-salvar').addEventListener('click',()=>{
+  COLS = rascunho.filter(c=>c.nome.trim()).map(({id,nome,tipo})=>({id,nome:nome.trim(),tipo}));
+  document.getElementById('m-col').hidden=true; render();
+  const st=document.getElementById('status-salvar'); st.innerHTML='<i data-lucide="check" class="h-3 w-3 text-emerald-600"></i> Colunas salvas'; lucide.createIcons();
+});
+
+document.querySelectorAll('.chip[data-f]').forEach(b=>b.addEventListener('click',()=>{const f=b.dataset.f; filtros.has(f)?filtros.delete(f):filtros.add(f); b.setAttribute('aria-pressed',filtros.has(f)); render();}));
+document.querySelector('[data-atalho="semPreencher"]').addEventListener('click',()=>document.querySelector('.chip[data-f="semPreencher"]').click());
+document.getElementById('busca').addEventListener('input',e=>{busca=e.target.value.trim().toLowerCase(); render();});
+document.querySelectorAll('.feed-filtro').forEach(b=>b.addEventListener('click',()=>{
+  feedPlacas=b.dataset.placas.split(','); document.getElementById('filtro-feed').hidden=false;
+  document.getElementById('filtro-feed-txt').textContent='Do resumo: '+b.textContent.replace(/filtrar ›/,'').trim(); render();
+}));
+document.getElementById('filtro-feed-x').addEventListener('click',()=>{feedPlacas=null;document.getElementById('filtro-feed').hidden=true;render();});
+document.querySelectorAll('.feed-linha').forEach(b=>{ b.className='feed-linha text-left hover:underline'; b.addEventListener('click',()=>{
+  const tr=document.querySelector(`tr[data-p="${b.dataset.placa}"]`); if(!tr) return;
+  document.querySelectorAll('tr.sel').forEach(x=>x.classList.remove('sel')); tr.classList.add('sel'); tr.scrollIntoView({block:'center',behavior:'smooth'}); }); });
+document.getElementById('thead').addEventListener('click',e=>{const b=e.target.closest('.sort'); if(!b) return; const k=b.dataset.k; if(sortK===k) sortDir*=-1; else {sortK=k; sortDir=-1;} render();});
+document.getElementById('tbody').addEventListener('keydown',e=>{
+  const i=e.target; if(i.tagName!=='INPUT') return;
+  if(e.key==='Escape'){ i.value=i.defaultValue; i.blur(); }
+  if(e.key==='Enter'){ e.preventDefault(); const td=i.closest('td'), tr=td.closest('tr'), idx=[...tr.children].indexOf(td); const nx=tr.nextElementSibling; i.blur(); if(nx){const n=nx.children[idx].querySelector('input'); n&&(n.focus(),n.select());} }
+});
+document.getElementById('tbody').addEventListener('focusout',e=>{
+  const i=e.target; if(i.tagName!=='INPUT'||i.value===i.defaultValue) return;
+  const st=document.getElementById('status-salvar'); const c=COLS.find(x=>x.id===i.dataset.k);
+  st.innerHTML=`<i data-lucide="loader-2" class="h-3 w-3 animate-spin"></i> Salvando ${c?c.nome:''} de ${i.dataset.p}…`; lucide.createIcons();
+  setTimeout(()=>{ i.defaultValue=i.value; i.closest('td').classList.add('mudou'); st.innerHTML='<i data-lucide="check" class="h-3 w-3 text-emerald-600"></i> Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); lucide.createIcons(); },600);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='/' && !['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName) && vistaAtual==='rel'){e.preventDefault();document.getElementById('busca').focus();}
+  if(e.key==='Escape'){ fecharDrawer(); document.querySelectorAll('#m-add,#m-col,#m-print,#m-aa,#m-del').forEach(m=>m.hidden=true); }
+});
+document.getElementById('dr-fechar').addEventListener('click',fecharDrawer);
+document.getElementById('tg-autor').addEventListener('change',e=>{verAutor=e.target.checked; render();});
+document.getElementById('overlay').addEventListener('click',fecharDrawer);
+
+renderBrancos();
+// #estoque, #estoque-salvar, #lista, #rel, #colunas, #imprimir, #add abrem direto (útil para revisar)
+(function(){ const h=location.hash.slice(1);
+  if (h.startsWith('estoque')){ vista('estoque'); if(h==='estoque-salvar') passoModal('b'); }
+  else if (h==='lista') vista('lista');
+  else { vista('rel'); if(h==='colunas') document.getElementById('btn-colunas').click(); if(h==='imprimir') document.getElementById('btn-print').click(); if(h==='add') abre('m-add'); }
+})();
+</script>
+</body>
+</html>
