@@ -40,7 +40,9 @@ function lerJsonObjeto(caminho: string): Record<string, unknown> {
 
 /** Grava via arquivo temporário + rename: uma queda no meio não deixa JSON pela metade. */
 function gravarJsonAtomico(caminho: string, dados: unknown): void {
-  const tmp = `${caminho}.tmp`;
+  // PID no nome: duas execuções simultâneas do sync (manual + agendada) não
+  // escrevem no mesmo temporário.
+  const tmp = `${caminho}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(dados), "utf-8");
   renameSync(tmp, caminho);
 }

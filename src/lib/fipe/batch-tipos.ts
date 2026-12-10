@@ -52,6 +52,8 @@ export type BatchFipeError = {
     | "modelo-nao-encontrado"
     | "ano-nao-encontrado"
     | "erro-api"
+    /** Não consultado: a rodada parou num 429 antes de chegar neste grupo. Volta na rodada seguinte. */
+    | "limite-taxa"
     | "preco-implausivel"
     | "score-baixo"
     /** Match aceito, mas sem `custo_total` — o guard de plausibilidade não pôde rodar. */

@@ -26,6 +26,7 @@ import {
   getReferenciaAtual,
   parseFipeValor,
   ehErroLimiteTaxa,
+  normalizarNomeModeloFipe,
 } from "./service";
 import { hojeLocal } from "@/lib/utils/data-local";
 import {
@@ -166,11 +167,12 @@ export function filtrarVeiculosPendentesFipe(
 /**
  * Atualiza o registro local de tentativas sem sucesso depois de uma rodada.
  *
- * Só entram falhas DEFINITIVAS do dia (não achou marca/modelo/ano, preço
- * implausível, score baixo...). `erro-api` fica de fora de propósito: inclui
- * os grupos que nem chegaram a ser consultados porque a rodada parou num 429 —
- * esses têm que voltar já na rodada seguinte. Chassi que deu certo sai do
- * registro; entradas de outra referência ou de antes de ontem são podadas.
+ * Toda falha do dia entra (não achou marca/modelo/ano, preço implausível,
+ * score baixo, `erro-api` de verdade) — inclusive `erro-api`, que costuma ser
+ * resposta ruim que se repete. A única exceção é `limite-taxa`: grupos que nem
+ * chegaram a ser consultados porque a rodada parou num 429 têm que voltar já
+ * na rodada seguinte. Chassi que deu certo sai do registro; entradas de outra
+ * referência ou de antes de ontem são podadas.
  */
 export function registrarTentativasFipe(
   anteriores: Record<string, FipeTentativa>,
@@ -186,13 +188,33 @@ export function registrarTentativasFipe(
   }
   const em = agora.toISOString();
   for (const e of resultado.erros) {
-    if (e.motivo === "erro-api") continue;
+    if (e.motivo === "limite-taxa") continue;
     out[e.chassi] = { refCod: refCodigo, em };
   }
   for (const [chassi, item] of Object.entries(resultado.items)) {
     if (isFipeConfirmado(item)) delete out[chassi];
   }
   return out;
+}
+
+/**
+ * Maior `fipe_referencia_cod` já gravado no banco, se for MAIS NOVO que a
+ * referência que esta rodada pretende usar; senão `null`.
+ *
+ * Acontece na virada do mês quando a lista de referências vem do cache (TTL
+ * de 6h ou fallback de lista vencida após um 429) enquanto o browser — ou outra
+ * rodada — já gravou preços da tabela nova. Seguir em frente faria o sync
+ * sobrescrever preço do mês novo com preço do mês velho.
+ */
+export function referenciaMaisNovaNoBanco(
+  batchExistente: FipeBatchStatusRow[],
+  refCodigo: number,
+): number | null {
+  let max: number | null = null;
+  for (const r of batchExistente) {
+    if (r.fipe_referencia_cod != null && (max == null || r.fipe_referencia_cod > max)) max = r.fipe_referencia_cod;
+  }
+  return max != null && max > refCodigo ? max : null;
 }
 
 export type BatchProgress = {
@@ -389,6 +411,19 @@ export async function runFipeBatch(
         for (const v of veiculosGrupo) erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "erro-api", detalhe: `Valor inválido: ${fipeValor.Valor}` });
         continue;
       }
+      // O preço tem que ser do modelo escolhido. Se a resposta fala de outro
+      // modelo, o código consultado não aponta pro carro certo — recusa.
+      if (normalizarNomeModeloFipe(fipeValor.Modelo) !== normalizarNomeModeloFipe(fipeModelo.nome)) {
+        for (const v of veiculosGrupo) {
+          erros.push({
+            chassi: v.chassi,
+            modelo: v.modelo,
+            motivo: "erro-api",
+            detalhe: `FIPE devolveu o modelo "${fipeValor.Modelo}" para a consulta de "${fipeModelo.nome}". Preço descartado.`,
+          });
+        }
+        continue;
+      }
 
       const match: FipeMatch = {
         marcaCod: fipeMarca.codigo,
@@ -473,12 +508,12 @@ export async function runFipeBatch(
       if (ehErroLimiteTaxa(err)) {
         // 429 = cota do dia acabou. Continuar só gera mais 429 (e prolonga o
         // bloqueio): para aqui, grava o que já foi obtido e deixa o resto —
-        // este grupo inclusive — como `erro-api`, que volta na próxima rodada.
+        // este grupo inclusive — como `limite-taxa`, que volta na próxima rodada.
         interrompidoPorLimite =
           `Rodada FIPE interrompida no grupo ${idx}/${listaGrupos.length}: ${detalhe}`;
         for (const g of listaGrupos.slice(idx - 1)) {
           for (const v of g) {
-            erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "erro-api", detalhe: "não consultado — limite de taxa da API FIPE (429)" });
+            erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "limite-taxa", detalhe: "não consultado — limite de taxa da API FIPE (429)" });
           }
         }
         break;

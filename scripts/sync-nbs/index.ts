@@ -6,6 +6,7 @@ import {
   runFipeBatch,
   filtrarVeiculosPendentesFipe,
   registrarTentativasFipe,
+  referenciaMaisNovaNoBanco,
   type FipeBatchStatusRow,
 } from "@/lib/fipe/batch";
 import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
@@ -413,6 +414,17 @@ async function main() {
 
           const agora = new Date();
           const batchExistente = await selectAll<FipeBatchStatusRow>(sbEscrita, "fipe_batch", { orderBy: "chassi" });
+          // Lista de referências defasada (cache/fallback) na virada do mês:
+          // não sobrescreve preço da tabela nova com o da velha. O throw cai no
+          // catch externo, que grava sync_log status='erro' com o motivo.
+          const refMaisNova = referenciaMaisNovaNoBanco(batchExistente, ref.codigo);
+          if (refMaisNova != null) {
+            throw new Error(
+              `Bloco FIPE abortado: o banco já tem preços da referência ${refMaisNova}, mais nova que a ` +
+                `${ref.codigo} (${ref.mes}) devolvida agora pela lista de referências (provável cache/fallback ` +
+                `defasado na virada do mês). Nada foi consultado nem gravado; a próxima rodada tenta de novo.`,
+            );
+          }
           const tentativas = lerTentativasFipe();
           const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosEmEstoqueAtual, batchExistente, ref.codigo);
           // Falhou hoje nesta referência → só tenta de novo amanhã.
@@ -434,7 +446,12 @@ async function main() {
           );
           linhasGravadasFipe = Object.keys(resultado.items).length;
           console.log(`FIPE: ${linhasGravadasFipe} carro(s) com match, ${resultado.erros.length} erro(s)/pendência(s).`);
-          gravarTentativasFipe(registrarTentativasFipe(tentativas, resultado, ref.codigo, agora));
+          try {
+            gravarTentativasFipe(registrarTentativasFipe(tentativas, resultado, ref.codigo, agora));
+          } catch (err) {
+            // Só custa retentativa extra na próxima rodada — não derruba o sync_log.
+            console.warn(`  (aviso) falha ao salvar tentativas FIPE em disco: ${err instanceof Error ? err.message : String(err)}`);
+          }
 
           // 429 no meio: o obtido foi gravado, mas a rodada está incompleta —
           // fica como 'erro' no sync_log pra não parecer que está tudo em dia.

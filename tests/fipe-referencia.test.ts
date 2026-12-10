@@ -142,7 +142,7 @@ function instalarFetchFake(opts: FakeFetchOpts = {}): void {
     }
     if (url.includes("/anos")) return json([{ codigo: "2024-3", nome: "2024 Diesel" }]);
     if (url.includes("/modelos")) {
-      return json({ modelos: [{ codigo: 8000, nome: `Ranger (ref ${referencia})` }] });
+      return json({ modelos: [{ codigo: 8000, nome: "Ranger Limited+ 3.0 V6 Diesel CD 4x4 Aut" }] });
     }
     if (url.includes("/marcas")) return json([{ codigo: "22", nome: "Ford" }]);
     return json({ error: `rota não simulada: ${url}` });

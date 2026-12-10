@@ -113,7 +113,7 @@ function cacheSet<T>(key: string, value: T, ttlMs?: number): void {
 
 /** Extrai o código da referência embutido na chave, ou `null` se a chave não for por-referência. */
 function refDaChave(chaveSemPrefixo: string): number | null {
-  const m = /^(?:marcas|modelos|anos|valor):(\d+)(?::|$)/.exec(chaveSemPrefixo);
+  const m = /^(?:v2:)?(?:marcas|modelos|anos|valor):(\d+)(?::|$)/.exec(chaveSemPrefixo);
   if (!m) return null;
   const n = Number(m[1]);
   return Number.isFinite(n) ? n : null;
@@ -211,7 +211,10 @@ export class FipeLimiteTaxaError extends Error {
       retryAfterSeg != null ? ` A API pede pra esperar ~${Math.ceil(retryAfterSeg / 60)} min.` : "";
     super(
       `FIPE 429 em ${url}${detalhe} — cota diária da API FIPE esgotada.${espera}` +
-        (configCliente.token ? "" : " Configure FIPE_API_TOKEN (token gratuito em fipe.api.br) pra dobrar a cota."),
+          // A dica só faz sentido no sync (Node): no browser o token nunca é usado.
+        (configCliente.token || typeof window !== "undefined"
+          ? ""
+          : " Configure FIPE_API_TOKEN (token gratuito em fipe.api.br) pra dobrar a cota."),
     );
     this.name = "FipeLimiteTaxaError";
     this.retryAfterSeg = retryAfterSeg;
@@ -352,9 +355,15 @@ export function parseAnos(data: unknown): FipeAno[] {
 /** Converte a resposta de preço da v2 pro formato v1 (`FipeValor`) que o resto do código usa. */
 export function parseValorV2(data: unknown): FipeValor {
   if (!isRecord(data)) throw new Error("FIPE: resposta de valor em formato inesperado.");
+  // Preço só como string BR ("R$ 10.000,00"), igual à v1. Número ou outro tipo
+  // indicaria formato diferente do documentado — sem saber a unidade/escala,
+  // melhor recusar do que gravar um número possivelmente errado.
+  if (typeof data.price !== "string") {
+    throw new Error(`FIPE v2: campo price em formato inesperado (${typeof data.price}). Preço descartado.`);
+  }
   return {
     TipoVeiculo: typeof data.vehicleType === "number" ? data.vehicleType : 1,
-    Valor: texto(data.price) ?? "",
+    Valor: data.price,
     Marca: texto(data.brand) ?? "",
     Modelo: texto(data.model) ?? "",
     AnoModelo: typeof data.modelYear === "number" ? data.modelYear : Number(data.modelYear),
@@ -503,8 +512,38 @@ export function formatReferenciaCurta(mes: string | null | undefined): string | 
 
 // ───── Endpoints de dados (todos fixados numa referência) ───────────────────
 
+/**
+ * Chave de cache dos dados por referência. Com token (v2) ganha o prefixo
+ * `v2:` pra NUNCA misturar respostas das duas APIs: um cache populado pela v1
+ * (browser ou sync antes do token) não é reaproveitado pela v2 e vice-versa —
+ * se algum código divergir entre elas, o erro não fica escondido no cache.
+ */
+function chaveDados(chave: string): string {
+  return usandoApiV2() ? `v2:${chave}` : chave;
+}
+
+/** `"2024-3"` → 2024; `"32000-1"` (zero km) → 32000. `null` se não reconhecer. */
+function anoDoCodigo(anoCod: string): number | null {
+  const m = /^(\d+)-/.exec(anoCod.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Nome de modelo normalizado pra comparar a resposta do valor com o modelo
+ * escolhido no matcher: sem acento, sem caixa e sem pontuação/espaços — pra não
+ * recusar um match legítimo por diferença cosmética ("Limited+ 3.0" vs
+ * "LIMITED+ 3.0 ").
+ */
+export function normalizarNomeModeloFipe(nome: string): string {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
 export async function getMarcas(ref: number): Promise<FipeMarca[]> {
-  const key = `marcas:${ref}`;
+  const key = chaveDados(`marcas:${ref}`);
   const cached = cacheGet<FipeMarca[]>(key);
   if (cached) return cached;
   const data = parseMarcas(await fetchJson<unknown>(urlDados("/marcas", "/brands", ref)));
@@ -513,7 +552,7 @@ export async function getMarcas(ref: number): Promise<FipeMarca[]> {
 }
 
 export async function getModelos(ref: number, marcaCod: string): Promise<FipeModelo[]> {
-  const key = `modelos:${ref}:${marcaCod}`;
+  const key = chaveDados(`modelos:${ref}:${marcaCod}`);
   const cached = cacheGet<FipeModelo[]>(key);
   if (cached) return cached;
   const data = parseModelos(
@@ -528,7 +567,7 @@ export async function getAnos(
   marcaCod: string,
   modeloCod: number,
 ): Promise<FipeAno[]> {
-  const key = `anos:${ref}:${marcaCod}:${modeloCod}`;
+  const key = chaveDados(`anos:${ref}:${marcaCod}:${modeloCod}`);
   const cached = cacheGet<FipeAno[]>(key);
   if (cached) return cached;
   const data = parseAnos(
@@ -561,7 +600,7 @@ export async function getValor(
   modeloCod: number,
   anoCod: string,
 ): Promise<FipeValor> {
-  const key = `valor:${ref.codigo}:${marcaCod}:${modeloCod}:${anoCod}`;
+  const key = chaveDados(`valor:${ref.codigo}:${marcaCod}:${modeloCod}:${anoCod}`);
   const cached = cacheGet<FipeValor>(key);
   if (cached) return cached;
 
@@ -583,6 +622,14 @@ export async function getValor(
     throw new Error(
       `FIPE respondeu com a referência "${data.MesReferencia.trim()}" para uma consulta fixada em "${ref.mes}". ` +
         `Preço descartado pra não misturar tabelas.`,
+    );
+  }
+  // O ano do preço tem que ser o ano pedido: confirma que o código consultado
+  // aponta pro mesmo veículo (defesa contra divergência de códigos entre APIs).
+  const anoPedido = anoDoCodigo(anoCod);
+  if (anoPedido != null && Number(data.AnoModelo) !== anoPedido) {
+    throw new Error(
+      `FIPE respondeu ano-modelo ${String(data.AnoModelo)} para a consulta do ano "${anoCod}". Preço descartado.`,
     );
   }
 

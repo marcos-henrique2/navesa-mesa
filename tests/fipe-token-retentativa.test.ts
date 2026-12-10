@@ -29,11 +29,13 @@ import {
   parseValorV2,
   ehErroLimiteTaxa,
   FipeLimiteTaxaError,
+  podarOutrasReferencias,
 } from "@/lib/fipe/service";
 import {
   runFipeBatch,
   filtrarVeiculosPendentesFipe,
   registrarTentativasFipe,
+  referenciaMaisNovaNoBanco,
   type BatchResult,
   type FipeBatchStatusRow,
   type FipeTentativa,
@@ -108,13 +110,14 @@ function teardown(): void {
 /** Rotas v1 (português) com 3 anos-modelo da Ranger, todos com preço. */
 const rotaV1: Rota = (url) => {
   if (url.includes("/referencias")) return json([{ Codigo: 340, Mes: "dezembro/2026" }]);
-  if (/\/anos\/[^/?]+/.test(url)) {
+  const anoV1 = /\/anos\/(\d+)-/.exec(url);
+  if (anoV1) {
     return json({
       TipoVeiculo: 1,
       Valor: "R$ 275.379,00",
       Marca: "Ford",
       Modelo: "Ranger Limited",
-      AnoModelo: 2024,
+      AnoModelo: Number(anoV1[1]),
       Combustivel: "Diesel",
       CodigoFipe: "003498-3",
       MesReferencia: "dezembro de 2026",
@@ -320,7 +323,7 @@ test("filtrarVeiculosPendentesFipe com retentativa diária", () => {
   assert.ok(!semOpcoes.includes("CONFIRMADO"));
 });
 
-test("registrarTentativasFipe: grava falha definitiva, ignora erro-api, limpa confirmado e poda velho", () => {
+test("registrarTentativasFipe: grava falhas (inclusive erro-api), ignora só limite-taxa, limpa confirmado e poda velho", () => {
   const agora = new Date("2026-12-10T15:00:00Z");
   const anteriores: Record<string, FipeTentativa> = {
     "VIROU-CONFIRMADO": { refCod: 340, em: "2026-12-09T15:00:00Z" },
@@ -343,14 +346,16 @@ test("registrarTentativasFipe: grava falha definitiva, ignora erro-api, limpa co
     erros: [
       { chassi: "SEM-MARCA", modelo: "X", motivo: "marca-nao-encontrada" },
       { chassi: "IMPLAUSIVEL", modelo: "X", motivo: "preco-implausivel" },
-      { chassi: "PAROU-NO-429", modelo: "X", motivo: "erro-api" },
+      { chassi: "ERRO-API-REAL", modelo: "X", motivo: "erro-api", detalhe: "Valor inválido" },
+      { chassi: "PAROU-NO-429", modelo: "X", motivo: "limite-taxa" },
     ],
     totalGrupos: 3,
     totalVeiculos: 3,
     persistenciaErro: null,
   };
   const out = registrarTentativasFipe(anteriores, resultado, 340, agora);
-  assert.deepEqual(Object.keys(out).sort(), ["IMPLAUSIVEL", "MANTEM", "SEM-MARCA"]);
+  assert.deepEqual(Object.keys(out).sort(), ["ERRO-API-REAL", "IMPLAUSIVEL", "MANTEM", "SEM-MARCA"]);
+  assert.equal(out["PAROU-NO-429"], undefined, "não consultado por 429 tem que voltar na próxima rodada");
   assert.deepEqual(out["SEM-MARCA"], { refCod: 340, em: agora.toISOString() });
 });
 
@@ -402,7 +407,7 @@ test("runFipeBatch para no primeiro 429, não consulta mais nada e grava o que o
     assert.match(r.interrompidoPorLimite!, /429/);
     assert.deepEqual(Object.keys(r.items), ["G1"]);
     assert.deepEqual(
-      r.erros.filter((e) => e.motivo === "erro-api").map((e) => e.chassi).sort(),
+      r.erros.filter((e) => e.motivo === "limite-taxa").map((e) => e.chassi).sort(),
       ["G2", "G3"],
     );
     assert.equal(r.persistenciaErro, null);
@@ -507,4 +512,134 @@ test("FipeCacheEmArquivo e tentativas sobrevivem entre rodadas (processos)", () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 7) Review do Quinn (c1502f2): v1/v2 não compartilham cache; ano/modelo
+//    conferidos; referência mais nova no banco aborta; price só string
+// ═══════════════════════════════════════════════════════════════════════════
+
+test("cache v1 → depois token: v2 NÃO reaproveita o cache da v1", async () => {
+  const st = setup((url) => (url.includes("/api/v2/") ? rotaV2(url) : rotaV1(url)));
+  try {
+    // Sem token: popula o cache pela v1.
+    await getMarcas(340);
+    await getValor(REF, "22", 8000, "2024-3");
+    const chamadasV1 = chamadas.length;
+
+    // Ativou o token: as mesmas consultas têm que ir pra rede (v2).
+    configurarClienteFipe({ token: "tok-teste" });
+    await getMarcas(340);
+    await getValor(REF, "22", 8000, "2024-3");
+    const novas = chamadas.slice(chamadasV1);
+    assert.equal(novas.length, 2, "v2 não pode ler o cache gravado pela v1");
+    assert.ok(novas.every((c) => c.url.includes("/api/v2/")));
+
+    const chaves = Array.from({ length: st.length }, (_, i) => st.key(i) ?? "");
+    assert.ok(chaves.some((k) => k.endsWith(":marcas:340") && !k.includes(":v2:")), "chave v1 sem prefixo");
+    assert.ok(chaves.some((k) => k.endsWith(":v2:marcas:340")), "chave v2 com prefixo");
+    assert.ok(chaves.some((k) => k.endsWith(":v2:valor:340:22:8000:2024-3")));
+
+    // A poda mensal reconhece as chaves v2 também.
+    assert.equal(podarOutrasReferencias(341), 4);
+  } finally {
+    teardown();
+  }
+});
+
+test("getValor recusa (e não cacheia) preço de ano-modelo diferente do pedido", async () => {
+  const st = setup((url) => {
+    if (/\/anos\/[^/?]+/.test(url)) {
+      return json({
+        TipoVeiculo: 1,
+        Valor: "R$ 275.379,00",
+        Marca: "Ford",
+        Modelo: "Ranger Limited",
+        AnoModelo: 2019,
+        Combustivel: "Diesel",
+        CodigoFipe: "003498-3",
+        MesReferencia: "dezembro de 2026",
+        SiglaCombustivel: "D",
+      });
+    }
+    return rotaV1(url);
+  });
+  try {
+    await assert.rejects(() => getValor(REF, "22", 8000, "2024-3"), /ano-modelo 2019/);
+    const chaves = Array.from({ length: st.length }, (_, i) => st.key(i) ?? "");
+    assert.ok(!chaves.some((k) => k.includes(":valor:")), "preço recusado não pode ir pro cache");
+  } finally {
+    teardown();
+  }
+});
+
+test("runFipeBatch recusa preço cujo modelo diverge do escolhido, mas aceita diferença cosmética", async () => {
+  const rodar = async (modeloResposta: string): Promise<BatchResult> => {
+    setup((url) => {
+      if (/\/anos\/[^/?]+/.test(url)) {
+        return json({
+          TipoVeiculo: 1,
+          Valor: "R$ 275.379,00",
+          Marca: "Ford",
+          Modelo: modeloResposta,
+          AnoModelo: 2024,
+          Combustivel: "Diesel",
+          CodigoFipe: "003498-3",
+          MesReferencia: "dezembro de 2026",
+          SiglaCombustivel: "D",
+        });
+      }
+      return rotaV1(url);
+    });
+    const sbFake = {
+      from: () => ({ upsert: () => Promise.resolve({ error: null }) }),
+    } as unknown as SupabaseClient;
+    try {
+      return await runFipeBatch(
+        [
+          veiculo({
+            chassi: "R1",
+            marca: "Ford",
+            modelo: "RANGER LIMITED",
+            ano_modelo: 2024,
+            combustivel: "Diesel",
+            custo_total: 250_000,
+          }),
+        ],
+        undefined,
+        sbFake,
+      );
+    } finally {
+      teardown();
+    }
+  };
+
+  const outro = await rodar("Fiesta 1.6 Flex");
+  assert.deepEqual(Object.keys(outro.items), []);
+  assert.equal(outro.erros[0].motivo, "erro-api");
+  assert.match(outro.erros[0].detalhe ?? "", /Fiesta/);
+
+  // Caixa, espaços extras e acento não podem derrubar um match legítimo.
+  const cosmetico = await rodar("  RANGER   LÍMITED ");
+  assert.deepEqual(Object.keys(cosmetico.items), ["R1"]);
+});
+
+test("referenciaMaisNovaNoBanco: banco com referência mais nova que a da rodada aborta", () => {
+  const linha = (chassi: string, cod: number | null): FipeBatchStatusRow => ({
+    chassi,
+    score: 0.9,
+    plausibilidade_verificada: true,
+    fipe_referencia_cod: cod,
+  });
+  const banco = [linha("A", 339), linha("B", 341), linha("C", null)];
+  assert.equal(referenciaMaisNovaNoBanco(banco, 340), 341, "lista defasada (340) com banco em 341");
+  assert.equal(referenciaMaisNovaNoBanco(banco, 341), null, "mesma referência segue");
+  assert.equal(referenciaMaisNovaNoBanco(banco, 342), null, "referência nova (virada) segue");
+  assert.equal(referenciaMaisNovaNoBanco([], 340), null);
+});
+
+test("parseValorV2 recusa price que não seja string", () => {
+  const base = { vehicleType: 1, brand: "Ford", model: "Ka", modelYear: 2014, referenceMonth: "abril de 2024" };
+  assert.throws(() => parseValorV2({ ...base, price: 10000 }), /price/);
+  assert.throws(() => parseValorV2({ ...base }), /price/);
 });
