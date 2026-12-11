@@ -85,7 +85,7 @@ const TRIM_TOKENS = new Set([
   // Nissan
   "LE", "XE", "SE", "ATTACK", "PRO4X", "XGEAR",
   // Land Rover
-  "HSE", "RDYNAMIC", "DYNAMIC", "LANDMARK", "TEMPEST",
+  "HSE", "RDYNAMIC", "DYNAMIC", "LANDMARK", "TEMPEST", "LUXURY",
   // VW
   "COMFORTLINE", "HIGHLINE", "TRENDLINE", "EXTREME",
   // Audi / BMW
@@ -189,6 +189,8 @@ const COMBUSTIVEL_POR_CODIGO_NBS: Record<string, string> = {
 
 /** Grafias do NBS (truncadas em 30 chars) e abreviações da FIPE → forma canônica. */
 const SINONIMOS: Record<string, string> = {
+  // Carroceria / versão
+  HATCHBACK: "HATCH", LUX: "LUXURY",
   // Combustível
   DIES: "DIESEL", DIESE: "DIESEL", DIE: "DIESEL",
   HYBRID: "HIBRIDO", HIB: "HIBRIDO", MHEV: "HIBRIDO", HEV: "HIBRIDO", PHEV: "HIBRIDO",
@@ -294,6 +296,8 @@ function normalize(s: string): string {
       .replace(/([A-Z0-9])-(?=[A-Z0-9])/g, "$1")
       // Potência em kW ("ORA 03 48 KW") não é parte do nome.
       .replace(/\b\d+\s?KW\b/g, " ")
+      // Letra colada na cilindrada ("Max Drive1.5 TB") → "DRIVE 1.5".
+      .replace(/([A-Z])(\d\.\d)/g, "$1 $2")
       // "1.5T"/"2.5TB" = 1.5/2.5 turbo; "2.8TDI" = 2.8 TDI.
       .replace(/(\d\.\d)TB?\b/g, "$1 TURBO")
       .replace(/(\d\.\d)(TDI|TSI|TFSI)\b/g, "$1 $2")
@@ -346,6 +350,8 @@ function tokens(s: string, ehNbs = false): string[] {
   }
 
   const out = toks.map((t) => SINONIMOS[t] ?? t);
+  // "HSE L." / "HSE Lux." (FIPE) = HSE Luxury: "L" logo após uma versão.
+  for (let i = 1; i < out.length; i++) if (out[i] === "L" && TRIM_TOKENS.has(out[i - 1])) out[i] = "LUXURY";
   if (ehNbs && out.length > 1) {
     const ult = out[out.length - 1];
     if (LETRA_FINAL_NBS[ult]) out[out.length - 1] = LETRA_FINAL_NBS[ult];
@@ -511,8 +517,12 @@ export function findModelos(
     extras: Set<string>;
     /** Palavras do NBS que o nome FIPE tem. */
     cobre: Set<string>;
+    /** Nome FIPE declara híbrido. */
+    hibrido: boolean;
   };
   const combNbsDeclarado = nbs.atributos.get("combustivel") ?? (combCodigo ? new Set([combCodigo]) : null);
+  const combNome = nbs.atributos.get("combustivel");
+  const exigeHibrido = !!combNome?.has("HIBRIDO") && !combNome.has("DIESEL");
   const scored: Candidato[] = [];
   for (const m of fipeModelos) {
     const fipe = perfil(m.nome);
@@ -620,8 +630,18 @@ export function findModelos(
         assinatura: [...new Set(tokens(m.nome))].sort().join(" "),
         extras: new Set(fipe.geral.filter((t) => !nbsSet.has(t))),
         cobre: new Set([...nbsSet].filter((t) => fipeSet.has(t))),
+        hibrido: !!fipe.atributos.get("combustivel")?.has("HIBRIDO"),
       });
     }
+  }
+
+  // Trava 5: NOME do NBS declara híbrido (não diesel MHEV) e a família tem
+  // versão híbrida na FIPE → só ela serve. "TIGGO 5X PRO ... FLEX HYBRID" não é
+  // o "Turbo Flex" a combustão, mesmo que "Flex" bata (híbrido prevalece sobre
+  // flex). Família sem nenhuma versão híbrida declarada (Wey 07, só PHEV, a
+  // FIPE não escreve "Híbrido") segue sem a trava.
+  if (exigeHibrido && scored.some((c) => c.hibrido)) {
+    for (let i = scored.length - 1; i >= 0; i--) if (!scored[i].hibrido) scored.splice(i, 1);
   }
 
   // NBS sem versão: vale a versão-base; sem base, só uma versão única na FIPE.

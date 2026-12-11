@@ -134,6 +134,38 @@ test("runFipeBatch: com custo_total do banco a plausibilidade é verificada e o 
   }
 });
 
+test("runFipeBatch: ano só por vizinhança (FIPE sem 2023, grava 2024) fica em revisão, não confirma", async () => {
+  const fetchOriginal = globalThis.fetch;
+  __setFipeCacheStorage(new MemStorage());
+  __resetClienteFipe();
+  globalThis.fetch = (async (input: string | URL | Request) =>
+    rotaV1(typeof input === "string" ? input : input.toString())) as typeof globalThis.fetch;
+  const sbFake = {
+    from: () => ({ upsert: () => Promise.resolve({ error: null }) }),
+  } as unknown as SupabaseClient;
+  try {
+    const v = veiculo({
+      chassi: "V1",
+      marca: "Ford",
+      modelo: "RANGER LIMITED",
+      ano_modelo: 2023,
+      combustivel: "Diesel",
+      custo_total: 250_000,
+    });
+    const r = await runFipeBatch([v], undefined, sbFake);
+    assert.equal(r.items.V1.match.anoNome, "2024 Diesel");
+    assert.equal(r.items.V1.plausibilidadeVerificada, false);
+    assert.equal(isFipeConfirmado(r.items.V1), false);
+    const erro = r.erros.find((e) => e.chassi === "V1");
+    assert.equal(erro?.motivo, "revisao-recomendada");
+    assert.match(erro?.detalhe ?? "", /ano vizinho/);
+  } finally {
+    __setFipeCacheStorage(null);
+    __resetClienteFipe();
+    globalThis.fetch = fetchOriginal;
+  }
+});
+
 // ─── Linhas já gravadas hoje sem verificação não ficam presas ───────────────
 
 test("linha de hoje com score ok e plausibilidade=false: pulada hoje, retentada amanhã", () => {

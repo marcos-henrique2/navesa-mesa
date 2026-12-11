@@ -38,3 +38,20 @@ as linhas já gravadas em `fipe_batch` continuam válidas.
   no `sync_log` com a mensagem. O restante volta na próxima rodada.
 
 Os dois arquivos `*.local.json` são só cache: apagar é seguro (custa uma rebusca).
+
+## Revalidação dos confirmados
+
+A cada rodada, as linhas FIPE já confirmadas dos carros em estoque são conferidas
+com o matcher atual (listas de modelos do cache). Linha que o matcher não sustenta
+é reprocessada e, sem match seguro, sai do relatório (score 0 = revogado).
+
+- **Teto de divergência**: se mais de 30% das linhas conferidas (amostra mínima de
+  20) divergirem, a revalidação é **suspensa** — nada é reprocessado nem rebaixado —
+  e a rodada grava `status='erro'` no `sync_log` com o motivo. A causa provável é a
+  fonte (códigos de modelo v1 × v2, lista de modelos incompleta), não o matcher.
+- **Forçar**: depois de conferir que a divergência é real (ex.: correção grande do
+  matcher), rode uma vez com `FIPE_REVALIDAR_FORCAR=1` no ambiente do sync para
+  aplicar a revalidação mesmo acima do teto. Não deixe a variável fixa.
+- **Ano vizinho**: quando a FIPE não tem o ano-modelo do carro, o sync pode gravar o
+  preço do ano ±1 (mesmo combustível) só como revisão (`plausibilidade_verificada =
+  false`): aparece no drawer, fica fora do relatório até alguém confirmar.

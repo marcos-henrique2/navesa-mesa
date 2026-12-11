@@ -493,3 +493,39 @@ test("X-TRONIC/EDC/ECOSHIFT são automáticos; válvulas declaradas dos dois lad
   assertCasa("FOX 1.6 MI 8V FLEX 4P MANUAL", fox, "Fox 1.6 Mi Total Flex 8V 5p");
   assertNaoCasa("FOX 1.6 MI 8V FLEX 4P MANUAL", lista(["Fox 1.6 Mi Total Flex 16V 5p"]));
 });
+
+test("híbrido no NOME do NBS exige versão híbrida; letra colada na cilindrada separa (Drive1.5)", () => {
+  // Lista real (FIPE v1, Chery = marca 245).
+  const tiggo = lista([
+    "Tiggo 5X PRO 1.5 Turbo (Híbrido)",
+    "Tiggo 5X PRO 1.5 Turbo Flex Aut.",
+    "Tiggo 5X PRO Max Drive1.5 TB (Híbrido)",
+  ]);
+  const r = findModelos("TIGGO 5X PRO 1.5 TCI FLEX HYBRID MAX DRIVE CVT", tiggo, 3, "31");
+  assert.equal(r[0]?.modelo.nome, "Tiggo 5X PRO Max Drive1.5 TB (Híbrido)");
+  assert.ok(r[0].score >= 0.6);
+  assert.ok(!r.some((c) => c.modelo.nome.includes("Turbo Flex")), "versão a combustão é descartada");
+});
+
+test("HSE L. / Lux. = Luxury (outra versão) e Hatchback = Hatch", () => {
+  // Listas reais (Land Rover = 33, Honda = 25).
+  const disco = lista([
+    "Discovery Sport HSE 2.0 4x4 Diesel Aut.",
+    "Discovery Sport HSE L. 2.0 4x4 Die. Aut.",
+    "Discovery Sport HSE 2.0 4x4 Aut/ Flex",
+    "Discovery Sport HSE Lux. 2.0 4x4 /Flex",
+  ]);
+  const d = findModelos("DISCOVERY SPORT 2.0 D180 TURBO DIESEL HSE AUTOMÁTI", disco, 3, "22");
+  assert.equal(d[0]?.modelo.nome, "Discovery Sport HSE 2.0 4x4 Diesel Aut.");
+  assert.ok(d[0].score >= 0.6);
+  assert.ok(!d.some((c) => /HSE (L\.|Lux)/.test(c.modelo.nome)));
+
+  const city = lista([
+    "CITY Hatchback Touring 1.5 Flex 16V Aut",
+    "CITY Sedan Touring 1.5 Flex 16V 4p Aut.",
+    "CITY Hatchback Touring Sport 1.5 16V Aut",
+  ]);
+  const c = findModelos("CITY 1.5 I-VTEC FLEX HATCH TOURING CVT", city, 3, "17");
+  assert.equal(c[0]?.modelo.nome, "CITY Hatchback Touring 1.5 Flex 16V Aut");
+  assert.ok(c[0].score >= 0.6);
+});

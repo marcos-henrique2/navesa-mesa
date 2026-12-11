@@ -88,6 +88,8 @@ export type FipeBatchStatusRow = {
   /** Marca/modelo FIPE gravados — usados pra revalidar o match (`revalidarConfirmadosFipe`). */
   fipe_marca_cod?: string | null;
   fipe_modelo_cod?: number | null;
+  /** Ano FIPE gravado ("2024 Diesel") — sustenta candidato que não é o 1º (`revalidarConfirmadosFipe`). */
+  fipe_ano_nome?: string | null;
 };
 
 /** Mesma regra de `isFipeConfirmado`, aplicada à linha crua (sem olhar a referência). */
@@ -224,6 +226,7 @@ export async function revalidarConfirmadosFipe(
   batchExistente: FipeBatchStatusRow[],
   fipeMarcas: FipeMarca[],
   obterModelos: (marcaCod: string) => Promise<FipeModelo[]>,
+  opcoes: { forcar?: boolean } = {},
 ): Promise<RevalidacaoFipe> {
   const linhas = new Map(batchExistente.map((r) => [r.chassi, r]));
   const listas = new Map<string, FipeModelo[]>();
@@ -254,8 +257,16 @@ export async function revalidarConfirmadosFipe(
         }
         listas.set(marca.codigo, lista);
       }
-      const top = findModelos(v.modelo, lista, 1, v.combustivel ?? null)[0];
-      sustenta = !!top && top.score >= FIPE_SCORE_MIN && top.modelo.codigo === Number(r.fipe_modelo_cod);
+      // Sustenta: o gravado é o 1º candidato seguro, ou outro candidato seguro
+      // com o ano EXATO gravado — o batch escolhe assim quando o 1º não tem o
+      // ano (ver CANDIDATOS_ANO em runFipeBatch).
+      const candidatos = findModelos(v.modelo, lista, CANDIDATOS_ANO, v.combustivel ?? null).filter(
+        (c) => c.score >= FIPE_SCORE_MIN,
+      );
+      const idx = candidatos.findIndex((c) => c.modelo.codigo === Number(r.fipe_modelo_cod));
+      const anoGravadoExato =
+        !!r.fipe_ano_nome && anoFipeExato(v.ano_modelo, { codigo: "", nome: r.fipe_ano_nome });
+      sustenta = idx === 0 || (idx > 0 && anoGravadoExato);
     }
     conferidos++;
     if (!sustenta) {
@@ -263,11 +274,16 @@ export async function revalidarConfirmadosFipe(
       desconfiados.add(v.chassi);
     }
   }
-  if (conferidos >= REVALIDACAO_AMOSTRA_MIN && desconfiados.size / conferidos > REVALIDACAO_FRACAO_MAX) {
+  if (
+    !opcoes.forcar &&
+    conferidos >= REVALIDACAO_AMOSTRA_MIN &&
+    desconfiados.size / conferidos > REVALIDACAO_FRACAO_MAX
+  ) {
     const suspeita =
       `Revalidação FIPE suspensa: ${desconfiados.size} de ${conferidos} linhas confirmadas divergem do matcher ` +
       `(> ${Math.round(REVALIDACAO_FRACAO_MAX * 100)}%). Provável divergência de fonte (códigos v1/v2, lista de ` +
-      `modelos incompleta) — nada foi reprocessado nem rebaixado.`;
+      `modelos incompleta) — nada foi reprocessado nem rebaixado. Conferido o motivo, rode com ` +
+      `FIPE_REVALIDAR_FORCAR=1 para aplicar mesmo assim.`;
     return { reprocessar: [], desconfiados: new Set(), conferidos, interrompidoPorLimite, suspeita };
   }
   return { reprocessar, desconfiados, conferidos, interrompidoPorLimite, suspeita: null };
@@ -635,6 +651,10 @@ export async function runFipeBatch(
         anoNome: fipeAno.nome,
       };
 
+      // Ano só por vizinhança (±1, mesmo combustível): o preço é de OUTRO ano-
+      // modelo. Grava pra aparecer no drawer, mas não confirma (fora do relatório).
+      const anoExato = anoFipeExato(sample.ano_modelo, fipeAno);
+
       // O lookup é por grupo, mas a validação é POR VEÍCULO: `custo_total` é
       // individual, então um match ruim não contamina o grupo inteiro em bloco.
       for (const v of veiculosGrupo) {
@@ -662,17 +682,19 @@ export async function runFipeBatch(
           precoFipe,
           match,
           score,
-          plausibilidadeVerificada: plausivel.aplicado && !plausivel.revisaoRecomendada,
+          plausibilidadeVerificada: plausivel.aplicado && !plausivel.revisaoRecomendada && anoExato,
           fipeReferencia: ref.mes,
           fipeReferenciaCod: ref.codigo,
         };
 
-        if (plausivel.revisaoRecomendada) {
+        if (plausivel.revisaoRecomendada || !anoExato) {
           erros.push({
             chassi: v.chassi,
             modelo: v.modelo,
             motivo: "revisao-recomendada",
-            detalhe: `${fipeModelo.nome} ${fipeAno.nome}: ${plausivel.detalhe}`,
+            detalhe: plausivel.revisaoRecomendada
+              ? `${fipeModelo.nome} ${fipeAno.nome}: ${plausivel.detalhe}`
+              : `${fipeModelo.nome}: a FIPE não tem o ano ${sample.ano_modelo}; preço do ano vizinho ${fipeAno.nome} — confirme no drawer`,
           });
           continue;
         }

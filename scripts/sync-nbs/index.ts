@@ -469,8 +469,16 @@ async function main() {
           // modelos do cache em disco): uma correção do matcher chega ao
           // relatório na próxima rodada, não só na virada da tabela.
           const fipeMarcas = await getMarcas(ref.codigo);
-          const revalidacao = await revalidarConfirmadosFipe(veiculosFipe, batchExistente, fipeMarcas, (cod) =>
-            getModelos(ref.codigo, cod),
+          // FIPE_REVALIDAR_FORCAR=1: aplica a revalidação mesmo acima do teto de
+          // divergência (ver docs/sync-fipe-token.md). Só depois de conferir o motivo.
+          const forcarRevalidacao = process.env.FIPE_REVALIDAR_FORCAR === "1";
+          if (forcarRevalidacao) console.warn("  (aviso) FIPE_REVALIDAR_FORCAR=1 — teto de divergência da revalidação ignorado.");
+          const revalidacao = await revalidarConfirmadosFipe(
+            veiculosFipe,
+            batchExistente,
+            fipeMarcas,
+            (cod) => getModelos(ref.codigo, cod),
+            { forcar: forcarRevalidacao },
           );
           console.log(
             `Revalidação: ${revalidacao.conferidos} linha(s) confirmada(s) conferida(s) com o matcher atual, ` +
@@ -533,7 +541,9 @@ async function main() {
 
           // 429 no meio: o obtido foi gravado, mas a rodada está incompleta —
           // fica como 'erro' no sync_log pra não parecer que está tudo em dia.
-          const erroRodada = [resultado.persistenciaErro, resultado.interrompidoPorLimite]
+          // Revalidação suspensa também vai pro sync_log: sem isso o relatório
+          // seguiria com linhas que o matcher não sustenta e ninguém veria.
+          const erroRodada = [resultado.persistenciaErro, resultado.interrompidoPorLimite, revalidacao.suspeita]
             .filter((m): m is string => Boolean(m))
             .join(" | ");
           if (resultado.interrompidoPorLimite) console.warn(`  (aviso) ${resultado.interrompidoPorLimite}`);

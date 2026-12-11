@@ -202,3 +202,28 @@ test("revalidarConfirmadosFipe: divergência em massa (> 30%) suspende tudo — 
   assert.equal(r2.desconfiados.size, 5);
   assert.equal(r2.suspeita, null);
 });
+
+test("revalidarConfirmadosFipe: candidato seguro que não é o 1º sustenta só com o ano EXATO gravado", async () => {
+  const lista: FipeModelo[] = [
+    { codigo: 2, nome: "Ranger XLS 2.2 4x4 CD Diesel Aut." },
+    { codigo: 4, nome: "Ranger XLS 2.2 4x4 CD Diesel" },
+  ];
+  const base = { marca: "Ford Autos", modelo: "RANGER 2.2 XLS 4X4 CD 16V DIESEL 4P AUTOMATICO", ano_modelo: 2022 };
+  const veiculos = [veiculo({ ...base, chassi: "EXATO" }), veiculo({ ...base, chassi: "VIZINHO" })];
+  const batch = [
+    linha("EXATO", { fipe_modelo_cod: 4, fipe_ano_nome: "2022 Diesel" }),
+    linha("VIZINHO", { fipe_modelo_cod: 4, fipe_ano_nome: "2023 Diesel" }),
+  ];
+  const r = await revalidarConfirmadosFipe(veiculos, batch, MARCAS, async () => lista);
+  assert.deepEqual([...r.desconfiados], ["VIZINHO"]);
+});
+
+test("revalidarConfirmadosFipe: forcar ignora o teto de divergência (FIPE_REVALIDAR_FORCAR=1)", async () => {
+  const veiculos = Array.from({ length: 25 }, (_, i) =>
+    veiculo({ chassi: `F${i}`, marca: "Ford Autos", modelo: "RANGER 2.2 XLS 4X4 CD 16V DIESEL 4P AUTOMATICO" }),
+  );
+  const batch = veiculos.map((v, i) => linha(v.chassi, { fipe_modelo_cod: i < 10 ? 999 : 2 }));
+  const r = await revalidarConfirmadosFipe(veiculos, batch, MARCAS, async () => RANGER, { forcar: true });
+  assert.equal(r.suspeita, null);
+  assert.equal(r.desconfiados.size, 10);
+});
