@@ -36,8 +36,10 @@ export type ColunaResolvida = {
   label: string;
   formato: ColunaFormato;
   agregacao: ColunaAgregacao;
-  /** Cor de fundo opcional (só colunas em branco declaram). */
+  /** Cor de fundo opcional (colunas em branco e preenchíveis declaram). */
   corFundo?: string;
+  /** Coluna preenchível (relatório salvo): dado digitado, com o fundo das brancas. */
+  preenchivel?: boolean;
 };
 
 /** Uma linha de agregação (TOTAIS ou MÉDIA) já computada. */
@@ -81,6 +83,8 @@ export function montarRelatorio<Row>(
   def: RelatorioDef,
   linhas: readonly Row[],
   catalogo: ReadonlyMap<string, ColunaDef<Row>>,
+  /** Valor de coluna preenchível por (linha, id). Sem ele, preenchível sai vazia. */
+  resolverPreenchivel?: (row: Row, id: string) => ValorColuna,
 ): RelatorioMontado {
   if (def.schemaVersion !== RELATORIO_DEF_VERSION) {
     throw new Error(
@@ -91,7 +95,7 @@ export function montarRelatorio<Row>(
   // ─── 1. Resolve colunas NA ORDEM do def.colunas ───
   const colunas: ColunaResolvida[] = [];
   // Guarda o getter/deps por índice pra reusar no cálculo de células.
-  const getters: Array<{ def: ColunaDef<Row>; params?: ColunaParams } | null> = [];
+  const getters: Array<{ def: ColunaDef<Row>; params?: ColunaParams } | { preenchivel: string } | null> = [];
 
   for (const saida of def.colunas) {
     if (saida.tipo === "branco") {
@@ -103,6 +107,18 @@ export function montarRelatorio<Row>(
         corFundo: saida.corFundo,
       });
       getters.push(null);
+      continue;
+    }
+    if (saida.tipo === "preenchivel") {
+      colunas.push({
+        branco: false,
+        label: saida.label,
+        formato: saida.formato,
+        agregacao: "nenhuma",
+        corFundo: saida.corFundo,
+        preenchivel: true,
+      });
+      getters.push({ preenchivel: saida.id });
       continue;
     }
     const colDef = catalogo.get(saida.key);
@@ -123,6 +139,7 @@ export function montarRelatorio<Row>(
   const matriz: ValorColuna[][] = linhas.map((row) =>
     getters.map((g) => {
       if (g == null) return null; // coluna em branco
+      if ("preenchivel" in g) return resolverPreenchivel ? resolverPreenchivel(row, g.preenchivel) : null;
       if (!temTodasDeps(row, g.def.deps)) return null; // proteção deps→null
       return g.def.getValor(row, g.params);
     }),

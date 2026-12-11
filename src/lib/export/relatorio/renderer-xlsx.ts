@@ -69,6 +69,7 @@ const LARGURA_POR_KEY: Record<string, number> = {
 /** Largura efetiva de uma coluna resolvida. */
 function larguraPara(col: ColunaResolvida): number {
   if (col.branco) return LARGURA_BRANCO;
+  if (col.preenchivel) return col.formato === "texto" ? LARGURA_BRANCO : LARGURA_PADRAO.moeda;
   if (col.key != null && col.key in LARGURA_POR_KEY) return LARGURA_POR_KEY[col.key]!;
   return LARGURA_PADRAO[col.formato];
 }
@@ -210,6 +211,11 @@ export function montarWorkbookRelatorio(montado: RelatorioMontado, meta: RenderM
     colunas.forEach((c, i) => {
       const cell = row.getCell(i + 1);
       if (c.branco) {
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.corFundo ?? COLOR.brancoBg } };
+      } else if (c.preenchivel) {
+        // Preenchível: valor digitado (vazio fica vazio, sem "—"), fundo amarelo das brancas.
+        const v = linha[i] ?? null;
+        if (v != null) preencherCelulaDado(cell, v, c.formato);
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.corFundo ?? COLOR.brancoBg } };
       } else {
         preencherCelulaDado(cell, linha[i] ?? null, c.formato);

@@ -69,7 +69,12 @@ export type ColunaDef<Row> = {
  */
 export type ColunaSaida =
   | { tipo: "catalogo"; key: string; params?: ColunaParams; labelOverride?: string }
-  | { tipo: "branco"; label: string; corFundo?: string };
+  | { tipo: "branco"; label: string; corFundo?: string }
+  /**
+   * Coluna preenchível de relatório salvo: dado digitado pelas pessoas, por (linha, id).
+   * O motor pede o valor a `resolverPreenchivel`; sai com o fundo amarelo das brancas.
+   */
+  | { tipo: "preenchivel"; id: string; label: string; formato: "moeda" | "numero" | "texto"; corFundo?: string };
 
 /** Filtros aplicados (metadados serializáveis; fatia B estende). */
 export type FiltroRelatorio = {
