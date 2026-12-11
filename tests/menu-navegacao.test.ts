@@ -19,7 +19,7 @@ describe("menu lateral enxuto", () => {
   it("ordem e rótulos do menu principal", () => {
     assert.deepEqual(
       MENU_PRINCIPAL.map((i) => i.label),
-      ["Visão geral", "Estoque", "Vendas", "Repasses", "Leads"],
+      ["Visão geral", "Estoque", "Relatórios", "Vendas", "Repasses", "Leads"],
     );
     assert.deepEqual(grupo("vendas").filhos.map((f) => f.href), ["/vendas-usados-matriz", "/vendas"]);
   });
@@ -81,7 +81,7 @@ describe("atalhos do Ctrl+K", () => {
       rotas,
       [
         "/", "/analise", "/chat", "/configuracoes", "/conferencia-auto-avaliar", "/insights", "/leads",
-        "/lojas", "/mesa", "/repasses", "/upload", "/veiculos", "/vendas", "/vendas-usados-matriz",
+        "/lojas", "/mesa", "/relatorios", "/repasses", "/upload", "/veiculos", "/vendas", "/vendas-usados-matriz",
       ].sort(),
     );
     assert.equal(rotas.includes("/historico"), false);

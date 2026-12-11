@@ -46,7 +46,7 @@ const normH = (v: unknown) =>
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** Data do AA → ISO com fuso de Brasília. Aceita serial do Excel, Date e "dd/mm/aaaa [hh:mm[:ss]]". */
+/** Data do AA → ISO com fuso de Brasília. Aceita serial do Excel, Date e "dd/mm/aaaa hh:mm:ss" (hora opcional). */
 export function dataAAParaIso(v: unknown): string | null {
   if (v == null || v === "") return null;
   if (typeof v === "number" && Number.isFinite(v)) {

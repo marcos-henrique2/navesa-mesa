@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Car, TrendingUp, Building2, Upload, Sparkles, LineChart, Repeat, Users, BarChart3,
-  ClipboardCheck, MessageSquare, Settings, Store, TableProperties, type LucideIcon,
+  ClipboardCheck, MessageSquare, Settings, Store, TableProperties, FileSpreadsheet, type LucideIcon,
 } from "lucide-react";
 import type { IconeMenu } from "@/lib/navigation/menu";
 
@@ -8,6 +8,7 @@ import type { IconeMenu } from "@/lib/navigation/menu";
 export const ICONE_MENU: Record<IconeMenu, LucideIcon> = {
   "visao-geral": LayoutDashboard,
   estoque: Car,
+  relatorios: FileSpreadsheet,
   vendas: TrendingUp,
   "painel-matriz": BarChart3,
   "todas-lojas": Store,
