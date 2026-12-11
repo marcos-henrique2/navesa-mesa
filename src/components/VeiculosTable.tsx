@@ -19,7 +19,9 @@ import { filtrosDaTela, rotuloPeriodoEntrada } from "@/lib/inventory/filtros-est
 import { descreverFiltros } from "@/lib/mesa/filtros";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
-import { mapaFipeConfirmada } from "@/lib/relatorios/linhas";
+import { mapaFipeConfirmada, montarLinha } from "@/lib/relatorios/linhas";
+import { carregarAAVigente } from "@/lib/relatorios/queries";
+import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
 import { FipeBatchRunner } from "./FipeBatchRunner";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -51,6 +53,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   const excel = useExcelConsolidado();
   const [bulkVeiculos, setBulkVeiculos] = useState<VeiculoParsed[] | null>(null);
   const [relatorioCustomOpen, setRelatorioCustomOpen] = useState(false);
+  // Avaliação AA vigente (colunas "AA/NBS" do relatório customizado): buscada ao abrir o modal,
+  // só para as placas do estoque. Sem a 060, fica vazia e as colunas caem para NBS.
+  const [aaPorPlaca, setAaPorPlaca] = useState<ReadonlyMap<string, AvaliacaoAA>>(new Map());
+  const [carregandoAA, setCarregandoAA] = useState(false);
   const [mesaOpen, setMesaOpen] = useState(false);
 
   const {
@@ -316,7 +322,13 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           />
           <button
             type="button"
-            onClick={() => setRelatorioCustomOpen(true)}
+            onClick={() => {
+              setRelatorioCustomOpen(true);
+              setCarregandoAA(true);
+              void carregarAAVigente(veiculos.map((v) => v.placa))
+                .then((r) => setAaPorPlaca(r.porPlaca))
+                .finally(() => setCarregandoAA(false));
+            }}
             disabled={filtered.length === 0}
             className="inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
           >
@@ -528,12 +540,15 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       <ConfigurarRelatorioEstoqueModal
         open={relatorioCustomOpen}
         onClose={() => setRelatorioCustomOpen(false)}
-        veiculos={filtered.map((v) => ({
-          ...v,
-          empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
-          fipe: fipePorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
-          fipe_confirmada: fipeConfirmadaPorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
-        }))}
+        veiculos={filtered.map((v) =>
+          montarLinha(v, {
+            nomeLoja: (cod) => lojas[cod]?.nome?.trim() ?? null,
+            fipe: fipePorChassi,
+            fipeConfirmada: fipeConfirmadaPorChassi,
+            aaPorPlaca,
+          }),
+        )}
+        carregandoAA={carregandoAA}
         filtroLoja={
           filtroLoja === "all"
             ? "TODAS"

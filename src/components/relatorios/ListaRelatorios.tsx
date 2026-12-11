@@ -16,26 +16,25 @@ import { calcularMembros, type CarroManual } from "@/lib/relatorios/membros";
 import { colunasPreenchiveis, lerDefinicao } from "@/lib/relatorios/definicao";
 import { descreverFiltroSalvo } from "@/lib/relatorios/filtro-salvo";
 import { nomeAutor, quandoCurto } from "@/lib/relatorios/autoria";
-import type { LinhaValor } from "@/lib/relatorios/celula";
 import {
   carregarNomes,
-  definirCarro,
+  duplicarRelatorio,
   excluirRelatorio,
   listarCarros,
   listarRelatorios,
-  listarValores,
+  listarValoresPreenchidos,
   restaurarRelatorio,
-  salvarRelatorio,
   usuarioAtualId,
   type CarroManualRow,
   type RelatorioSalvoRow,
+  type ValorResumo,
 } from "@/lib/relatorios/queries";
 import { BTN, BTN_PERIGO, BTN_PRIM, Dialogo, INPUT, Selo } from "./comum";
 
 type Carga = {
   rels: RelatorioSalvoRow[];
   carros: CarroManualRow[];
-  valores: LinhaValor[];
+  valores: ValorResumo[];
   nomes: Map<string, string>;
   meuId: string | null;
 };
@@ -65,13 +64,9 @@ export function ListaRelatorios() {
   const carregar = useCallback(async () => {
     setErro(null);
     try {
-      const [rels, carros, valores, nomes, meuId] = await Promise.all([
-        listarRelatorios(),
-        listarCarros(),
-        listarValores(),
-        carregarNomes(),
-        usuarioAtualId(),
-      ]);
+      const [rels, carros, nomes, meuId] = await Promise.all([listarRelatorios(), listarCarros(), carregarNomes(), usuarioAtualId()]);
+      // Só células preenchidas dos relatórios ativos (a lixeira não precisa de contagem).
+      const valores = await listarValoresPreenchidos(rels.filter((r) => !r.excluido_em).map((r) => r.id));
       setCarga({ rels, carros, valores, nomes, meuId });
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -93,7 +88,7 @@ export function ListaRelatorios() {
       m.set(c.chassi, c);
       carrosPor.set(c.relatorio_id, m);
     }
-    const valoresPor = new Map<string, LinhaValor[]>();
+    const valoresPor = new Map<string, ValorResumo[]>();
     for (const v of carga.valores) {
       const l = valoresPor.get(v.relatorio_id) ?? [];
       l.push(v);
@@ -122,10 +117,8 @@ export function ListaRelatorios() {
       const comValor = new Set<string>();
       const preenchido = new Set<string>();
       for (const v of vals) {
-        if (v.valor_num != null || v.valor_texto != null) {
-          comValor.add(v.chassi);
-          preenchido.add(`${v.chassi}|${v.coluna_id}`);
-        }
+        comValor.add(v.chassi);
+        preenchido.add(`${v.chassi}|${v.coluna_id}`);
       }
       const { membros } = calcularMembros({
         veiculos,
@@ -165,16 +158,18 @@ export function ListaRelatorios() {
     }
     setOcupado(true);
     try {
-      const nomesUsados = new Set(linhas.map((x) => x.rel.nome.trim().toLowerCase()));
-      let nome = `${l.rel.nome} (cópia)`;
-      for (let i = 2; nomesUsados.has(nome.toLowerCase()); i++) nome = `${l.rel.nome} (cópia ${i})`;
-      const r = await salvarRelatorio({ chave_idempotencia: crypto.randomUUID(), nome, definicao: leitura.def, privado: l.rel.privado });
-      const novoId = r.relatorio.id;
-      for (const c of carga?.carros ?? []) {
-        if (c.relatorio_id === l.rel.id) await definirCarro(novoId, c.chassi, c.acao, c.placa);
-      }
-      showSuccessToast(`"${nome}" criado. Os valores preenchidos não são copiados.`);
-      router.push(`/relatorios/${novoId}`);
+      const r = await duplicarRelatorio({
+        nome: l.rel.nome,
+        definicao: leitura.def,
+        privado: l.rel.privado,
+        manuais: (carga?.carros ?? []).filter((c) => c.relatorio_id === l.rel.id),
+        chassisNoEstoque: new Set(veiculos.map((v) => v.chassi)),
+        nomesUsados: linhas.map((x) => x.rel.nome),
+      });
+      showSuccessToast(
+        `"${r.nome}" criado. Os valores preenchidos não são copiados${r.puladas ? `; ${r.puladas} marcação(ões) de carro fora do estoque ficaram de fora` : ""}.`,
+      );
+      router.push(`/relatorios/${r.id}`);
     } catch (e) {
       showErrorToast(e instanceof Error ? e.message : String(e));
     } finally {

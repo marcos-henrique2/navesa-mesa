@@ -102,13 +102,17 @@ export function CelulaEditavel({
         inputMode={numerico ? "decimal" : "text"}
         value={editando ? rascunho : formatarValor(valorAtual, formato)}
         onFocus={(e) => {
-          setRascunho(formatarValor(valorAtual, formato));
-          setErroEntrada(null);
+          // Rascunho inválido continua lá (com o erro) até a pessoa corrigir ou apertar Esc.
+          if (rascunho == null) setRascunho(formatarValor(valorAtual, formato));
           e.currentTarget.select();
         }}
-        onChange={(e) => setRascunho(e.target.value)}
+        onChange={(e) => {
+          setRascunho(e.target.value);
+          if (erroEntrada) setErroEntrada(null);
+        }}
         onBlur={() => {
-          if (!confirmar()) setRascunho(null);
+          // Inválido: NÃO descarta em silêncio — fica o texto digitado, vermelho, com o motivo.
+          confirmar();
         }}
         onKeyDown={onKey}
         className={cn(

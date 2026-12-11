@@ -21,19 +21,16 @@ import {
   sugerirFormato,
   validarEdicaoColunas,
   LIMITE_NOME,
+  type FormatoPreenchivel,
   type ModoRelatorio,
 } from "@/lib/relatorios/definicao";
 import { definirCarro, salvarRelatorio } from "@/lib/relatorios/queries";
+import { emLotes } from "@/lib/relatorios/duplicar";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { EditorFiltroSalvo, opcoesDoEstoque } from "./EditorFiltroSalvo";
 import { BTN, BTN_PRIM, INPUT } from "./comum";
 
 const novoId = () => crypto.randomUUID();
-
-/** Executa `fn` em lotes de `n` em paralelo (inclusões da lista fixa). */
-async function emLotes<T>(itens: readonly T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {
-  for (let i = 0; i < itens.length; i += n) await Promise.all(itens.slice(i, i + n).map(fn));
-}
 
 export function SalvarComoRelatorio({
   colunasCatalogo,
@@ -63,6 +60,8 @@ export function SalvarComoRelatorio({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [chave] = useState(novoId);
+  // Tipo de cada coluna em branco: escolhido SÓ aqui (o modal do Estoque não muda).
+  const [formatos, setFormatos] = useState<Record<string, FormatoPreenchivel>>({});
 
   const nomeLoja = (c: number) => nomeOuCodigo(lojas, c);
   const opcoes = useMemo(() => opcoesDoEstoque(veiculos, (c) => nomeOuCodigo(lojas, c)), [veiculos, lojas]);
@@ -76,7 +75,7 @@ export function SalvarComoRelatorio({
     () =>
       criarDefinicao({
         colunasCatalogo,
-        preenchiveis: nomeados.map((c) => ({ label: c.nome.trim(), formato: c.formato ?? sugerirFormato(c.nome) })),
+        preenchiveis: nomeados.map((c) => ({ label: c.nome.trim(), formato: formatos[c.id] ?? sugerirFormato(c.nome) })),
         ordem: ordem.map((t) => (t.startsWith("branco:") ? `pre:${t.slice(7)}` : t)),
         filtro,
         modo,
@@ -84,7 +83,7 @@ export function SalvarComoRelatorio({
       }),
     // nomeados é derivado de colunasBranco
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [colunasCatalogo, colunasBranco, ordem, filtro, modo],
+    [colunasCatalogo, colunasBranco, formatos, ordem, filtro, modo],
   );
   const errosDef = validarEdicaoColunas(null, def);
   const nomeOk = nome.trim().length >= 1 && nome.trim().length <= LIMITE_NOME;
@@ -99,7 +98,8 @@ export function SalvarComoRelatorio({
       const r = await salvarRelatorio({ chave_idempotencia: chave, nome: nome.trim(), definicao: def, privado: !visivel });
       const id = r.relatorio.id;
       if (modo === "fixo") {
-        await emLotes(veiculosTela, 8, (v) => definirCarro(id, v.chassi, "incluir", v.placa));
+        const falhas = await emLotes(veiculosTela, 8, (v) => definirCarro(id, v.chassi, "incluir", v.placa));
+        if (falhas > 0) showErrorToast(`${falhas} carro(s) não entraram na lista fixa (saíram do estoque?). Use Adicionar carro.`);
       }
       showSuccessToast(`Relatório "${nome.trim()}" salvo`);
       router.push(`/relatorios/${id}`);
@@ -176,11 +176,28 @@ export function SalvarComoRelatorio({
             {cats.length} do estoque (atualizam sozinhas): {cats.map(rotuloColuna).join(", ")}.
           </p>
           <p className="mt-1 text-xs text-[var(--text-body)]">
-            {prs.length} preenchíve{prs.length === 1 ? "l" : "is"}
-            {prs.length > 0 && ": "}
-            {prs.map((c) => (c.tipo === "preenchivel" ? `${c.label} (${c.formato === "moeda" ? "moeda" : c.formato === "numero" ? "número" : "texto"})` : "")).join(" · ")}
-            . Loja vai em 1º e Placa em 2º. Dá para mudar depois em &quot;Editar colunas&quot;.
+            {prs.length} preenchíve{prs.length === 1 ? "l" : "is"} (as colunas em branco viram colunas amarelas na tela). Escolha o tipo de cada uma. Loja vai
+            em 1º e Placa em 2º. Dá para mudar depois em &quot;Editar colunas&quot;.
           </p>
+          {nomeados.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {nomeados.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-sm">
+                  <span className="flex-1 truncate">{c.nome.trim()}</span>
+                  <select
+                    value={formatos[c.id] ?? sugerirFormato(c.nome)}
+                    onChange={(e) => setFormatos((f) => ({ ...f, [c.id]: e.target.value as FormatoPreenchivel }))}
+                    aria-label={`Tipo da coluna ${c.nome.trim()}`}
+                    className="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1 text-sm"
+                  >
+                    <option value="moeda">Moeda</option>
+                    <option value="numero">Número</option>
+                    <option value="texto">Texto</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
           {prs.length === 0 && (
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
               Sem colunas para preencher: volte e adicione colunas em branco (ex.: Valor mínimo, Compre já).

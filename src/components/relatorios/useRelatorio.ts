@@ -109,7 +109,11 @@ function mesclarValores(atual: Map<string, EstadoCelula>, linhas: readonly Linha
   return out;
 }
 
-export function useRelatorio(id: string) {
+/**
+ * @param placasEstoque placas do estoque atual (a AA vigente é buscada só para elas); a AA é
+ *   recarregada quando o conjunto muda (ex.: o estoque terminou de carregar).
+ */
+export function useRelatorio(id: string, placasEstoque: readonly string[]) {
   const [d, setD] = useState<DadosRelatorio>(VAZIO);
   const celulasRef = useRef(d.celulas);
   const corteRef = useRef<string | null>(null);
@@ -148,10 +152,20 @@ export function useRelatorio(id: string) {
     atualizar({ eventosEstoque: ev.eventos, diffLigado: ev.disponivel && nbs != null, nbs });
   }, [atualizar]);
 
+  const placasRef = useRef(placasEstoque);
+  useEffect(() => {
+    placasRef.current = placasEstoque;
+  }, [placasEstoque]);
+
   const recarregarAA = useCallback(async () => {
-    const [aa, aaImport] = await Promise.all([carregarAAVigente(), ultimoImportAA()]);
+    const [aa, aaImport] = await Promise.all([carregarAAVigente(placasRef.current), ultimoImportAA()]);
     atualizar({ aa, aaImport, aaVelho: velho(aaImport) });
   }, [atualizar]);
+
+  // AA vigente: na abertura e sempre que o conjunto de placas do estoque muda.
+  useEffect(() => {
+    void recarregarAA().catch(() => undefined);
+  }, [placasEstoque, recarregarAA]);
 
   const carregar = useCallback(async () => {
     atualizar({ status: "carregando", erro: null });
@@ -170,13 +184,11 @@ export function useRelatorio(id: string) {
           corte = null;
         }
       }
-      const [carros, valores, eventosValor, eventosCarro, aa, aaImport, nomes, meuId] = await Promise.all([
+      const [carros, valores, eventosValor, eventosCarro, nomes, meuId] = await Promise.all([
         listarCarros(id),
         listarValores(id),
         listarEventosValor(id),
         listarEventosCarro(id),
-        carregarAAVigente(),
-        ultimoImportAA(),
         carregarNomes(),
         usuarioAtualId(),
       ]);
@@ -188,9 +200,6 @@ export function useRelatorio(id: string) {
         celulas: mesclarValores(x.celulas, valores),
         eventosValor,
         eventosCarro,
-        aa,
-        aaImport,
-        aaVelho: velho(aaImport),
         nomes,
         meuId,
         corte: corte ?? x.corte,
@@ -209,6 +218,7 @@ export function useRelatorio(id: string) {
   // Realtime: valores/carros/definição deste relatório + diff do NBS (recarrega o estoque).
   useEffect(() => {
     const sb = getSupabase();
+    let timerDiff: number | undefined;
     const canal = sb
       .channel(`relatorio:${id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "relatorio_valor", filter: `relatorio_id=eq.${id}` }, (p) => {
@@ -222,12 +232,19 @@ export function useRelatorio(id: string) {
       .on("postgres_changes", { event: "*", schema: "public", table: "relatorio_salvo", filter: `id=eq.${id}` }, () => {
         void recarregarRel().catch(() => undefined);
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "estoque_diff_execucao" }, () => {
-        void useInventoryStore.getState().load();
-        void recarregarEstoque(corteRef.current).catch(() => undefined);
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "estoque_diff_execucao" }, (p) => {
+        // Só quando um diff TERMINA (concluido_em preenchido); várias execuções seguidas = 1 recarga.
+        const nova = p.new as { concluido_em?: string | null } | undefined;
+        if (!nova?.concluido_em) return;
+        if (timerDiff) window.clearTimeout(timerDiff);
+        timerDiff = window.setTimeout(() => {
+          void useInventoryStore.getState().load();
+          void recarregarEstoque(corteRef.current).catch(() => undefined);
+        }, 1500);
       })
       .subscribe((status) => atualizar({ realtime: status === "SUBSCRIBED" }));
     return () => {
+      if (timerDiff) window.clearTimeout(timerDiff);
       void sb.removeChannel(canal);
     };
   }, [id, atualizar, recarregarCarros, recarregarRel, recarregarEstoque]);

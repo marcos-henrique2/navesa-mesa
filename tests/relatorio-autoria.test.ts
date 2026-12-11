@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { iniciaisAutor, nomeAutor, quandoCurto } from "../src/lib/relatorios/autoria";
-import { definirFormatoColunaBranco } from "../src/lib/export/colunas-branco";
 
 const ctx = { meuId: "eu", nomes: new Map([["a", "Ana Paula Souza"], ["b", "Bruno"]]) };
 
@@ -26,11 +25,4 @@ test("quandoCurto em horário de Brasília", () => {
   assert.equal(quandoCurto("2026-12-10T09:05:00-03:00", agora), "ontem 09:05");
   assert.equal(quandoCurto("2026-12-08T23:30:00-03:00", agora), "08/12 23:30");
   assert.equal(quandoCurto("lixo", agora), "");
-});
-
-test("definirFormatoColunaBranco só muda a coluna pedida", () => {
-  const lista = [{ id: "1", nome: "A" }, { id: "2", nome: "B" }];
-  const r = definirFormatoColunaBranco(lista, "2", "texto");
-  assert.equal(r[0].formato, undefined);
-  assert.equal(r[1].formato, "texto");
 });

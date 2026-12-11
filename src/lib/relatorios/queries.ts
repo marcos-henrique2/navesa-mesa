@@ -6,8 +6,12 @@
  */
 import { getSupabase } from "@/lib/data/supabase";
 import { paginar } from "@/lib/mesa/paginar";
+import { normalizarPlaca } from "@/lib/utils/placa";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
+import { planejarLotesAA, sha256Hex } from "@/lib/aa/lotes-import";
+import type { LinhaAA } from "@/lib/aa/parser-avaliacoes";
 import type { CarroManual, EventoEstoque } from "@/lib/relatorios/membros";
+import { emLotes, marcacoesCopiaveis, nomeCopia } from "@/lib/relatorios/duplicar";
 import type { LinhaValor, RespostaSalvarValor } from "@/lib/relatorios/celula";
 
 type ErroPg = { message: string; code?: string; details?: string | null; hint?: string | null };
@@ -25,8 +29,24 @@ export function mensagemErro(contexto: string, e: ErroPg | null): string {
   return `${contexto}: ${e?.message ?? "erro desconhecido"}`;
 }
 
+/** Erro do banco já traduzido, com o código do Postgres (ex.: 23505 = nome repetido). */
+export class ErroRelatorio extends Error {
+  constructor(
+    mensagem: string,
+    readonly code: string | null,
+  ) {
+    super(mensagem);
+    this.name = "ErroRelatorio";
+  }
+}
+
 function falha(contexto: string, e: ErroPg | null): never {
-  throw new Error(mensagemErro(contexto, e));
+  throw new ErroRelatorio(mensagemErro(contexto, e), e?.code ?? null);
+}
+
+/** Nome repetido (23505) — pode ser relatório privado de outro admin. */
+export function ehNomeRepetido(e: unknown): boolean {
+  return e instanceof ErroRelatorio && e.code === "23505";
 }
 
 /** Tabela/view/função da 060 ausente (antes de aplicar): a tela degrada sem quebrar. */
@@ -97,6 +117,37 @@ export async function restaurarRelatorio(id: string): Promise<void> {
   if (error) falha("Não consegui restaurar", error);
 }
 
+/**
+ * Duplica um relatório: definição igual, nome "(cópia)" livre (tenta o próximo se colidir com um
+ * privado de outro admin), marcações de carros ainda no estoque copiadas em lotes. Valores não.
+ */
+export async function duplicarRelatorio(p: {
+  nome: string;
+  definicao: unknown;
+  privado: boolean;
+  manuais: Iterable<CarroManual>;
+  chassisNoEstoque: ReadonlySet<string>;
+  nomesUsados: Iterable<string>;
+}): Promise<{ id: string; nome: string; marcacoes: number; puladas: number }> {
+  const usados = [...p.nomesUsados];
+  let r: RespostaSalvarRelatorio | null = null;
+  let nome = "";
+  for (let tentativa = 1; tentativa <= 5 && !r; tentativa++) {
+    nome = nomeCopia(p.nome, usados);
+    try {
+      r = await salvarRelatorio({ chave_idempotencia: crypto.randomUUID(), nome, definicao: p.definicao, privado: p.privado });
+    } catch (e) {
+      if (!ehNomeRepetido(e) || tentativa === 5) throw e;
+      usados.push(nome);
+    }
+  }
+  const id = r!.relatorio.id;
+  const todos = [...p.manuais];
+  const copiar = marcacoesCopiaveis(todos, p.chassisNoEstoque);
+  const falhas = await emLotes(copiar, 8, (m) => definirCarro(id, m.chassi, m.acao, m.placa));
+  return { id, nome, marcacoes: copiar.length - falhas, puladas: todos.length - copiar.length + falhas };
+}
+
 // ─── Carros manuais ──────────────────────────────────────────────────────────
 
 export type CarroManualRow = CarroManual & { relatorio_id: string };
@@ -129,6 +180,26 @@ export async function listarValores(relatorioId?: string): Promise<LinhaValor[]>
     if (relatorioId) q = q.eq("relatorio_id", relatorioId);
     return q.order("relatorio_id").order("chassi").order("coluna_id").range(de, ate);
   }, "Não consegui carregar os valores");
+}
+
+/** Lista: só as células PREENCHIDAS dos relatórios pedidos, com o mínimo para contar e datar. */
+export type ValorResumo = { relatorio_id: string; chassi: string; coluna_id: string; atualizado_em: string; atualizado_por: string | null };
+
+export async function listarValoresPreenchidos(relatorioIds: readonly string[]): Promise<ValorResumo[]> {
+  if (relatorioIds.length === 0) return [];
+  return paginar<ValorResumo>(
+    (de, ate) =>
+      getSupabase()
+        .from("relatorio_valor")
+        .select("relatorio_id,chassi,coluna_id,atualizado_em,atualizado_por")
+        .in("relatorio_id", [...relatorioIds])
+        .or("valor_num.not.is.null,valor_texto.not.is.null")
+        .order("relatorio_id")
+        .order("chassi")
+        .order("coluna_id")
+        .range(de, ate),
+    "Não consegui carregar os valores",
+  );
 }
 
 export async function salvarValor(p: {
@@ -254,33 +325,43 @@ export async function ultimaExecucaoNbs(): Promise<ExecucaoDiff | null> {
 
 // ─── Auto Avaliar ────────────────────────────────────────────────────────────
 
-/** Avaliação vigente por placa normalizada (view aa_avaliacao_vigente). */
-export async function carregarAAVigente(): Promise<{ porPlaca: Map<string, AvaliacaoAA>; disponivel: boolean }> {
+const COLS_AA = "placa_norm,aa_id,status,data_avaliacao,valor_avaliado,valor_top_dealer,confiavel";
+const LOTE_PLACAS = 200;
+
+function linhaAA(r: Record<string, unknown>): AvaliacaoAA {
+  return {
+    placa_norm: String(r.placa_norm),
+    aa_id: Number(r.aa_id),
+    status: String(r.status),
+    data_avaliacao: (r.data_avaliacao as string | null) ?? null,
+    valor_avaliado: num(r.valor_avaliado),
+    valor_top_dealer: num(r.valor_top_dealer),
+    confiavel: r.confiavel === true,
+  };
+}
+
+/**
+ * Avaliação vigente por placa normalizada (view aa_avaliacao_vigente), só das `placas` pedidas
+ * (as do estoque atual), em lotes `.in`. Tolerante: sem a 060 (ou sem acesso) devolve vazio e
+ * `disponivel: false` — tudo cai para NBS, com selo, sem quebrar a tela.
+ */
+export async function carregarAAVigente(placas: readonly string[]): Promise<{ porPlaca: Map<string, AvaliacaoAA>; disponivel: boolean }> {
+  const porPlaca = new Map<string, AvaliacaoAA>();
+  const unicas = [...new Set(placas.map((p) => normalizarPlaca(p)).filter((p): p is string => !!p))];
   try {
-    const linhas = await paginar<Record<string, unknown>>(
-      (de, ate) =>
-        getSupabase()
-          .from("aa_avaliacao_vigente")
-          .select("placa_norm,aa_id,status,data_avaliacao,valor_avaliado,valor_top_dealer,confiavel")
-          .order("placa_norm")
-          .range(de, ate),
-      "aa_avaliacao_vigente",
-    );
-    const porPlaca = new Map<string, AvaliacaoAA>();
-    for (const r of linhas) {
-      porPlaca.set(String(r.placa_norm), {
-        placa_norm: String(r.placa_norm),
-        aa_id: Number(r.aa_id),
-        status: String(r.status),
-        data_avaliacao: (r.data_avaliacao as string | null) ?? null,
-        valor_avaliado: num(r.valor_avaliado),
-        valor_top_dealer: num(r.valor_top_dealer),
-        confiavel: r.confiavel === true,
-      });
+    for (let i = 0; i < unicas.length; i += LOTE_PLACAS) {
+      const lote = unicas.slice(i, i + LOTE_PLACAS);
+      const { data, error } = await getSupabase().from("aa_avaliacao_vigente").select(COLS_AA).in("placa_norm", lote);
+      if (error) throw error;
+      for (const r of (data ?? []) as Record<string, unknown>[]) porPlaca.set(String(r.placa_norm), linhaAA(r));
+    }
+    if (unicas.length === 0) {
+      // Sem placas: só confere se a view existe (para o selo "AA indisponível").
+      const { error } = await getSupabase().from("aa_avaliacao_vigente").select("placa_norm").limit(1);
+      if (error) throw error;
     }
     return { porPlaca, disponivel: true };
   } catch {
-    // 060 não aplicada (ou sem acesso): cai tudo para NBS com selo, sem quebrar a tela.
     return { porPlaca: new Map(), disponivel: false };
   }
 }
@@ -315,6 +396,27 @@ export async function importarAvaliacoesAA(p: {
   const { data, error } = await getSupabase().rpc("aa_importar_avaliacoes", { p });
   if (error) falha("Não consegui gravar as avaliações", error);
   return data as ResultadoImportAA;
+}
+
+/** Importa em lotes de `LOTE_IMPORT_AA` linhas (ver `planejarLotesAA`) e soma os resultados. */
+export async function importarAvaliacoesAAEmLotes(p: {
+  arquivo_nome: string;
+  arquivo_sha256: string;
+  linhas: readonly LinhaAA[];
+  onProgresso?: (feitos: number, total: number) => void;
+}): Promise<{ lotes: number; novos: number; inseridas: number; atualizadas: number }> {
+  const lotes = planejarLotesAA(p.arquivo_nome, p.arquivo_sha256, p.linhas);
+  let novos = 0, inseridas = 0, atualizadas = 0;
+  for (let i = 0; i < lotes.length; i++) {
+    const l = lotes[i]!;
+    const sha = l.semente_sha ? await sha256Hex(new TextEncoder().encode(l.semente_sha)) : p.arquivo_sha256;
+    const r = await importarAvaliacoesAA({ arquivo_nome: l.arquivo_nome, arquivo_sha256: sha, linhas: l.linhas });
+    if (r.novo) novos++;
+    inseridas += r.inseridas ?? 0;
+    atualizadas += r.atualizadas ?? 0;
+    p.onProgresso?.(i + 1, lotes.length);
+  }
+  return { lotes: lotes.length, novos, inseridas, atualizadas };
 }
 
 // ─── Pessoas ─────────────────────────────────────────────────────────────────

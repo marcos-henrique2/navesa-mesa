@@ -44,7 +44,8 @@ import { avisosDaLinha } from "@/lib/relatorios/avisos";
 import { CELULA_VAZIA, formatarValor, manterOMeu, usarODela } from "@/lib/relatorios/celula";
 import { iniciaisAutor, nomeAutor, quandoCurto } from "@/lib/relatorios/autoria";
 import { baixarPdfSalvo, baixarXlsxSalvo, construirDefSalvo, imprimirSalvo, montarSalvo } from "@/lib/relatorios/exportar";
-import { definirCarro, excluirRelatorio, salvarRelatorio } from "@/lib/relatorios/queries";
+import { emLotes } from "@/lib/relatorios/duplicar";
+import { definirCarro, duplicarRelatorio, excluirRelatorio, listarRelatorios } from "@/lib/relatorios/queries";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { chaveCelula, useRelatorio } from "./useRelatorio";
@@ -91,9 +92,10 @@ const numerico = (c: ColunaSalva) =>
 
 export function GradeRelatorio({ id }: { id: string }) {
   const router = useRouter();
-  const r = useRelatorio(id);
-  const { d, valorDe } = r;
   const { veiculos, lojas, isHydrated } = useInventory();
+  const placasEstoque = useMemo(() => (isHydrated ? veiculos.map((v) => v.placa) : []), [veiculos, isHydrated]);
+  const r = useRelatorio(id, placasEstoque);
+  const { d, valorDe } = r;
   const fipeBatch = useFipeBatch();
   const [busca, setBusca] = useState("");
   const [chips, setChips] = useState<Set<Chip>>(new Set());
@@ -275,10 +277,20 @@ export function GradeRelatorio({ id }: { id: string }) {
   async function duplicar() {
     if (!def || !d.rel) return;
     try {
-      const nr = await salvarRelatorio({ chave_idempotencia: crypto.randomUUID(), nome: `${d.rel.nome} (cópia)`, definicao: def, privado: d.rel.privado });
-      for (const m of d.manuais.values()) await definirCarro(nr.relatorio.id, m.chassi, m.acao, m.placa);
-      showSuccessToast("Relatório duplicado (sem os valores preenchidos).");
-      router.push(`/relatorios/${nr.relatorio.id}`);
+      // Nomes visíveis para evitar colisão; privado de outro admin colide no banco e tenta o próximo.
+      const nomesUsados = (await listarRelatorios()).map((x) => x.nome);
+      const nr = await duplicarRelatorio({
+        nome: d.rel.nome,
+        definicao: def,
+        privado: d.rel.privado,
+        manuais: d.manuais.values(),
+        chassisNoEstoque: new Set(veiculos.map((v) => v.chassi)),
+        nomesUsados,
+      });
+      showSuccessToast(
+        `"${nr.nome}" criado (sem os valores preenchidos)${nr.puladas ? `; ${nr.puladas} marcação(ões) de carro fora do estoque ficaram de fora` : ""}.`,
+      );
+      router.push(`/relatorios/${nr.id}`);
     } catch (e) {
       showErrorToast(e instanceof Error ? e.message : String(e));
     }
@@ -672,10 +684,10 @@ export function GradeRelatorio({ id }: { id: string }) {
           onSalvar={async (p) => {
             // Automático → lista fixa: os carros de hoje viram "incluídos à mão" (antes de gravar a definição).
             if (def.modo === "automatico" && p.modo === "fixo") {
-              try {
-                for (const m of res.membros) if (m.origem === "filtro") await definirCarro(id, m.veiculo.chassi, "incluir", m.veiculo.placa);
-              } catch (e) {
-                showErrorToast(e instanceof Error ? e.message : String(e));
+              const doFiltro = res.membros.filter((m) => m.origem === "filtro");
+              const falhas = await emLotes(doFiltro, 8, (m) => definirCarro(id, m.veiculo.chassi, "incluir", m.veiculo.placa));
+              if (falhas > 0) {
+                showErrorToast(`${falhas} carro(s) não entraram na lista fixa. Nada foi alterado no modo; tente de novo.`);
                 return;
               }
             }

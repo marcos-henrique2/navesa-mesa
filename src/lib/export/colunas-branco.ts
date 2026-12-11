@@ -11,20 +11,7 @@
  * foco ficam no componente, que é efeito de DOM, não lógica de negócio).
  */
 
-/**
- * `formato` só importa em "Salvar como relatório" (vira coluna preenchível desse tipo); no
- * export comum a coluna continua em branco. Ausente = sugestão pelo nome.
- */
-export type ColunaBranco = { id: string; nome: string; formato?: "moeda" | "numero" | "texto" };
-
-/** Define o tipo (Moeda/Número/Texto) de uma coluna em branco. */
-export function definirFormatoColunaBranco(
-  lista: readonly ColunaBranco[],
-  id: string,
-  formato: "moeda" | "numero" | "texto",
-): ColunaBranco[] {
-  return lista.map((c) => (c.id === id ? { ...c, formato } : c));
-}
+export type ColunaBranco = { id: string; nome: string };
 
 /** Teto de colunas em branco por export — mesmo limite imposto pelo modal. */
 export const LIMITE_COLUNAS_BRANCO = 15;

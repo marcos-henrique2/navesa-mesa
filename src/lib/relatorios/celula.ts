@@ -122,8 +122,12 @@ export function lerEntrada(texto: string, formato: FormatoPreenchivel): Leitura 
     s = s.replace(/\./g, "").replace(",", ".");
   } else if (s.includes(".")) {
     const partes = s.split(".");
-    const milhar = partes.slice(1).every((p) => p.length === 3);
-    s = milhar ? partes.join("") : partes.length === 2 ? s : "";
+    const milhar = partes[0]!.length >= 1 && partes[0]!.length <= 3 && partes.slice(1).every((p) => p.length === 3);
+    if (milhar) s = partes.join("");
+    else if (formato === "moeda") {
+      // "150.00" / "1.5": ponto que não é milhar exato é ambíguo em dinheiro (centavos? milhar?).
+      return { ok: false, erro: "Use vírgula nos centavos (150,00) e ponto só no milhar (150.000)." };
+    } else s = partes.length === 2 ? s : "";
   }
   const n = Number(s);
   if (s === "" || !Number.isFinite(n)) return { ok: false, erro: "Número inválido." };

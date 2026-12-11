@@ -10,6 +10,7 @@
 import * as XLSX from "xlsx";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { normalizarPlaca } from "@/lib/utils/placa";
+export { sha256Hex } from "@/lib/aa/lotes-import";
 import { escolherAvaliacao, normalizarStatusAA, avaliacaoUsavel, type AvaliacaoAA } from "@/lib/aa/custo-aa";
 
 export type LinhaAA = {
@@ -136,13 +137,6 @@ export function lerAvaliacoesAA(arquivo: ArrayBuffer | Uint8Array): ResultadoPar
 }
 
 /** sha256 hex do arquivo (Web Crypto: browser e Node 22). */
-export async function sha256Hex(dados: ArrayBuffer | Uint8Array): Promise<string> {
-  const bytes = dados instanceof Uint8Array ? dados : new Uint8Array(dados);
-  const copia = new Uint8Array(bytes.byteLength);
-  copia.set(bytes);
-  const h = await crypto.subtle.digest("SHA-256", copia.buffer);
-  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 export type ResumoImportAA = {
   lidas: number;
@@ -186,3 +180,4 @@ export function resumirImportAA(
   }
   return { lidas: linhas.length, distintas: ids.size, placasDoRelatorio: afetadas, nbsParaAA };
 }
+

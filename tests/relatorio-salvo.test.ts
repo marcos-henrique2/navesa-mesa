@@ -144,6 +144,13 @@ describe("célula: entrada e trava otimista", () => {
     assert.equal(lerEntrada("-5", "numero").ok, false);
     assert.equal(lerEntrada("abc", "moeda").ok, false);
     assert.deepEqual(lerEntrada("  ok  ", "texto"), { ok: true, valor: "ok" });
+    // L4: ponto que não é milhar exato é ambíguo em moeda → recusa (não vira 150 nem 15.000).
+    assert.equal(lerEntrada("150.00", "moeda").ok, false);
+    assert.equal(lerEntrada("1.5", "moeda").ok, false);
+    assert.equal(lerEntrada("1234.567", "moeda").ok, false);
+    assert.deepEqual(lerEntrada("1.234.567", "moeda"), { ok: true, valor: 1234567 });
+    assert.deepEqual(lerEntrada("150,00", "moeda"), { ok: true, valor: 150 });
+    assert.deepEqual(lerEntrada("1.5", "numero"), { ok: true, valor: 1.5 });
   });
 
   const linha = (over: Partial<LinhaValor>): LinhaValor => ({

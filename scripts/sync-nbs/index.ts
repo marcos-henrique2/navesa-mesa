@@ -380,8 +380,11 @@ async function main() {
     }
 
     // ─── DIFF DO ESTOQUE (relatórios salvos, migration 060) ──────────────────
-    // Antes do FIPE, para as mudanças de veículos/custos saírem com origem 'nbs'. Nunca
-    // derruba o sync (sem a 060 aplicada, só avisa).
+    // `estoque_registrar_diff` compara TUDO (veiculos_atual + FIPE confirmada + AA vigente) com
+    // estoque_estado; `p_origem` é só o rótulo dos eventos. Roda aqui, depois de gravar
+    // veículos/custos e ANTES do bloco FIPE, para que entradas/saídas/custos desta rodada saiam
+    // como 'nbs'; o que o bloco FIPE mudar sai no diff 'fipe' logo depois dele. (A 060 cita "fim
+    // de main()" — desvio consciente, só muda o rótulo.) Nunca derruba o sync: sem a 060, só avisa.
     if (supabaseDisponivel() && filtroVeiculosPlausivel) {
       const r = await registrarDiffEstoque(criarClienteSupabaseServiceRole(), "nbs");
       (r.ok ? console.log : console.warn)(`  ${r.ok ? "" : "(aviso) "}${r.mensagem}`);

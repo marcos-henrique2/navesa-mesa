@@ -11,7 +11,7 @@ import { filtroSalvoParaFiltrosEstoque, type FiltroSalvo } from "@/lib/relatorio
 import { LIMITE_NOME, type ModoRelatorio } from "@/lib/relatorios/definicao";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { lerAvaliacoesAA, resumirImportAA, sha256Hex, type LinhaAA, type ResumoImportAA } from "@/lib/aa/parser-avaliacoes";
-import { importarAvaliacoesAA } from "@/lib/relatorios/queries";
+import { importarAvaliacoesAAEmLotes } from "@/lib/relatorios/queries";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { EditorFiltroSalvo, type OpcoesFiltro } from "./EditorFiltroSalvo";
 import { BTN, BTN_PRIM, Dialogo, INPUT } from "./comum";
@@ -203,6 +203,7 @@ export function ImportarAADialog({
   const [lido, setLido] = useState<{ nome: string; sha: string; linhas: LinhaAA[]; ignoradas: number; avisos: string[]; resumo: ResumoImportAA } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
+  const [progresso, setProgresso] = useState<string | null>(null);
 
   async function ler(f: File) {
     setErro(null);
@@ -221,10 +222,15 @@ export function ImportarAADialog({
     if (!lido) return;
     setGravando(true);
     try {
-      const res = await importarAvaliacoesAA({ arquivo_nome: lido.nome, arquivo_sha256: lido.sha, linhas: lido.linhas });
+      const res = await importarAvaliacoesAAEmLotes({
+        arquivo_nome: lido.nome,
+        arquivo_sha256: lido.sha,
+        linhas: lido.linhas,
+        onProgresso: (f, t) => setProgresso(t > 1 ? `${f}/${t}` : null),
+      });
       showSuccessToast(
-        res.novo
-          ? `Avaliações gravadas: ${res.inseridas ?? 0} novas, ${res.atualizadas ?? 0} atualizadas.`
+        res.novos > 0
+          ? `Avaliações gravadas: ${res.inseridas} novas, ${res.atualizadas} atualizadas.`
           : "Esse arquivo já tinha sido importado; nada mudou.",
       );
       await onImportado();
@@ -247,7 +253,7 @@ export function ImportarAADialog({
             Cancelar
           </button>
           <button type="button" className={BTN_PRIM} disabled={!lido || gravando || lido.linhas.length === 0} onClick={() => void gravar()}>
-            {gravando ? "Gravando…" : lido ? `Gravar ${lido.resumo.distintas} avaliações` : "Gravar"}
+            {gravando ? `Gravando${progresso ? ` ${progresso}` : ""}…` : lido ? `Gravar ${lido.resumo.distintas} avaliações` : "Gravar"}
           </button>
         </>
       }

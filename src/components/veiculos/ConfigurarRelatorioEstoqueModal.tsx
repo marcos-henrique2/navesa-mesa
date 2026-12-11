@@ -52,7 +52,6 @@ import {
 import {
   adicionarColunaBranco,
   colunasBrancoParaExportar,
-  definirFormatoColunaBranco,
   focoAposRemover,
   inserirColunaBrancoApos,
   LIMITE_COLUNAS_BRANCO,
@@ -78,7 +77,6 @@ import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { sugerirFormato } from "@/lib/relatorios/definicao";
 import type { FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
 import { SalvarComoRelatorio } from "@/components/relatorios/SalvarComoRelatorio";
 
@@ -103,7 +101,11 @@ export type ConfigurarRelatorioEstoqueModalProps = {
    * "Salvar como relatório…" (relatórios salvos).
    */
   filtroSalvo?: { filtro: FiltroSalvo; naoSalvos: string[] };
+  /** Avaliações AA ainda chegando: segura o Exportar se alguma coluna "AA/NBS" estiver marcada. */
+  carregandoAA?: boolean;
 };
+
+const COLUNAS_AA: readonly ColunaKey[] = ["custo_real_aa", "valoriza_aa", "custo_total_sem_forplan_aa", "fonte_custo"];
 
 const TEXTO_CONFIANCA_BAIXA =
   "Confiança baixa: esse valor vem do sync automático do NBS, mas veio zerado na maioria dos carros e ainda não foi confirmado com um caso real. Use com cautela.";
@@ -162,6 +164,7 @@ export function ConfigurarRelatorioEstoqueModal({
   filtroLoja,
   periodoEntrada,
   filtroSalvo,
+  carregandoAA = false,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
   // Começa com tudo desmarcado (pedido do Marcos, 11/12/2026): ele monta
@@ -171,6 +174,7 @@ export function ConfigurarRelatorioEstoqueModal({
     [],
   );
   const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
+  const esperandoAA = carregandoAA && colunasSel.some((k) => COLUNAS_AA.includes(k));
 
   // Preferências antigas (2 checkboxes fixos) — só lidas, nunca mais escritas.
   // Servem de DEFAULT pra migração one-shot da nova lista abaixo (ver
@@ -383,7 +387,7 @@ export function ConfigurarRelatorioEstoqueModal({
       : `${totalColunasVisiveis} coluna${totalColunasVisiveis === 1 ? "" : "s"} em ${totalGruposVisiveis} grupo${totalGruposVisiveis === 1 ? "" : "s"} encontrada${totalColunasVisiveis === 1 ? "" : "s"} para "${busca.trim()}".`;
 
   async function exportar() {
-    if (exportando || nenhumaColuna) return;
+    if (exportando || nenhumaColuna || esperandoAA) return;
     setExportando(true);
     try {
       const def = construirDefEstoque({
@@ -558,11 +562,6 @@ export function ConfigurarRelatorioEstoqueModal({
             <h3 id="colunas-branco-heading" className="mb-2 text-sm font-semibold text-[var(--text-strong)]">
               Colunas em branco personalizadas ({colunasBranco.length}/{LIMITE_COLUNAS_BRANCO})
             </h3>
-            {filtroSalvo && (
-              <p className="mb-2 text-xs text-[var(--text-muted)]">
-                O tipo (Moeda/Número/Texto) só importa se você salvar como relatório: vira coluna preenchível na tela.
-              </p>
-            )}
 
             <div aria-live="polite" className="sr-only">
               {mensagemColunaBranco}
@@ -594,23 +593,6 @@ export function ConfigurarRelatorioEstoqueModal({
                         aria-label={`Nome da coluna em branco ${posicao}`}
                         className="w-full flex-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-body)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-700)]"
                       />
-                      {filtroSalvo && (
-                        <select
-                          value={coluna.formato ?? sugerirFormato(coluna.nome)}
-                          onChange={(e) =>
-                            setColunasBranco(
-                              definirFormatoColunaBranco(colunasBranco, coluna.id, e.target.value as "moeda" | "numero" | "texto"),
-                            )
-                          }
-                          aria-label={`Tipo da coluna ${nomeTrim || posicao} (se salvar como relatório)`}
-                          title="O tipo só importa se você salvar como relatório: vira coluna preenchível na tela."
-                          className="h-10 shrink-0 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 text-sm text-[var(--text-body)]"
-                        >
-                          <option value="moeda">Moeda</option>
-                          <option value="numero">Número</option>
-                          <option value="texto">Texto</option>
-                        </select>
-                      )}
                       <button
                         type="button"
                         onClick={() => handleRemoverColunaBranco(coluna.id)}
@@ -747,11 +729,11 @@ export function ConfigurarRelatorioEstoqueModal({
           <button
             type="button"
             onClick={exportar}
-            disabled={exportando || nenhumaColuna}
+            disabled={exportando || nenhumaColuna || esperandoAA}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {exportando ? "Gerando…" : "Exportar"}
+            {exportando ? "Gerando…" : esperandoAA ? "Carregando AA…" : "Exportar"}
           </button>
         </div>
         </>
