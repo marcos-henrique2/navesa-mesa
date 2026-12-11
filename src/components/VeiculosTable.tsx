@@ -19,6 +19,10 @@ import { filtrosDaTela, rotuloPeriodoEntrada } from "@/lib/inventory/filtros-est
 import { descreverFiltros } from "@/lib/mesa/filtros";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
+import { mapaFipeConfirmada, montarLinha } from "@/lib/relatorios/linhas";
+import { carregarAAVigente } from "@/lib/relatorios/queries";
+import { criarUltimaRequisicao } from "@/lib/relatorios/requisicao";
+import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
 import { FipeBatchRunner } from "./FipeBatchRunner";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -30,6 +34,7 @@ import { VeiculoCardMobile } from "./veiculos/VeiculoCardMobile";
 import { BulkMarcarRepasseModal } from "./repasses/BulkMarcarRepasseModal";
 import { ConfigurarRelatorioEstoqueModal } from "./veiculos/ConfigurarRelatorioEstoqueModal";
 import { GerarRodadaModal } from "./mesa/GerarRodadaModal";
+import { filtroSalvoDaTela } from "@/lib/relatorios/filtro-salvo";
 import { particionarParaBulkSubir } from "@/lib/repasses/bulk";
 import { showInfoToast, showSuccessToast } from "./ui/Toast";
 
@@ -49,6 +54,13 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   const excel = useExcelConsolidado();
   const [bulkVeiculos, setBulkVeiculos] = useState<VeiculoParsed[] | null>(null);
   const [relatorioCustomOpen, setRelatorioCustomOpen] = useState(false);
+  // Avaliação AA vigente (colunas "AA/NBS" do relatório customizado): buscada ao abrir o modal,
+  // só para as placas do estoque. Sem a 060, fica vazia e as colunas caem para NBS.
+  const [aaPorPlaca, setAaPorPlaca] = useState<ReadonlyMap<string, AvaliacaoAA>>(new Map());
+  const [carregandoAA, setCarregandoAA] = useState(false);
+  const [aaDisponivel, setAaDisponivel] = useState(true);
+  // Só a busca mais recente vale (fechar/reabrir o modal no meio não libera o Exportar errado).
+  const [reqAA] = useState(criarUltimaRequisicao);
   const [mesaOpen, setMesaOpen] = useState(false);
 
   const {
@@ -111,6 +123,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     }
     return mapa;
   }, [fipeBatch]);
+  // Coluna `fipe_confirmada`: critério estrito (`isFipeConfirmado`), sem mudar a `fipe` acima.
+  const fipeConfirmadaPorChassi = useMemo(() => mapaFipeConfirmada(fipeBatch), [fipeBatch]);
 
   const columns = useMemo<ColumnDef<VeiculoParsed>[]>(() => [
     {
@@ -312,7 +326,18 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           />
           <button
             type="button"
-            onClick={() => setRelatorioCustomOpen(true)}
+            onClick={() => {
+              setRelatorioCustomOpen(true);
+              setCarregandoAA(true);
+              const n = reqAA.nova();
+              // carregarAAVigente nunca lança e tem tempo-limite (cai para NBS).
+              void carregarAAVigente(veiculos.map((v) => v.placa)).then((r) => {
+                if (!reqAA.ehAtual(n)) return;
+                setAaPorPlaca(r.porPlaca);
+                setAaDisponivel(r.disponivel);
+                setCarregandoAA(false);
+              });
+            }}
             disabled={filtered.length === 0}
             className="inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
           >
@@ -523,18 +548,36 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
 
       <ConfigurarRelatorioEstoqueModal
         open={relatorioCustomOpen}
-        onClose={() => setRelatorioCustomOpen(false)}
-        veiculos={filtered.map((v) => ({
-          ...v,
-          empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
-          fipe: fipePorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
-        }))}
+        onClose={() => {
+          reqAA.cancelar();
+          setCarregandoAA(false);
+          setRelatorioCustomOpen(false);
+        }}
+        veiculos={filtered.map((v) =>
+          montarLinha(v, {
+            nomeLoja: (cod) => lojas[cod]?.nome?.trim() ?? null,
+            fipe: fipePorChassi,
+            fipeConfirmada: fipeConfirmadaPorChassi,
+            aaPorPlaca,
+          }),
+        )}
+        carregandoAA={carregandoAA}
+        aaIndisponivel={!carregandoAA && !aaDisponivel}
         filtroLoja={
           filtroLoja === "all"
             ? "TODAS"
             : lojas[Number(filtroLoja)]?.nome?.trim() || `Loja ${filtroLoja}`
         }
         periodoEntrada={rotuloPeriodoEntrada(dataEntradaDe, dataEntradaAte)}
+        filtroSalvo={relatorioCustomOpen ? filtroSalvoDaTela(
+          {
+            filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
+            filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+            anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
+            idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
+          },
+          { statusFiltro, modoPrioridade: modoPrioridade != null },
+        ) : undefined}
       />
 
       {mesaOpen && (

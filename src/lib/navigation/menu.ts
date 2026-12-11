@@ -1,7 +1,7 @@
 /**
  * Modelo do menu lateral + atalhos do Ctrl+K (puro, sem React — testável).
  *
- * Menu enxuto (decisão do Marcos, 07/12/2026): Visão geral, Estoque, Vendas ▾,
+ * Menu enxuto (decisão do Marcos, 07/12/2026): Visão geral, Estoque, Relatórios, Vendas ▾,
  * Repasses ▾, Leads; depois Chat IA (se ligado) e Configurações. Insights,
  * Análise, Importação manual e Lojas saem da barra lateral mas continuam
  * acessíveis pelo Ctrl+K e pela página Configurações.
@@ -12,6 +12,7 @@
 export type IconeMenu =
   | "visao-geral"
   | "estoque"
+  | "relatorios"
   | "vendas"
   | "painel-matriz"
   | "todas-lojas"
@@ -57,6 +58,7 @@ function prefixo(href: string): (path: string) => boolean {
 export const MENU_PRINCIPAL: ItemMenu[] = [
   { tipo: "link", href: "/", label: "Visão geral", icone: "visao-geral", match: (p) => p === "/" },
   { tipo: "link", href: "/veiculos", label: "Estoque", icone: "estoque" },
+  { tipo: "link", href: "/relatorios", label: "Relatórios", icone: "relatorios", dica: "Relatórios salvos do estoque, preenchíveis por vários admins" },
   {
     tipo: "grupo",
     id: "vendas",

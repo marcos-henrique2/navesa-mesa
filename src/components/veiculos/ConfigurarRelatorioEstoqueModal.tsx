@@ -77,6 +77,8 @@ import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
+import type { FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
+import { SalvarComoRelatorio } from "@/components/relatorios/SalvarComoRelatorio";
 
 /** Gera um id estável pra uma nova linha de coluna em branco (só identidade de UI/React key). */
 function criarIdColunaBranco(): string {
@@ -94,7 +96,18 @@ export type ConfigurarRelatorioEstoqueModalProps = {
   filtroLoja: string;
   /** Período de entrada filtrado na tela ("01/12/2026 a 07/12/2026"), ou null; vai pra linha de meta. */
   periodoEntrada?: string | null;
+  /**
+   * Filtro da tela no formato salvável + o que não vai junto. Presente = o modal oferece
+   * "Salvar como relatório…" (relatórios salvos).
+   */
+  filtroSalvo?: { filtro: FiltroSalvo; naoSalvos: string[] };
+  /** Avaliações AA ainda chegando: segura o Exportar se alguma coluna "AA/NBS" estiver marcada. */
+  carregandoAA?: boolean;
+  /** A busca da AA falhou/estourou o tempo: as colunas "AA/NBS" saem pelo NBS. */
+  aaIndisponivel?: boolean;
 };
+
+const COLUNAS_AA: readonly ColunaKey[] = ["custo_real_aa", "valoriza_aa", "custo_total_sem_forplan_aa", "fonte_custo"];
 
 const TEXTO_CONFIANCA_BAIXA =
   "Confiança baixa: esse valor vem do sync automático do NBS, mas veio zerado na maioria dos carros e ainda não foi confirmado com um caso real. Use com cautela.";
@@ -152,6 +165,9 @@ export function ConfigurarRelatorioEstoqueModal({
   veiculos,
   filtroLoja,
   periodoEntrada,
+  filtroSalvo,
+  carregandoAA = false,
+  aaIndisponivel = false,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
   // Começa com tudo desmarcado (pedido do Marcos, 11/12/2026): ele monta
@@ -160,6 +176,9 @@ export function ConfigurarRelatorioEstoqueModal({
     "estoque:relatorioCustom:colunas",
     [],
   );
+  const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
+  const temColunaAA = colunasSel.some((k) => COLUNAS_AA.includes(k));
+  const esperandoAA = carregandoAA && temColunaAA;
 
   // Preferências antigas (2 checkboxes fixos) — só lidas, nunca mais escritas.
   // Servem de DEFAULT pra migração one-shot da nova lista abaixo (ver
@@ -269,6 +288,7 @@ export function ConfigurarRelatorioEstoqueModal({
     if (open) {
       setBusca("");
       setGruposExpandidos(gruposAbertosPorDefault());
+      setPasso("colunas");
     }
   }
 
@@ -371,7 +391,7 @@ export function ConfigurarRelatorioEstoqueModal({
       : `${totalColunasVisiveis} coluna${totalColunasVisiveis === 1 ? "" : "s"} em ${totalGruposVisiveis} grupo${totalGruposVisiveis === 1 ? "" : "s"} encontrada${totalColunasVisiveis === 1 ? "" : "s"} para "${busca.trim()}".`;
 
   async function exportar() {
-    if (exportando || nenhumaColuna) return;
+    if (exportando || nenhumaColuna || esperandoAA) return;
     setExportando(true);
     try {
       const def = construirDefEstoque({
@@ -407,9 +427,9 @@ export function ConfigurarRelatorioEstoqueModal({
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-[var(--text-strong)]">
-              Relatório de estoque customizado
+              {passo === "salvar" ? "Salvar como relatório" : "Relatório de estoque customizado"}
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]" hidden={passo === "salvar"}>
               Escolha as colunas. O arquivo já vem com filtro em todas as colunas. Exporta os{" "}
               {veiculos.length} veículo{veiculos.length === 1 ? "" : "s"} filtrado
               {veiculos.length === 1 ? "" : "s"}.
@@ -425,6 +445,18 @@ export function ConfigurarRelatorioEstoqueModal({
           </button>
         </div>
 
+        {passo === "salvar" && filtroSalvo ? (
+          <SalvarComoRelatorio
+            colunasCatalogo={colunasSel}
+            ordem={resolverOrdemParaExportacao(ordemReconciliada, colunasBranco)}
+            colunasBranco={colunasBranco}
+            filtroInicial={filtroSalvo.filtro}
+            naoSalvos={filtroSalvo.naoSalvos}
+            veiculosTela={veiculos}
+            onVoltar={() => setPasso("colunas")}
+          />
+        ) : (
+        <>
         <div className="flex-1 overflow-y-auto pr-1">
           <div className="sticky top-0 z-10 -mx-1 bg-[var(--bg-surface)] px-1 pb-2">
             <div className="relative">
@@ -681,6 +713,9 @@ export function ConfigurarRelatorioEstoqueModal({
               Marque pelo menos uma coluna.
             </span>
           )}
+          {!nenhumaColuna && aaIndisponivel && temColunaAA && (
+            <span className="mr-auto text-xs text-[var(--text-muted)]">AA indisponível: custo pelo NBS.</span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -688,16 +723,28 @@ export function ConfigurarRelatorioEstoqueModal({
           >
             Cancelar
           </button>
+          {filtroSalvo && (
+            <button
+              type="button"
+              onClick={() => setPasso("salvar")}
+              disabled={nenhumaColuna}
+              className="rounded-md border border-[var(--brand-700)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--brand-700)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
+            >
+              Salvar como relatório…
+            </button>
+          )}
           <button
             type="button"
             onClick={exportar}
-            disabled={exportando || nenhumaColuna}
+            disabled={exportando || nenhumaColuna || esperandoAA}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {exportando ? "Gerando…" : "Exportar"}
+            {exportando ? "Gerando…" : esperandoAA ? "Carregando AA…" : "Exportar"}
           </button>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

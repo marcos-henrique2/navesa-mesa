@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Controle do Pátio Aeroporto · /mesa/patio</title>
+<!--
+  MOCKUP ESTÁTICO (Uma/UX · 10/12/2026) — para aprovação do Marcos antes do Dex.
+  Não é código de produção. Dados fictícios. Base: docs/arquitetura/controle-patio-diario.md
+  Tokens copiados de src/app/globals.css (light + dark). Padrões de src/components/mesa/comum.tsx
+  (BOTAO_PRIMARIO / BOTAO_SECUNDARIO, FaixaErro, Carregando) e da tabela do Estoque (text-[13px], th 10px uppercase).
+-->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config = { darkMode: 'class' }</script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --brand-50:#EFF4FB; --brand-100:#DBE5F2; --brand-200:#B7CBE5; --brand-300:#8FAFD4; --brand-400:#6792C2;
+    --brand-500:#4476B0; --brand-600:#2F5E96; --brand-700:#234876; --brand-800:#18345A; --brand-900:#0F2542;
+    --bg-app:#F6F8FC; --bg-surface:#FFFFFF; --bg-muted:#F1F4FA;
+    --text-strong:#0F172A; --text-body:#334155; --text-muted:#64748B; --text-subtle:#94A3B8;
+    --border-soft:#E2E8F0; --border-base:#CBD5E1;
+    /* Novos (propostos) — células editáveis estilo Excel e marcações */
+    --cell-edit:#FFF7D6;        /* amarelo claro do Excel atual */
+    --cell-edit-hover:#FFEFB0;
+    --mudou:#2F5E96;            /* marcador "mudou desde ontem" = brand-600 */
+    --mudou-bg:#E6EEF9;
+    --conflito-bg:#FFEDD5; --conflito-bd:#EA580C; --conflito-tx:#9A3412;
+    --aviso-tx:#B45309;
+    --erro-tx:#B91C1C;
+  }
+  .dark {
+    color-scheme: dark;
+    --bg-app:#0A0E16; --bg-surface:#111827; --bg-muted:#1F2937;
+    --text-strong:#F1F5F9; --text-body:#CBD5E1; --text-muted:#94A3B8; --text-subtle:#64748B;
+    --border-soft:#1F2937; --border-base:#334155;
+    --cell-edit:#2A2410;  --cell-edit-hover:#3A3214;
+    --mudou:#6792C2; --mudou-bg:#14243B;
+    --conflito-bg:#431407; --conflito-bd:#F97316; --conflito-tx:#FDBA74;
+    --aviso-tx:#FBBF24;
+    --erro-tx:#F87171;
+  }
+  html, body { background: var(--bg-app); color: var(--text-body); }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-base); border-radius: 999px; }
+
+  /* Grade */
+  .grade { border-collapse: separate; border-spacing: 0; }
+  .grade th { position: sticky; top: 0; z-index: 20; background: var(--bg-muted); }
+  .grade thead tr.grupo th { top: 0; }
+  .grade thead tr.cols th { top: 22px; }
+  .grade td, .grade th { border-bottom: 1px solid var(--border-soft); }
+  .grade .col-placa { position: sticky; left: 0; z-index: 10; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-soft); }
+  .grade th.col-placa { z-index: 30; background: var(--bg-muted); }
+  .grade tbody tr:hover td { background-color: color-mix(in srgb, var(--bg-muted) 70%, transparent); }
+  .grade tbody tr:hover td.col-placa { background: var(--bg-muted); }
+  .grade tbody tr.sel td { background-color: color-mix(in srgb, var(--brand-500) 10%, var(--bg-surface)); }
+
+  /* Célula editável */
+  td.ed { background: var(--cell-edit) !important; padding: 0 !important; position: relative; }
+  td.ed:hover { background: var(--cell-edit-hover) !important; }
+  td.ed input, td.ed textarea {
+    width: 100%; height: 30px; background: transparent; border: 0; outline: none;
+    padding: 0 8px; font: inherit; color: var(--text-strong); text-align: right;
+  }
+  td.ed.obs input { text-align: left; }
+  td.ed input:focus { box-shadow: inset 0 0 0 2px var(--brand-500); background: var(--bg-surface); }
+  td.ed input::placeholder { color: var(--text-subtle); }
+
+  /* Mudou desde o corte: barra à esquerda + ponto */
+  .mudou { box-shadow: inset 3px 0 0 var(--mudou); }
+  td.mudou:not(.ed) { background: var(--mudou-bg) !important; }
+  .mudou::after { content:''; position:absolute; top:3px; right:3px; width:6px; height:6px; border-radius:999px; background: var(--mudou); }
+  td { position: relative; }
+
+  /* Conflito */
+  td.conflito { background: var(--conflito-bg) !important; box-shadow: inset 0 0 0 2px var(--conflito-bd); }
+  td.conflito input { color: var(--conflito-tx); font-weight: 600; }
+  /* Aviso */
+  td.aviso input { color: var(--aviso-tx); font-weight: 600; }
+  td.erro { box-shadow: inset 0 0 0 2px var(--erro-tx); }
+
+  /* Tooltip acessível (hover e foco) */
+  [data-tip] { position: relative; }
+  [data-tip]:hover > .tip, [data-tip]:focus-within > .tip, [data-tip]:focus > .tip { display:block; }
+  .tip {
+    display:none; position:absolute; z-index:60; top: calc(100% + 4px); right: 0; min-width: 220px; max-width: 300px;
+    background: var(--text-strong); color: var(--bg-surface); font-size: 11px; line-height: 1.35; text-align: left;
+    padding: 6px 8px; border-radius: 6px; box-shadow: 0 12px 24px -8px rgba(0,0,0,.35); white-space: normal; font-weight: 400;
+  }
+  .popover {
+    position:absolute; z-index:55; top: calc(100% + 2px); right: 0; width: 290px; text-align:left;
+    background: var(--bg-surface); border: 1px solid var(--conflito-bd); border-radius: 8px; padding: 10px;
+    box-shadow: 0 12px 24px -8px rgba(0,0,0,.35); font-size: 12px; color: var(--text-body); white-space: normal;
+  }
+  [hidden] { display: none !important; }
+  button.sort { text-transform: inherit; letter-spacing: inherit; font-weight: inherit; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+  .skel { background: linear-gradient(90deg, var(--bg-muted) 0%, var(--border-soft) 50%, var(--bg-muted) 100%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 4px; }
+  @keyframes sk { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+  .drawer { transition: transform .2s ease; }
+  details > summary { list-style: none; cursor: pointer; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .chip[aria-pressed="true"] { background: var(--brand-700); color: #fff; border-color: var(--brand-700); }
+  .chip[aria-pressed="true"] .cnt { background: rgba(255,255,255,.2); color:#fff; }
+</style>
+</head>
+<body class="font-sans text-sm antialiased">
+
+<!-- Barra só do mockup -->
+<div class="sticky top-0 z-[70] flex flex-wrap items-center gap-2 border-b-2 border-dashed border-fuchsia-500 bg-fuchsia-50 px-4 py-1.5 text-xs text-fuchsia-900 dark:bg-fuchsia-950/60 dark:text-fuchsia-100">
+  <strong>MOCKUP</strong> (não é a tela real · dados fictícios) · Ver estado:
+  <button class="mk-estado rounded border border-fuchsia-400 px-2 py-0.5 font-semibold" data-estado="normal">Normal</button>
+  <button class="mk-estado rounded border border-fuchsia-400 px-2 py-0.5" data-estado="loading">Carregando</button>
+  <button class="mk-estado rounded border border-fuchsia-400 px-2 py-0.5" data-estado="vazio">Filtro sem resultado</button>
+  <button class="mk-estado rounded border border-fuchsia-400 px-2 py-0.5" data-estado="erro">Erro ao carregar</button>
+  <button class="mk-estado rounded border border-fuchsia-400 px-2 py-0.5" data-estado="atrasado">NBS atrasado</button>
+  <span class="mx-1">|</span>
+  <button id="mk-tema" class="rounded border border-fuchsia-400 px-2 py-0.5">Alternar claro/escuro</button>
+  <span class="ml-auto">Grade com 30 de 273 carros para ilustrar</span>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- Sidebar (só referência do AppShell existente) -->
+  <aside class="hidden w-56 shrink-0 flex-col border-r border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-4 lg:flex" aria-label="Menu principal (AppShell existente)">
+    <div class="mb-4 px-2 text-sm font-bold text-[var(--text-strong)]">Navesa Mesa</div>
+    <nav class="space-y-0.5 text-[13px]">
+      <p class="px-2 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">Estoque</p>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Veículos</a>
+      <p class="px-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">Repasses</p>
+      <a class="flex items-center rounded-md bg-[var(--bg-muted)] px-2 py-1.5 font-medium text-[var(--text-strong)]">Mesa de precificação</a>
+      <a class="block rounded-md px-2 py-1.5 text-[var(--text-muted)]">Conferência Auto Avaliar</a>
+    </nav>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+    <!-- PageHeader (componente existente) -->
+    <header class="border-b border-[var(--border-soft)] bg-[var(--bg-surface)] px-6 pt-4">
+      <!-- Abas da Mesa (proposta da Aria §4: aba ao lado de Rodadas) -->
+      <nav aria-label="Mesa" class="mb-3 flex gap-4 text-[13px]">
+        <a class="pb-1 text-[var(--text-muted)] hover:text-[var(--text-strong)]" href="#">Rodadas</a>
+        <a class="border-b-2 border-[var(--brand-600)] pb-1 font-semibold text-[var(--text-strong)]" aria-current="page" href="#">Controle do pátio</a>
+      </nav>
+      <div class="flex flex-wrap items-start justify-between gap-3 pb-4">
+        <div>
+          <h1 class="text-xl font-bold text-[var(--text-strong)]">Controle do Pátio Aeroporto</h1>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+            <span id="selo-nbs" class="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-muted)] px-2.5 py-0.5 text-xs" data-tip tabindex="0">
+              <i data-lucide="refresh-cw" class="h-3 w-3"></i> NBS atualizado às <strong class="text-[var(--text-strong)]">14:00</strong>
+              <span class="tip">Custos, entradas e saídas chegam do NBS a cada 2 h. Próxima atualização prevista: 16:00. Valores digitados aqui aparecem para a outra pessoa na hora.</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-muted)] px-2.5 py-0.5 text-xs" data-tip tabindex="0">
+              <i data-lucide="file-spreadsheet" class="h-3 w-3"></i> Avaliações AA de <strong class="text-[var(--text-strong)]">10/12 08:41</strong>
+              <span class="tip">Último XLS do Auto Avaliar importado. Fica amarelo se passar de 1 dia sem importar.</span>
+            </span>
+            <span class="text-[var(--text-muted)] tabular-nums">
+              <strong class="text-[var(--text-strong)]">273</strong> carros ·
+              <strong class="text-[var(--text-strong)]">241</strong> com FIPE ·
+              <button class="font-semibold text-amber-700 underline decoration-dotted underline-offset-2 dark:text-amber-400" data-atalho="semMin">58 sem Mínimo</button>
+            </span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="mr-1 hidden items-center gap-1.5 text-xs text-[var(--text-muted)] md:inline-flex" title="Quem está com a tela aberta agora">
+            <span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true"></span> Ana também está aqui
+          </span>
+          <button class="inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]" id="btn-import">
+            <i data-lucide="upload" class="h-4 w-4"></i> Importar Auto Avaliar (XLS)
+          </button>
+          <button class="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)]">
+            <i data-lucide="download" class="h-4 w-4"></i> Exportar Excel
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="space-y-4 px-6 py-5">
+
+      <!-- Faixas de estado (erro / atrasado) -->
+      <div id="faixa-erro" hidden role="alert" class="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+        <i data-lucide="alert-circle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <span class="flex-1">Não consegui carregar o pátio (sem conexão com o banco). Nada que você digitou foi perdido: as células não salvas ficam marcadas.</span>
+        <button class="shrink-0 font-semibold underline">Tentar de novo</button>
+      </div>
+      <div id="faixa-atrasado" hidden role="status" class="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <i data-lucide="clock-alert" class="mt-0.5 h-4 w-4 shrink-0"></i>
+        <span class="flex-1"><strong>O NBS não atualiza desde 08:00</strong> (deveria ter vindo às 10:00, 12:00 e 14:00). Custos, entradas e saídas podem estar velhos. Edição de valores continua funcionando.</span>
+      </div>
+
+      <!-- O QUE MUDOU -->
+      <details id="mudou" open class="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <summary class="flex flex-wrap items-center gap-3 px-4 py-2.5">
+          <i data-lucide="chevron-right" class="chev h-4 w-4 text-[var(--text-muted)] transition-transform"></i>
+          <span class="text-sm font-semibold text-[var(--text-strong)]">O que mudou</span>
+          <span class="text-xs text-[var(--text-muted)]">desde ontem 00:00 (09/12)</span>
+          <!-- resumo de 1 linha visível mesmo recolhido -->
+          <span class="flex flex-wrap gap-x-3 text-xs tabular-nums text-[var(--text-body)]">
+            <span><strong class="text-emerald-700 dark:text-emerald-400">3</strong> entraram</span>
+            <span><strong class="text-[var(--text-strong)]">2</strong> saíram</span>
+            <span><strong class="text-red-700 dark:text-red-400">5</strong> custos subiram</span>
+            <span><strong class="text-[var(--mudou)]">12</strong> valores alterados</span>
+          </span>
+          <span class="ml-auto inline-flex rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-0.5 text-xs" role="group" aria-label="Período" onclick="event.preventDefault()">
+            <button class="rounded-md px-2 py-0.5 text-[var(--text-muted)]">Hoje</button>
+            <button class="rounded-md bg-[var(--bg-muted)] px-2 py-0.5 font-semibold text-[var(--text-strong)]" aria-pressed="true">Desde ontem</button>
+            <button class="rounded-md px-2 py-0.5 text-[var(--text-muted)]">7 dias</button>
+          </span>
+        </summary>
+        <div class="grid gap-px border-t border-[var(--border-soft)] bg-[var(--border-soft)] md:grid-cols-2 xl:grid-cols-4">
+          <!-- Entraram -->
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-body)] hover:text-[var(--brand-600)]" data-placas="RTE4F21,SBA9C03,QXR2H77">
+              <i data-lucide="log-in" class="h-3.5 w-3.5 text-emerald-600"></i> Entraram (3) <span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span>
+            </button>
+            <ul class="space-y-1 text-xs">
+              <li><button class="feed-linha" data-placa="RTE4F21"><span class="font-mono font-semibold text-[var(--text-strong)]">RTE4F21</span> · Ranger XLS 2.2 · <span class="text-[var(--text-muted)]">hoje 14:00</span></button></li>
+              <li><button class="feed-linha" data-placa="SBA9C03"><span class="font-mono font-semibold text-[var(--text-strong)]">SBA9C03</span> · Territory Titanium · <span class="text-[var(--text-muted)]">hoje 10:00</span></button></li>
+              <li><button class="feed-linha" data-placa="QXR2H77"><span class="font-mono font-semibold text-[var(--text-strong)]">QXR2H77</span> · Onix LT 1.0 · <span class="text-[var(--text-muted)]">ontem 16:00</span></button></li>
+            </ul>
+          </section>
+          <!-- Saíram -->
+          <section class="bg-[var(--bg-surface)] p-3">
+            <a href="#saidas" class="mb-2 flex w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-body)] hover:text-[var(--brand-600)]">
+              <i data-lucide="log-out" class="h-3.5 w-3.5 text-[var(--text-muted)]"></i> Saíram (2) <span class="ml-auto font-normal normal-case text-[var(--brand-600)]">ver ›</span>
+            </a>
+            <ul class="space-y-1 text-xs">
+              <li><span class="font-mono font-semibold text-[var(--text-strong)]">PQM7J12</span> · Ka SE 1.0 · vendido · <span class="text-[var(--text-muted)]">hoje 12:00</span></li>
+              <li><span class="font-mono font-semibold text-[var(--text-strong)]">OGB3D45</span> · EcoSport FreeStyle · transferido p/ Matriz · <span class="text-[var(--text-muted)]">ontem 18:00</span></li>
+            </ul>
+          </section>
+          <!-- Custos subiram -->
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-body)] hover:text-[var(--brand-600)]" data-placas="RBN2B89,QWE8A11,PZK5G60,RHT1E02,QAL4M90">
+              <i data-lucide="trending-up" class="h-3.5 w-3.5 text-red-600"></i> Custos subiram (5) <span class="ml-1 font-normal normal-case tabular-nums text-[var(--text-muted)]">+R$ 4.320</span><span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span>
+            </button>
+            <ul class="space-y-1 text-xs tabular-nums">
+              <li><button class="feed-linha" data-placa="RBN2B89">Funilaria <strong class="text-red-700 dark:text-red-400">+R$ 1.200</strong> · <span class="font-mono font-semibold text-[var(--text-strong)]">RBN2B89</span> · <span class="text-[var(--text-muted)]">14:00</span></button></li>
+              <li><button class="feed-linha" data-placa="QWE8A11">Revisões <strong class="text-red-700 dark:text-red-400">+R$ 850</strong> · <span class="font-mono font-semibold text-[var(--text-strong)]">QWE8A11</span> · <span class="text-[var(--text-muted)]">12:00</span></button></li>
+              <li><button class="feed-linha" data-placa="PZK5G60">Acessórios <strong class="text-red-700 dark:text-red-400">+R$ 1.090</strong> · <span class="font-mono font-semibold text-[var(--text-strong)]">PZK5G60</span> · <span class="text-[var(--text-muted)]">10:00</span></button></li>
+              <li><button class="feed-linha" data-placa="RHT1E02">Despesas gerais <strong class="text-red-700 dark:text-red-400">+R$ 680</strong> · <span class="font-mono font-semibold text-[var(--text-strong)]">RHT1E02</span> · <span class="text-[var(--text-muted)]">ontem 16:00</span></button></li>
+              <li class="text-[var(--text-muted)]">+1 carro…</li>
+            </ul>
+          </section>
+          <!-- Valores alterados -->
+          <section class="bg-[var(--bg-surface)] p-3">
+            <button class="feed-filtro mb-2 flex w-full items-center gap-2 text-left text-xs font-semibold uppercase tracking-wide text-[var(--text-body)] hover:text-[var(--brand-600)]" data-placas="RBN2B89,QJS6K33,PTA0L58,RKV7N14,QDD3P81">
+              <i data-lucide="pencil" class="h-3.5 w-3.5 text-[var(--mudou)]"></i> Valores alterados (12) <span class="ml-auto font-normal normal-case text-[var(--brand-600)]">filtrar ›</span>
+            </button>
+            <ul class="space-y-1 text-xs tabular-nums">
+              <li><button class="feed-linha" data-placa="RBN2B89"><strong>Ana</strong> · Mínimo 152.000 → 151.000 · <span class="font-mono font-semibold text-[var(--text-strong)]">RBN2B89</span> · <span class="text-[var(--text-muted)]">14:02</span></button></li>
+              <li><button class="feed-linha" data-placa="QJS6K33"><strong>Você</strong> · Compre já 178.500 → 177.900 · <span class="font-mono font-semibold text-[var(--text-strong)]">QJS6K33</span> · <span class="text-[var(--text-muted)]">11:47</span></button></li>
+              <li><button class="feed-linha" data-placa="PTA0L58"><strong>Ana</strong> · Webmotors — → 64.990 · <span class="font-mono font-semibold text-[var(--text-strong)]">PTA0L58</span> · <span class="text-[var(--text-muted)]">10:15</span></button></li>
+              <li><button class="feed-linha" data-placa="RKV7N14"><strong>Você</strong> · Observação "revisar pneus" · <span class="font-mono font-semibold text-[var(--text-strong)]">RKV7N14</span> · <span class="text-[var(--text-muted)]">ontem 17:30</span></button></li>
+              <li class="text-[var(--text-muted)]">+8 alterações…</li>
+            </ul>
+          </section>
+        </div>
+      </details>
+
+      <!-- Barra de busca + filtros rápidos -->
+      <div class="flex flex-wrap items-center gap-2" role="search">
+        <label class="relative">
+          <span class="sr-only">Buscar por placa ou modelo</span>
+          <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[var(--text-subtle)]"></i>
+          <input id="busca" type="search" placeholder="Placa ou modelo  ( / )" class="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-1.5 pl-8 pr-2 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-subtle)] focus:border-[var(--brand-500)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-500)]/30">
+        </label>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filtros rápidos">
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="semMin">Sem Mínimo <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">58</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="semFipe">Sem FIPE <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">32</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="mudou">Mudou desde ontem <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">19</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="nbs">Custo NBS <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">47</span></button>
+          <button class="chip inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium" aria-pressed="false" data-f="aviso">Com aviso <span class="cnt rounded-full bg-[var(--bg-muted)] px-1.5 tabular-nums">6</span></button>
+        </div>
+        <span id="filtro-feed" hidden class="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand-500)] bg-[var(--brand-50)] px-2.5 py-1 text-xs font-medium text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
+          <span id="filtro-feed-txt"></span>
+          <button id="filtro-feed-x" aria-label="Remover filtro do resumo" class="rounded p-0.5 hover:bg-black/10"><i data-lucide="x" class="h-3 w-3"></i></button>
+        </span>
+        <span class="ml-auto text-xs text-[var(--text-muted)] tabular-nums" id="contagem" aria-live="polite"></span>
+      </div>
+
+      <!-- Legenda curta -->
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--text-muted)]">
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-[var(--border-base)]" style="background:var(--cell-edit)"></span> editável (salva ao sair da célula)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm" style="background:var(--mudou-bg); box-shadow: inset 3px 0 0 var(--mudou)"></span> mudou desde ontem (passe o mouse)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm" style="background:var(--conflito-bg); box-shadow: inset 0 0 0 2px var(--conflito-bd)"></span> conflito com a outra pessoa</span>
+        <span class="inline-flex items-center gap-1.5"><i data-lucide="alert-triangle" class="h-3 w-3 text-amber-600"></i> aviso (salvou, mas confira)</span>
+        <span>Enter = salva e desce · Tab = próxima · Esc = desfaz</span>
+      </div>
+
+      <!-- GRADE -->
+      <div class="overflow-hidden rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <div id="grade-wrap" class="max-h-[calc(100vh-220px)] overflow-auto">
+          <table class="grade w-full text-[13px]" aria-label="Carros no pátio Aeroporto" aria-describedby="contagem">
+            <thead>
+              <tr class="grupo text-[10px] uppercase tracking-wide">
+                <th class="col-placa h-[22px] px-2 text-left font-semibold text-[var(--text-subtle)]" scope="col"></th>
+                <th colspan="5" class="px-2 text-left font-semibold text-[var(--text-subtle)]">Carro</th>
+                <th colspan="4" class="border-l border-[var(--border-soft)] px-2 text-left font-semibold text-[var(--text-subtle)]">Calculado · NBS / FIPE / AA (R$)</th>
+                <th colspan="4" class="border-l border-[var(--border-soft)] px-2 text-left font-semibold text-amber-700 dark:text-amber-400">Decisão da mesa · editável (R$)</th>
+              </tr>
+              <tr class="cols text-[10px] uppercase tracking-wide">
+                <th scope="col" class="col-placa px-2 py-1.5 text-left font-semibold text-[var(--text-body)]">Placa</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold text-[var(--text-body)]">Loja</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold text-[var(--text-body)]">Modelo</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold text-[var(--text-body)] whitespace-nowrap">Ano/Mod</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-[var(--text-body)]"><button class="sort" data-k="km">KM</button></th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-[var(--text-body)] whitespace-nowrap" aria-sort="descending"><button class="sort inline-flex items-center gap-0.5" data-k="dias">Dias <i data-lucide="arrow-down" class="h-3 w-3"></i></button></th>
+                <th scope="col" class="border-l border-[var(--border-soft)] px-2 py-1.5 text-right font-semibold text-[var(--text-body)]"><button class="sort" data-k="fipe">FIPE</button></th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-[var(--text-body)] whitespace-nowrap" title="Custo real sem valoriza">Custo real</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-[var(--text-body)]">Valoriza</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-[var(--text-body)] whitespace-nowrap" title="Custo total sem Forplan"><button class="sort" data-k="ct">Custo total</button></th>
+                <th scope="col" class="border-l border-[var(--border-soft)] px-2 py-1.5 text-right font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">Mínimo ✎</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">Compre já ✎</th>
+                <th scope="col" class="px-2 py-1.5 text-right font-semibold text-amber-800 dark:text-amber-300 whitespace-nowrap">Webmotors ✎</th>
+                <th scope="col" class="px-2 py-1.5 text-left font-semibold text-amber-800 dark:text-amber-300">Observação ✎</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <!-- Empty -->
+          <div id="vazio" hidden class="m-6 rounded-lg border border-dashed border-[var(--border-base)] p-10 text-center">
+            <i data-lucide="search-x" class="mx-auto h-8 w-8 text-[var(--text-subtle)]"></i>
+            <p class="mt-2 font-medium text-[var(--text-strong)]">Nenhum carro com esses filtros</p>
+            <p class="text-sm text-[var(--text-muted)]">Busca "<span class="font-mono">XYZ9</span>" + "Sem FIPE". O carro pode ter saído do pátio: veja "Saíram do pátio" abaixo.</p>
+            <button class="mt-3 inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--bg-muted)]">Limpar filtros</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between border-t border-[var(--border-soft)] px-3 py-2 text-[11px] text-[var(--text-muted)]">
+          <span>Linhas de 30 px, cabeçalho e coluna Placa fixos. Todas as 273 linhas na mesma página (sem paginação; rolagem virtualizada).</span>
+          <span class="inline-flex items-center gap-1.5" id="status-salvar" aria-live="polite"><i data-lucide="check" class="h-3 w-3 text-emerald-600"></i> Tudo salvo</span>
+        </div>
+      </div>
+
+      <!-- SAÍRAM -->
+      <details id="saidas" class="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)]">
+        <summary class="flex items-center gap-2 px-4 py-2.5">
+          <i data-lucide="chevron-right" class="chev h-4 w-4 text-[var(--text-muted)] transition-transform"></i>
+          <span class="text-sm font-semibold text-[var(--text-strong)]">Saíram do pátio</span>
+          <span class="text-xs text-[var(--text-muted)]">últimos 7 dias · 9 carros · valores ficam guardados se o carro voltar</span>
+        </summary>
+        <div class="overflow-x-auto border-t border-[var(--border-soft)]">
+          <table class="w-full text-[13px]">
+            <thead class="bg-[var(--bg-muted)] text-[10px] uppercase tracking-wide text-[var(--text-body)]">
+              <tr><th class="px-3 py-1.5 text-left">Placa</th><th class="px-2 text-left">Modelo</th><th class="px-2 text-left">Saiu</th><th class="px-2 text-left">Motivo (NBS)</th><th class="px-2 text-right">Dias no pátio</th><th class="px-2 text-right">Custo total</th><th class="px-2 text-right">Último Mínimo</th><th class="px-2 text-right">Último Compre já</th></tr>
+            </thead>
+            <tbody class="tabular-nums text-[var(--text-body)]">
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold"><button class="abre-hist underline decoration-dotted" data-placa="PQM7J12">PQM7J12</button></td><td class="px-2">Ka SE 1.0 2019</td><td class="px-2">hoje 12:00</td><td class="px-2">Vendido</td><td class="px-2 text-right">74</td><td class="px-2 text-right">41.280</td><td class="px-2 text-right">44.000</td><td class="px-2 text-right">46.500</td></tr>
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold">OGB3D45</td><td class="px-2">EcoSport FreeStyle 1.5 2020</td><td class="px-2">ontem 18:00</td><td class="px-2">Transferido p/ Matriz</td><td class="px-2 text-right">112</td><td class="px-2 text-right">63.900</td><td class="px-2 text-right">66.000</td><td class="px-2 text-right">68.900</td></tr>
+              <tr class="border-t border-[var(--border-soft)]"><td class="px-3 py-1.5 font-mono font-semibold">RMC8V22</td><td class="px-2">HB20 Comfort 1.0 2021</td><td class="px-2">08/12 16:00</td><td class="px-2">Vendido</td><td class="px-2 text-right">38</td><td class="px-2 text-right">58.410</td><td class="px-2 text-right">61.000</td><td class="px-2 text-right">—</td></tr>
+              <tr class="border-t border-[var(--border-soft)] text-[var(--text-muted)]"><td class="px-3 py-1.5" colspan="8">+6 carros (05/12 a 07/12)…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </main>
+</div>
+
+<!-- PAINEL LATERAL: histórico do carro -->
+<div id="overlay" hidden class="fixed inset-0 z-[80] bg-black/40"></div>
+<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-titulo" class="drawer fixed inset-y-0 right-0 z-[90] flex w-full max-w-[440px] translate-x-full flex-col border-l border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+  <div class="flex items-start gap-3 border-b border-[var(--border-soft)] px-5 py-4">
+    <div class="min-w-0 flex-1">
+      <h2 id="dr-titulo" class="font-mono text-lg font-bold text-[var(--text-strong)]">RBN2B89</h2>
+      <p id="dr-sub" class="text-xs text-[var(--text-muted)]">Ranger XLT 3.2 2021/2022 · Aeroporto · 96 dias no pátio · chassi …A41872</p>
+    </div>
+    <button id="dr-fechar" class="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar histórico (Esc)"><i data-lucide="x" class="h-5 w-5"></i></button>
+  </div>
+  <!-- resumo atual -->
+  <dl class="grid grid-cols-3 gap-px border-b border-[var(--border-soft)] bg-[var(--border-soft)] text-xs tabular-nums">
+    <div class="bg-[var(--bg-surface)] px-4 py-2"><dt class="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Custo total</dt><dd class="text-sm font-semibold text-[var(--text-strong)]" id="dr-ct">148.920</dd></div>
+    <div class="bg-[var(--bg-surface)] px-4 py-2"><dt class="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Mínimo</dt><dd class="text-sm font-semibold text-[var(--text-strong)]" id="dr-min">151.000</dd></div>
+    <div class="bg-[var(--bg-surface)] px-4 py-2"><dt class="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Compre já</dt><dd class="text-sm font-semibold text-[var(--text-strong)]" id="dr-cj">158.900</dd></div>
+  </dl>
+  <div class="flex gap-1.5 border-b border-[var(--border-soft)] px-5 py-2 text-xs" role="group" aria-label="Filtrar eventos">
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="true">Tudo</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">Custos</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">Valores da mesa</button>
+    <button class="chip rounded-full border border-[var(--border-base)] px-2.5 py-0.5" aria-pressed="false">FIPE / AA</button>
+  </div>
+  <ol id="dr-lista" class="flex-1 overflow-y-auto px-5 py-4 text-[13px]"></ol>
+  <div class="border-t border-[var(--border-soft)] px-5 py-3 text-[11px] text-[var(--text-muted)]">
+    Eventos do NBS chegam a cada 2 h; edições da mesa na hora. Histórico guardado desde a entrada do controle (10/12/2026).
+  </div>
+</aside>
+
+<!-- MODAL import AA (resumo antes de gravar) -->
+<div id="modal-aa" hidden class="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="aa-titulo">
+  <div class="w-full max-w-lg rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-2xl">
+    <div class="flex items-start justify-between border-b border-[var(--border-soft)] px-5 py-4">
+      <div>
+        <h2 id="aa-titulo" class="text-lg font-bold text-[var(--text-strong)]">Importar avaliações do Auto Avaliar</h2>
+        <p class="text-xs text-[var(--text-muted)]">relatorio_avaliacoes_10-12-2026.xls · lido, ainda não gravado</p>
+      </div>
+      <button class="fecha-aa rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]" aria-label="Fechar"><i data-lucide="x" class="h-5 w-5"></i></button>
+    </div>
+    <div class="space-y-3 px-5 py-4 text-sm">
+      <dl class="grid grid-cols-3 gap-2 text-center tabular-nums">
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Lidas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">1.284</dd></div>
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Novas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">37</dd></div>
+        <div class="rounded-lg bg-[var(--bg-muted)] p-2"><dt class="text-[10px] uppercase text-[var(--text-muted)]">Atualizadas</dt><dd class="text-xl font-bold text-[var(--text-strong)]">112</dd></div>
+      </dl>
+      <ul class="space-y-1.5 text-[13px]">
+        <li class="flex gap-2"><i data-lucide="car" class="mt-0.5 h-4 w-4 text-[var(--text-muted)]"></i> <span><strong>21 carros do pátio</strong> afetados</span></li>
+        <li class="flex gap-2"><i data-lucide="arrow-right-left" class="mt-0.5 h-4 w-4 text-[var(--brand-600)]"></i> <span><strong>6 carros</strong> passam a usar custo do AA em vez do NBS <button class="text-[var(--brand-600)] underline">ver placas</button></span></li>
+        <li class="flex gap-2"><i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 text-amber-600"></i> <span><strong>2 avaliações antigas</strong> (antes da entrada do carro − 60 dias) ignoradas</span></li>
+      </ul>
+      <p class="text-xs text-[var(--text-muted)]">Só entram ID, data, status, placa, valor avaliado e Top Dealer. Nome e CPF do cliente não são gravados.</p>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-[var(--border-soft)] px-5 py-3">
+      <button class="fecha-aa rounded-md border border-[var(--border-base)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--bg-muted)]">Cancelar</button>
+      <button class="fecha-aa rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)]">Gravar 149 avaliações</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Dados fictícios ----------
+// fonte: 'AA' | 'NBS'. fipe null = não confirmada. mud: campos alterados desde ontem {campo:{quem,hora,antes}}.
+const R = [
+ {p:'RBN2B89', loja:'Aeroporto', m:'Ranger XLT 3.2 4x4 Aut', a:'2021/2022', km:68420, d:96, fipe:162400, f:'AA', cr:138000, v:4000, ct:148920, min:151000, cj:158900, wm:164990, obs:'Funilaria porta tras. ok',
+   mud:{ct:{quem:'NBS',hora:'14:00',antes:'147.720 (Funilaria +1.200)'}, min:{quem:'Ana',hora:'14:02',antes:'52.000 → corrigido p/ 151.000'.replace('52.000 → corrigido p/ 151.000','152.000')}}},
+ {p:'QWE8A11', loja:'Matriz', m:'Territory Titanium 1.5', a:'2022/2023', km:41200, d:142, fipe:168900, f:'AA', cr:149500, v:5200, ct:158240, min:160000, cj:155000, wm:169900, obs:'', mud:{ct:{quem:'NBS',hora:'12:00',antes:'157.390 (Revisões +850)'}}, aviso:'cj'},
+ {p:'PZK5G60', loja:'Aeroporto', m:'Ka SE 1.0', a:'2020/2020', km:83110, d:131, fipe:null, f:'NBS', cr:39800, v:0, ct:44210, min:null, cj:null, wm:null, obs:'', mud:{ct:{quem:'NBS',hora:'10:00',antes:'43.120 (Acessórios +1.090)'}}},
+ {p:'QJS6K33', loja:'Bueno', m:'Bronco Sport Wildtrak', a:'2021/2022', km:52300, d:118, fipe:189500, f:'AA', cr:162000, v:6800, ct:171350, min:174000, cj:177900, wm:184900, obs:'', mud:{cj:{quem:'Você',hora:'11:47',antes:'78.500'.replace('78.500','178.500')}}},
+ {p:'RHT1E02', loja:'Aeroporto', m:'EcoSport SE 1.5 Aut', a:'2019/2020', km:71800, d:109, fipe:74300, f:'NBS', cr:61200, v:1800, ct:66440, min:68000, cj:71500, wm:74990, obs:'Cliente pediu test-drive sáb.', mud:{ct:{quem:'NBS',hora:'ontem 16:00',antes:'65.760 (Despesas gerais +680)'}}},
+ {p:'PTA0L58', loja:'Anápolis', m:'Fiesta Titanium 1.6', a:'2018/2019', km:64900, d:101, fipe:58100, f:'AA', cr:49000, v:2100, ct:53880, min:56000, cj:59900, wm:64990, obs:'', mud:{wm:{quem:'Ana',hora:'10:15',antes:'vazio'}}},
+ {p:'QAL4M90', loja:'Aeroporto', m:'Maverick Lariat Hybrid', a:'2022/2023', km:28700, d:94, fipe:214000, f:'AA', cr:188000, v:7500, ct:196210, min:199000, cj:205900, wm:212000, obs:'', mud:{}},
+ {p:'RKV7N14', loja:'Rio Verde', m:'Ranger Storm 3.2', a:'2020/2021', km:89500, d:88, fipe:146000, f:'NBS', cr:121500, v:3200, ct:129870, min:null, cj:null, wm:139900, obs:'Revisar pneus', mud:{obs:{quem:'Você',hora:'ontem 17:30',antes:'vazio'}}},
+ {p:'QDD3P81', loja:'Aeroporto', m:'Onix Plus Premier 1.0T', a:'2021/2022', km:47600, d:83, fipe:86200, f:'AA', cr:72000, v:2500, ct:76920, min:79000, cj:83900, wm:87900, obs:'', mud:{}, conflito:{campo:'min', quem:'Ana', hora:'14:06', val:'80.500', meu:'79.000'}},
+ {p:'PXL2R36', loja:'Matriz', m:'Ka Sedan SE Plus 1.5', a:'2019/2020', km:77300, d:79, fipe:null, f:'AA', cr:42800, v:1500, ct:46710, min:48000, cj:51900, wm:null, obs:'', mud:{}},
+ {p:'RAC5S09', loja:'Aeroporto', m:'Ranger XLS 2.2 Aut', a:'2020/2021', km:93200, d:77, fipe:128900, f:'AA', cr:109000, v:4100, ct:116350, min:118000, cj:123900, wm:126900, obs:'', mud:{}, voltou:'14/11'},
+ {p:'QGT9T44', loja:'Jataí', m:'Compass Longitude 2.0D', a:'2019/2020', km:102400, d:72, fipe:132600, f:'NBS', cr:116800, v:0, ct:122940, min:null, cj:null, wm:null, obs:'', mud:{}},
+ {p:'RLB6U71', loja:'Aeroporto', m:'Territory SEL 1.5', a:'2021/2021', km:58800, d:68, fipe:152300, f:'AA', cr:132000, v:4800, ct:139110, min:141000, cj:147900, wm:154900, obs:'', mud:{}},
+ {p:'PJF8W15', loja:'Bueno', m:'HB20S Platinum 1.0T', a:'2022/2022', km:39100, d:64, fipe:91800, f:'AA', cr:77500, v:2600, ct:82840, min:85000, cj:89900, wm:92900, obs:'', mud:{}},
+ {p:'QMN1X28', loja:'Aeroporto', m:'Ranger Limited 3.2', a:'2019/2019', km:121000, d:61, fipe:138700, f:'AA', cr:118500, v:3900, ct:124380, min:122000, cj:129900, wm:134900, obs:'Abaixo do custo: autorizado por diretoria', mud:{}, aviso:'custo'},
+ {p:'RCS3Y52', loja:'Anápolis', m:'Fiesta SE 1.6', a:'2017/2018', km:98700, d:57, fipe:null, f:'NBS', cr:38500, v:0, ct:41960, min:null, cj:null, wm:null, obs:'', mud:{}},
+ {p:'QPV7Z63', loja:'Aeroporto', m:'Bronco Sport Big Bend', a:'2022/2022', km:33400, d:52, fipe:171200, f:'AA', cr:148000, v:5900, ct:155620, min:158000, cj:164900, wm:169990, obs:'', mud:{}},
+ {p:'RFD0A87', loja:'Matriz', m:'T-Cross Highline 1.4 TSI', a:'2021/2021', km:61900, d:48, fipe:126800, f:'AA', cr:108000, v:3700, ct:114260, min:117000, cj:122900, wm:126900, obs:'', mud:{}, salvando:'cj'},
+ {p:'PNB4B33', loja:'Aeroporto', m:'Ka SE Plus 1.0', a:'2020/2021', km:54200, d:44, fipe:56900, f:'AA', cr:46800, v:1700, ct:50120, min:52000, cj:55900, wm:57990, obs:'', mud:{}, erroSalvar:'wm'},
+ {p:'QTU6C48', loja:'Rio Verde', m:'Ranger XLT 2.2 Aut', a:'2019/2020', km:110300, d:39, fipe:118400, f:'NBS', cr:99800, v:2200, ct:106570, min:109000, cj:114900, wm:null, obs:'', mud:{}},
+ {p:'RJW2D19', loja:'Aeroporto', m:'EcoSport Titanium 2.0', a:'2020/2021', km:49700, d:33, fipe:89300, f:'AA', cr:75000, v:2700, ct:79980, min:null, cj:null, wm:null, obs:'', mud:{}},
+ {p:'PDK9E74', loja:'Jataí', m:'Corolla XEi 2.0', a:'2020/2021', km:67100, d:27, fipe:121500, f:'AA', cr:104000, v:3600, ct:109410, min:112000, cj:117900, wm:121900, obs:'', mud:{}},
+ {p:'QYH3F85', loja:'Aeroporto', m:'Territory Titanium 1.5', a:'2023/2023', km:22900, d:21, fipe:null, f:'NBS', cr:168200, v:0, ct:172860, min:null, cj:null, wm:null, obs:'', mud:{}},
+ {p:'RPE5G06', loja:'Bueno', m:'Ka Sedan SE 1.5 Aut', a:'2021/2021', km:44800, d:16, fipe:66700, f:'AA', cr:55500, v:2000, ct:59330, min:61000, cj:64900, wm:67990, obs:'', mud:{}},
+ {p:'QXR2H77', loja:'Aeroporto', m:'Onix LT 1.0', a:'2020/2021', km:58200, d:1, fipe:69400, f:'AA', cr:58000, v:2200, ct:58000, min:null, cj:null, wm:null, obs:'', mud:{}, novo:'ontem 16:00'},
+ {p:'SBA9C03', loja:'Aeroporto', m:'Territory Titanium 1.5', a:'2022/2023', km:31800, d:0, fipe:null, f:'NBS', cr:154000, v:0, ct:154000, min:null, cj:null, wm:null, obs:'', mud:{}, novo:'hoje 10:00'},
+ {p:'RTE4F21', loja:'Matriz', m:'Ranger XLS 2.2', a:'2019/2019', km:118600, d:0, fipe:null, f:'NBS', cr:94000, v:0, ct:94000, min:null, cj:null, wm:null, obs:'', mud:{}, novo:'hoje 14:00'},
+ {p:'PLW1H40', loja:'Aeroporto', m:'Fiesta Hatch 1.6', a:'2016/2017', km:131200, d:153, fipe:41900, f:'AA', cr:33000, v:900, ct:37480, min:38500, cj:40900, wm:42990, obs:'Repasse se não sair até 20/12', mud:{}},
+ {p:'RGN8J27', loja:'Anápolis', m:'Ranger XLS 2.2 Aut', a:'2021/2022', km:76400, d:12, fipe:142800, f:'AA', cr:121000, v:4300, ct:127590, min:130000, cj:136900, wm:139990, obs:'', mud:{}},
+ {p:'QFR5K92', loja:'Aeroporto', m:'Maverick FX4 2.0T', a:'2022/2023', km:39800, d:7, fipe:198600, f:'AA', cr:176000, v:6900, ct:183420, min:null, cj:null, wm:null, obs:'', mud:{}},
+];
+// correções dos exemplos de "antes" (valores coerentes)
+R[0].mud.min.antes = '152.000'; R[3].mud.cj.antes = '178.500';
+
+const fmt = v => v == null ? '' : Math.round(v).toLocaleString('pt-BR');
+const ROTULO = {min:'Mínimo', cj:'Compre já', wm:'Webmotors', obs:'Observação', ct:'Custo total'};
+let filtros = new Set(), busca = '', feedPlacas = null, sortK = 'dias', sortDir = -1;
+
+function temAviso(r){ return (r.min!=null && r.cj!=null && r.cj < r.min) || (r.min!=null && r.min < r.ct); }
+function mudou(r){ return Object.keys(r.mud||{}).length>0 || r.novo; }
+
+function tipMudou(r,k){
+  const m = r.mud && r.mud[k]; if(!m) return '';
+  const quem = m.quem==='NBS' ? 'NBS (sync)' : m.quem==='Você' ? 'você' : m.quem;
+  return `<span class="tip">Alterado por <strong>${quem}</strong> às ${m.hora}<br>Antes: R$ ${m.antes}<br><em>Clique na placa para ver o histórico</em></span><span class="sr-only">(mudou desde ontem)</span>`;
+}
+
+function celEd(r,k){
+  const val = k==='obs' ? (r.obs||'') : fmt(r[k]);
+  const cls = ['ed', k==='obs'?'obs':'', 'whitespace-nowrap'];
+  let extra = '', label = `${ROTULO[k]} de ${r.p}`;
+  if (r.mud && r.mud[k]) cls.push('mudou');
+  // conflito
+  if (r.conflito && r.conflito.campo===k){
+    cls.push('conflito');
+    extra = `<div class="popover" role="alertdialog" aria-label="Conflito em ${ROTULO[k]} de ${r.p}">
+      <p class="flex items-start gap-1.5 font-medium" style="color:var(--conflito-tx)"><i data-lucide="users" class="mt-0.5 h-3.5 w-3.5 shrink-0"></i><span>${r.conflito.quem} mudou para <strong>R$ ${r.conflito.val}</strong> às ${r.conflito.hora}, enquanto você digitava.</span></p>
+      <p class="mt-1 text-[11px] text-[var(--text-muted)]">Seu valor (R$ ${r.conflito.meu}) ainda <strong>não</strong> foi salvo.</p>
+      <div class="mt-2 flex gap-1.5">
+        <button class="res-conf rounded-md bg-[var(--brand-700)] px-2.5 py-1 text-xs font-medium text-white hover:bg-[var(--brand-800)]" data-acao="meu" data-p="${r.p}">Manter o meu (${r.conflito.meu})</button>
+        <button class="res-conf rounded-md border border-[var(--border-base)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-muted)]" data-acao="dela" data-p="${r.p}">Usar o dela (${r.conflito.val})</button>
+      </div></div>`;
+    return `<td class="${cls.join(' ')}"><label class="sr-only" for="i-${r.p}-${k}">${label}</label><input id="i-${r.p}-${k}" value="${r.conflito.meu}" aria-invalid="true" aria-describedby="c-${r.p}">${extra}</td>`;
+  }
+  // aviso Compre já < Mínimo
+  let icone = '';
+  if (k==='cj' && r.min!=null && r.cj!=null && r.cj < r.min){
+    cls.push('aviso');
+    icone = `<span class="absolute left-1 top-[7px] text-amber-600" data-tip tabindex="0" aria-label="Aviso"><i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i><span class="tip" style="left:0;right:auto">Compre já (${fmt(r.cj)}) está <strong>abaixo do Mínimo</strong> (${fmt(r.min)}). Salvou, mas confira.</span></span>`;
+  }
+  if (k==='min' && r.min!=null && r.min < r.ct){
+    cls.push('aviso');
+    icone = `<span class="absolute left-1 top-[7px] text-amber-600" data-tip tabindex="0" aria-label="Aviso"><i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i><span class="tip" style="left:0;right:auto">Mínimo abaixo do custo total (${fmt(r.ct)}): prejuízo de R$ ${fmt(r.ct-r.min)}. Salvou, mas confira.</span></span>`;
+  }
+  // salvando / erro
+  if (r.salvando===k){ icone = `<span class="absolute left-1 top-[8px] text-[var(--text-muted)]" title="Salvando…"><i data-lucide="loader-2" class="h-3.5 w-3.5 animate-spin"></i><span class="sr-only">Salvando</span></span>`; }
+  if (r.erroSalvar===k){ cls.push('erro'); icone = `<span class="absolute left-1 top-[7px]" style="color:var(--erro-tx)" data-tip tabindex="0"><i data-lucide="cloud-off" class="h-3.5 w-3.5"></i><span class="tip" style="left:0;right:auto">Não salvou (sem conexão). Vou tentar de novo sozinho; o valor fica aqui até salvar. <u>Tentar agora</u></span></span>`; }
+  const tip = tipMudou(r,k);
+  const ph = k==='obs' ? '' : '—';
+  return `<td class="${cls.join(' ')}" ${tip?'data-tip':''}>${icone}<label class="sr-only" for="i-${r.p}-${k}">${label}</label><input id="i-${r.p}-${k}" data-p="${r.p}" data-k="${k}" value="${val}" placeholder="${ph}" ${k==='obs'?'maxlength="500"':'inputmode="decimal"'} ${k==='obs'&&r.obs?`title="${r.obs}"`:''}>${tip}</td>`;
+}
+
+function linha(r){
+  const selos = [];
+  if (r.novo) selos.push(`<span class="rounded-full bg-emerald-100 px-1.5 py-px text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title="Entrou no pátio ${r.novo}">novo</span>`);
+  if (r.voltou) selos.push(`<span class="rounded-full bg-violet-100 px-1.5 py-px text-[10px] font-semibold text-violet-800 dark:bg-violet-950/50 dark:text-violet-300" data-tip tabindex="0">voltou<span class="tip" style="left:0;right:auto">Saiu em 18/11 e voltou ao pátio hoje. Mínimo, Compre já e Webmotors são de <strong>${r.voltou}</strong>: confira antes de usar.</span></span>`);
+  const diasCor = r.d>=120 ? 'text-red-700 dark:text-red-400 font-semibold' : r.d>=90 ? 'text-amber-700 dark:text-amber-400 font-semibold' : '';
+  const ctMud = r.mud && r.mud.ct;
+  const fonte = r.f==='NBS'
+    ? `<span class="mr-1 rounded bg-slate-200 px-1 py-px text-[9px] font-semibold uppercase text-slate-700 dark:bg-slate-700 dark:text-slate-200" data-tip tabindex="0">custo NBS<span class="tip" style="left:0;right:auto">Sem avaliação válida no Auto Avaliar: custo vem do NBS (aquisição − valoriza). Importe o XLS do AA se a avaliação já existe.</span></span>`
+    : '';
+  return `<tr data-p="${r.p}" class="h-[30px]">
+    <td class="col-placa whitespace-nowrap px-2"><button class="abre-hist font-mono font-semibold text-[var(--text-strong)] underline decoration-[var(--border-base)] decoration-dotted underline-offset-2 hover:text-[var(--brand-600)]" data-placa="${r.p}" aria-label="Histórico de ${r.p}">${r.p}</button> ${selos.join(' ')}</td>
+    <td class="whitespace-nowrap px-2 text-xs text-[var(--text-muted)]">${r.loja}</td>
+    <td class="max-w-[190px] truncate px-2 text-[var(--text-strong)]" title="${r.m}">${r.m}</td>
+    <td class="whitespace-nowrap px-2 text-xs tabular-nums">${r.a}</td>
+    <td class="px-2 text-right text-xs tabular-nums">${fmt(r.km)}</td>
+    <td class="px-2 text-right tabular-nums ${diasCor}">${r.d}</td>
+    <td class="border-l border-[var(--border-soft)] px-2 text-right tabular-nums">${r.fipe==null?`<span class="sr-only">FIPE não confirmada</span><span aria-hidden="true" title="FIPE não confirmada" class="text-[var(--text-subtle)]"></span>`:fmt(r.fipe)}</td>
+    <td class="whitespace-nowrap px-2 text-right tabular-nums">${fonte}${fmt(r.cr)}</td>
+    <td class="px-2 text-right tabular-nums text-[var(--text-muted)]">${fmt(r.v)}</td>
+    <td class="px-2 text-right font-semibold tabular-nums text-[var(--text-strong)] ${ctMud?'mudou':''}" ${ctMud?'data-tip tabindex="0"':''}>${fmt(r.ct)}${ctMud?`<span class="tip">Custo subiu no NBS às ${r.mud.ct.hora}<br>Antes: R$ ${r.mud.ct.antes}</span><span class="sr-only">(mudou)</span>`:''}</td>
+    ${celEd(r,'min').replace('<td class="','<td class="border-l border-[var(--border-soft)] ')}
+    ${celEd(r,'cj')}
+    ${celEd(r,'wm')}
+    ${celEd(r,'obs').replace('<td class="','<td class="min-w-[200px] ')}
+  </tr>`;
+}
+
+function render(){
+  let rows = R.filter(r=>{
+    if (feedPlacas && !feedPlacas.includes(r.p)) return false;
+    if (busca && !(r.p.toLowerCase().includes(busca) || r.m.toLowerCase().includes(busca))) return false;
+    if (filtros.has('semMin') && r.min!=null) return false;
+    if (filtros.has('semFipe') && r.fipe!=null) return false;
+    if (filtros.has('mudou') && !mudou(r)) return false;
+    if (filtros.has('nbs') && r.f!=='NBS') return false;
+    if (filtros.has('aviso') && !temAviso(r) && !r.conflito) return false;
+    return true;
+  });
+  rows.sort((a,b)=> ((a[sortK]??-1)-(b[sortK]??-1))*sortDir);
+  document.getElementById('tbody').innerHTML = rows.map(linha).join('');
+  document.getElementById('vazio').hidden = rows.length>0;
+  document.getElementById('contagem').textContent = `Mostrando ${rows.length} de ${R.length} (no real: 273) · ordenado por ${sortK==='dias'?'dias parados':sortK} ${sortDir<0?'↓':'↑'}`;
+  lucide.createIcons();
+}
+
+// ---------- Interações ----------
+document.querySelectorAll('.chip[data-f]').forEach(b=>b.addEventListener('click',()=>{
+  const f=b.dataset.f; filtros.has(f)?filtros.delete(f):filtros.add(f);
+  b.setAttribute('aria-pressed', filtros.has(f)); render();
+}));
+document.querySelector('[data-atalho="semMin"]').addEventListener('click',()=>document.querySelector('.chip[data-f="semMin"]').click());
+document.getElementById('busca').addEventListener('input',e=>{busca=e.target.value.trim().toLowerCase(); render();});
+document.addEventListener('keydown',e=>{
+  if(e.key==='/' && document.activeElement.tagName!=='INPUT'){e.preventDefault();document.getElementById('busca').focus();}
+  if(e.key==='Escape') fecharDrawer();
+});
+document.querySelectorAll('.feed-filtro').forEach(b=>b.addEventListener('click',()=>{
+  feedPlacas = b.dataset.placas.split(',');
+  document.getElementById('filtro-feed').hidden=false;
+  document.getElementById('filtro-feed-txt').textContent = 'Do resumo: '+b.textContent.replace('filtrar ›','').trim();
+  render(); document.getElementById('grade-wrap').scrollIntoView({behavior:'smooth'});
+}));
+document.getElementById('filtro-feed-x').addEventListener('click',()=>{feedPlacas=null;document.getElementById('filtro-feed').hidden=true;render();});
+document.querySelectorAll('.feed-linha').forEach(b=>{
+  b.className='feed-linha text-left hover:underline';
+  b.addEventListener('click',()=>{
+    const tr=document.querySelector(`tr[data-p="${b.dataset.placa}"]`); if(!tr) return;
+    document.querySelectorAll('tr.sel').forEach(x=>x.classList.remove('sel'));
+    tr.classList.add('sel'); tr.scrollIntoView({block:'center',behavior:'smooth'});
+  });
+});
+document.querySelectorAll('.sort').forEach(b=>b.addEventListener('click',()=>{
+  const k=b.dataset.k; if(sortK===k) sortDir*=-1; else {sortK=k; sortDir=-1;} render();
+}));
+// Edição: Enter salva e desce; Esc desfaz; blur "salva"
+document.getElementById('tbody').addEventListener('keydown',e=>{
+  const i=e.target; if(i.tagName!=='INPUT') return;
+  if(e.key==='Escape'){ i.value=i.defaultValue; i.blur(); }
+  if(e.key==='Enter'){ e.preventDefault();
+    const td=i.closest('td'), tr=td.closest('tr'), idx=[...tr.children].indexOf(td);
+    const nx=tr.nextElementSibling; i.blur(); if(nx){ const n=nx.children[idx].querySelector('input'); n&&n.focus(); n&&n.select(); } }
+});
+document.getElementById('tbody').addEventListener('focusout',e=>{
+  const i=e.target; if(i.tagName!=='INPUT'||i.value===i.defaultValue) return;
+  const st=document.getElementById('status-salvar');
+  st.innerHTML='<i data-lucide="loader-2" class="h-3 w-3 animate-spin"></i> Salvando '+(ROTULO[i.dataset.k]||'')+' de '+(i.dataset.p||'')+'…'; lucide.createIcons();
+  setTimeout(()=>{ i.defaultValue=i.value; i.closest('td').classList.add('mudou');
+    st.innerHTML='<i data-lucide="check" class="h-3 w-3 text-emerald-600"></i> Salvo às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); lucide.createIcons(); },600);
+});
+document.getElementById('tbody').addEventListener('click',e=>{
+  const b=e.target.closest('.res-conf'); if(!b) return;
+  const r=R.find(x=>x.p===b.dataset.p);
+  r.min = Number((b.dataset.acao==='meu'?r.conflito.meu:r.conflito.val).replace('.',''));
+  r.mud.min={quem:b.dataset.acao==='meu'?'Você':'Ana',hora:'14:07',antes:b.dataset.acao==='meu'?r.conflito.val:'79.000'};
+  delete r.conflito; render();
+});
+
+// ---------- Painel de histórico ----------
+const HIST = {
+  RBN2B89: [
+    {d:'HOJE', itens:[
+      {h:'14:02', ic:'pencil', cor:'var(--mudou)', t:'<strong>Ana</strong> mudou <strong>Mínimo</strong>: 152.000 → <strong>151.000</strong>', s:'Custo total no momento: 148.920 · FIPE 162.400'},
+      {h:'14:00', ic:'wrench', cor:'#DC2626', t:'<strong>Funilaria +R$ 1.200</strong> · custo total 147.720 → <strong>148.920</strong>', s:'NBS (sync das 14:00)'},
+    ]},
+    {d:'ONTEM · 09/12', itens:[
+      {h:'16:31', ic:'pencil', cor:'var(--mudou)', t:'<strong>Você</strong> mudou <strong>Observação</strong>: — → "Funilaria porta tras. ok"', s:''},
+      {h:'10:00', ic:'badge-check', cor:'#059669', t:'<strong>FIPE confirmada</strong>: 162.400 (ref. 12/2026)', s:'Sync FIPE'},
+    ]},
+    {d:'05/12', itens:[
+      {h:'09:12', ic:'file-spreadsheet', cor:'var(--brand-500)', t:'<strong>Avaliação AA</strong> importada: avaliado 138.000 · Top Dealer 4.000', s:'Custo passou de NBS para AA · ID AA 88213'},
+      {h:'09:05', ic:'pencil', cor:'var(--mudou)', t:'<strong>Você</strong> preencheu Mínimo 152.000 · Compre já 158.900 · Webmotors 164.990', s:''},
+    ]},
+    {d:'05/09/2026', itens:[
+      {h:'08:00', ic:'log-in', cor:'#059669', t:'<strong>Entrou no pátio Aeroporto</strong> · custo de aquisição 142.000', s:'NBS'},
+    ]},
+  ]
+};
+function histGenerico(r){
+  return [
+    {d:'ÚLTIMOS EVENTOS', itens:[
+      ...(Object.entries(r.mud||{}).map(([k,m])=>({h:m.hora, ic:k==='ct'?'wrench':'pencil', cor:k==='ct'?'#DC2626':'var(--mudou)', t:`<strong>${m.quem}</strong> · ${ROTULO[k]} (antes ${m.antes})`, s:''}))),
+      r.voltou ? {h:'hoje 08:00', ic:'undo-2', cor:'#7C3AED', t:'<strong>Voltou ao pátio</strong> · valores da mesa de '+r.voltou+' mantidos', s:'Saiu em 18/11 (transferência)'} : null,
+      {h:r.novo||('há '+r.d+' dias'), ic:'log-in', cor:'#059669', t:'<strong>Entrou no pátio Aeroporto</strong>', s:'NBS'},
+    ].filter(Boolean)}
+  ];
+}
+function abrirDrawer(p){
+  const r = R.find(x=>x.p===p) || {p, m:'Ka SE 1.0', a:'2019', loja:'Aeroporto', d:74, ct:41280, min:44000, cj:46500, mud:{}};
+  document.getElementById('dr-titulo').textContent=p;
+  document.getElementById('dr-sub').textContent=`${r.m} ${r.a} · ${r.loja} · ${r.d} dias no pátio`;
+  document.getElementById('dr-ct').textContent=fmt(r.ct)||'—';
+  document.getElementById('dr-min').textContent=fmt(r.min)||'—';
+  document.getElementById('dr-cj').textContent=fmt(r.cj)||'—';
+  const grupos = HIST[p] || histGenerico(r);
+  document.getElementById('dr-lista').innerHTML = grupos.map(g=>`
+    <li class="mb-4"><p class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">${g.d}</p>
+      <ol class="relative space-y-3 border-l border-[var(--border-base)] pl-5">
+      ${g.itens.map(i=>`<li class="relative">
+        <span class="absolute -left-[29px] top-0 flex h-[18px] w-[18px] items-center justify-center rounded-full border border-[var(--border-base)] bg-[var(--bg-surface)]" style="color:${i.cor}" aria-hidden="true"><i data-lucide="${i.ic}" class="h-3 w-3"></i></span>
+        <p class="text-[var(--text-body)]"><span class="mr-1.5 text-xs tabular-nums text-[var(--text-muted)]">${i.h}</span>${i.t}</p>
+        ${i.s?`<p class="text-[11px] text-[var(--text-muted)]">${i.s}</p>`:''}
+      </li>`).join('')}
+      </ol></li>`).join('');
+  document.getElementById('overlay').hidden=false;
+  const d=document.getElementById('drawer'); d.classList.remove('translate-x-full');
+  lucide.createIcons(); document.getElementById('dr-fechar').focus();
+}
+function fecharDrawer(){ document.getElementById('overlay').hidden=true; document.getElementById('drawer').classList.add('translate-x-full'); }
+document.addEventListener('click',e=>{ const b=e.target.closest('.abre-hist'); if(b) abrirDrawer(b.dataset.placa); });
+document.getElementById('dr-fechar').addEventListener('click',fecharDrawer);
+document.getElementById('overlay').addEventListener('click',fecharDrawer);
+
+// Modal AA
+document.getElementById('btn-import').addEventListener('click',()=>{document.getElementById('modal-aa').hidden=false;});
+document.querySelectorAll('.fecha-aa').forEach(b=>b.addEventListener('click',()=>{document.getElementById('modal-aa').hidden=true;}));
+
+// ---------- Estados do mockup ----------
+function skeleton(){
+  document.getElementById('tbody').innerHTML = Array.from({length:12}).map(()=>`<tr class="h-[30px]">${Array.from({length:14}).map((_,i)=>`<td class="${i===0?'col-placa ':''}px-2"><div class="skel h-3 ${i===2?'w-32':'w-14'} ${i>4?'ml-auto':''}"></div></td>`).join('')}</tr>`).join('');
+  document.getElementById('contagem').textContent='Carregando 273 carros…';
+}
+document.querySelectorAll('.mk-estado').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.mk-estado').forEach(x=>x.classList.remove('font-semibold','bg-fuchsia-200','dark:bg-fuchsia-800'));
+  b.classList.add('font-semibold');
+  const e=b.dataset.estado;
+  document.getElementById('faixa-erro').hidden = e!=='erro';
+  document.getElementById('faixa-atrasado').hidden = e!=='atrasado';
+  const selo=document.getElementById('selo-nbs');
+  selo.className = e==='atrasado'
+    ? 'inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+    : 'inline-flex items-center gap-1.5 rounded-full border border-[var(--border-base)] bg-[var(--bg-muted)] px-2.5 py-0.5 text-xs';
+  selo.querySelector('strong').textContent = e==='atrasado' ? '08:00 (atrasado)' : '14:00';
+  if(e==='loading'){ skeleton(); document.getElementById('vazio').hidden=true; }
+  else if(e==='vazio'){ document.getElementById('tbody').innerHTML=''; document.getElementById('vazio').hidden=false; document.getElementById('contagem').textContent='0 de 273'; }
+  else if(e==='erro'){ document.getElementById('tbody').innerHTML=''; document.getElementById('vazio').hidden=true; document.getElementById('contagem').textContent=''; }
+  else render();
+  lucide.createIcons();
+}));
+document.getElementById('mk-tema').addEventListener('click',()=>document.documentElement.classList.toggle('dark'));
+
+render();
+</script>
+</body>
+</html>

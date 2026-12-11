@@ -104,8 +104,8 @@ describe("colunas-estoque (catálogo)", () => {
     assert.equal(getColuna("observacoes" as ColunaKey), undefined);
   });
 
-  it("tem exatamente 28 colunas (25 + custo_real/fipe/custo_detalhado_total)", () => {
-    assert.equal(COLUNAS_ESTOQUE.length, 28);
+  it("tem exatamente 33 colunas (25 + custo_real/fipe/custo_detalhado_total + 5 dos relatórios salvos)", () => {
+    assert.equal(COLUNAS_ESTOQUE.length, 33);
   });
 
   it("ordem canônica: valoriza/custo_real ficam entre valor_aquisicao e custo_total; fipe antes de preco_venda", () => {
@@ -233,6 +233,11 @@ describe("colunas-estoque (catálogo)", () => {
       valoriza: "custos",
       custo_real: "custos",
       custo_total: "custos",
+      custo_real_aa: "custos",
+      valoriza_aa: "custos",
+      custo_total_sem_forplan_aa: "custos",
+      fonte_custo: "custos",
+      fipe_confirmada: "venda_margem",
       custo_impostos: "custos_detalhados",
       custo_revisoes: "custos_detalhados",
       custo_forplan: "custos_detalhados",

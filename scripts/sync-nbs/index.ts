@@ -12,6 +12,7 @@ import {
 import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
 import { aplicarCustoTotalDoBanco, mapaCustoTotalPorChassi } from "./custo-total-fipe";
 import { selectAll } from "@/lib/data/supabase";
+import { purgarLixeiraUmaVezPorDia, registrarDiffEstoque } from "./relatorios-diff";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
 import { syncVeiculos } from "./sync-veiculos";
@@ -378,6 +379,17 @@ async function main() {
       await executarBlocoMarkupPiloto(conn, opcoesCustos.placaAlvo, snapshotIdAtual, opcoesCustos.markupPilotoLimite);
     }
 
+    // ─── DIFF DO ESTOQUE (relatórios salvos, migration 060) ──────────────────
+    // `estoque_registrar_diff` compara TUDO (veiculos_atual + FIPE confirmada + AA vigente) com
+    // estoque_estado; `p_origem` é só o rótulo dos eventos. Roda aqui, depois de gravar
+    // veículos/custos e ANTES do bloco FIPE, para que entradas/saídas/custos desta rodada saiam
+    // como 'nbs'; o que o bloco FIPE mudar sai no diff 'fipe' logo depois dele. (A 060 cita "fim
+    // de main()" — desvio consciente, só muda o rótulo.) Nunca derruba o sync: sem a 060, só avisa.
+    if (supabaseDisponivel() && filtroVeiculosPlausivel) {
+      const r = await registrarDiffEstoque(criarClienteSupabaseServiceRole(), "nbs");
+      (r.ok ? console.log : console.warn)(`  ${r.ok ? "" : "(aviso) "}${r.mensagem}`);
+    }
+
     // ─── FIPE ───────────────────────────────────────────────────────────────
     console.log("\n--- FIPE ---");
     const inicioFipe = new Date();
@@ -517,6 +529,12 @@ async function main() {
       );
     }
 
+    // Diff de novo depois do FIPE: mudanças de FIPE confirmada saem com origem 'fipe'.
+    if (supabaseDisponivel() && filtroVeiculosPlausivel && (linhasGravadasFipe ?? 0) > 0) {
+      const r = await registrarDiffEstoque(criarClienteSupabaseServiceRole(), "fipe");
+      (r.ok ? console.log : console.warn)(`  ${r.ok ? "" : "(aviso) "}${r.mensagem}`);
+    }
+
     // ─── RETENÇÃO DE SNAPSHOTS (migration 055) ──────────────────────────────
     // Só roda se ESTA rodada gravou snapshot novo: se o sync parar de gravar,
     // nada é podado. Falha aqui nunca derruba o sync (podarSnapshotsVeiculos não
@@ -542,6 +560,12 @@ async function main() {
         linhas_gravadas: poda.ok ? poda.linhasApagadas : null,
         erro_mensagem: poda.ok ? null : poda.erro,
       });
+    }
+
+    // Lixeira de relatórios salvos: apaga de vez os excluídos há > 30 dias, 1x por dia.
+    if (supabaseDisponivel()) {
+      const r = await purgarLixeiraUmaVezPorDia(criarClienteSupabaseServiceRole());
+      if (r) (r.ok ? console.log : console.warn)(`\n${r.ok ? "" : "(aviso) "}${r.mensagem}`);
     }
 
     if (!supabaseDisponivel()) {
