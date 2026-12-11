@@ -52,6 +52,7 @@ import {
 import {
   adicionarColunaBranco,
   colunasBrancoParaExportar,
+  definirFormatoColunaBranco,
   focoAposRemover,
   inserirColunaBrancoApos,
   LIMITE_COLUNAS_BRANCO,
@@ -77,6 +78,9 @@ import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { sugerirFormato } from "@/lib/relatorios/definicao";
+import type { FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
+import { SalvarComoRelatorio } from "@/components/relatorios/SalvarComoRelatorio";
 
 /** Gera um id estável pra uma nova linha de coluna em branco (só identidade de UI/React key). */
 function criarIdColunaBranco(): string {
@@ -94,6 +98,11 @@ export type ConfigurarRelatorioEstoqueModalProps = {
   filtroLoja: string;
   /** Período de entrada filtrado na tela ("01/12/2026 a 07/12/2026"), ou null; vai pra linha de meta. */
   periodoEntrada?: string | null;
+  /**
+   * Filtro da tela no formato salvável + o que não vai junto. Presente = o modal oferece
+   * "Salvar como relatório…" (relatórios salvos).
+   */
+  filtroSalvo?: { filtro: FiltroSalvo; naoSalvos: string[] };
 };
 
 const TEXTO_CONFIANCA_BAIXA =
@@ -152,6 +161,7 @@ export function ConfigurarRelatorioEstoqueModal({
   veiculos,
   filtroLoja,
   periodoEntrada,
+  filtroSalvo,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
   // Começa com tudo desmarcado (pedido do Marcos, 11/12/2026): ele monta
@@ -160,6 +170,7 @@ export function ConfigurarRelatorioEstoqueModal({
     "estoque:relatorioCustom:colunas",
     [],
   );
+  const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
 
   // Preferências antigas (2 checkboxes fixos) — só lidas, nunca mais escritas.
   // Servem de DEFAULT pra migração one-shot da nova lista abaixo (ver
@@ -269,6 +280,7 @@ export function ConfigurarRelatorioEstoqueModal({
     if (open) {
       setBusca("");
       setGruposExpandidos(gruposAbertosPorDefault());
+      setPasso("colunas");
     }
   }
 
@@ -407,9 +419,9 @@ export function ConfigurarRelatorioEstoqueModal({
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-[var(--text-strong)]">
-              Relatório de estoque customizado
+              {passo === "salvar" ? "Salvar como relatório" : "Relatório de estoque customizado"}
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]" hidden={passo === "salvar"}>
               Escolha as colunas. O arquivo já vem com filtro em todas as colunas. Exporta os{" "}
               {veiculos.length} veículo{veiculos.length === 1 ? "" : "s"} filtrado
               {veiculos.length === 1 ? "" : "s"}.
@@ -425,6 +437,18 @@ export function ConfigurarRelatorioEstoqueModal({
           </button>
         </div>
 
+        {passo === "salvar" && filtroSalvo ? (
+          <SalvarComoRelatorio
+            colunasCatalogo={colunasSel}
+            ordem={resolverOrdemParaExportacao(ordemReconciliada, colunasBranco)}
+            colunasBranco={colunasBranco}
+            filtroInicial={filtroSalvo.filtro}
+            naoSalvos={filtroSalvo.naoSalvos}
+            veiculosTela={veiculos}
+            onVoltar={() => setPasso("colunas")}
+          />
+        ) : (
+        <>
         <div className="flex-1 overflow-y-auto pr-1">
           <div className="sticky top-0 z-10 -mx-1 bg-[var(--bg-surface)] px-1 pb-2">
             <div className="relative">
@@ -534,6 +558,11 @@ export function ConfigurarRelatorioEstoqueModal({
             <h3 id="colunas-branco-heading" className="mb-2 text-sm font-semibold text-[var(--text-strong)]">
               Colunas em branco personalizadas ({colunasBranco.length}/{LIMITE_COLUNAS_BRANCO})
             </h3>
+            {filtroSalvo && (
+              <p className="mb-2 text-xs text-[var(--text-muted)]">
+                O tipo (Moeda/Número/Texto) só importa se você salvar como relatório: vira coluna preenchível na tela.
+              </p>
+            )}
 
             <div aria-live="polite" className="sr-only">
               {mensagemColunaBranco}
@@ -565,6 +594,23 @@ export function ConfigurarRelatorioEstoqueModal({
                         aria-label={`Nome da coluna em branco ${posicao}`}
                         className="w-full flex-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-body)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-700)]"
                       />
+                      {filtroSalvo && (
+                        <select
+                          value={coluna.formato ?? sugerirFormato(coluna.nome)}
+                          onChange={(e) =>
+                            setColunasBranco(
+                              definirFormatoColunaBranco(colunasBranco, coluna.id, e.target.value as "moeda" | "numero" | "texto"),
+                            )
+                          }
+                          aria-label={`Tipo da coluna ${nomeTrim || posicao} (se salvar como relatório)`}
+                          title="O tipo só importa se você salvar como relatório: vira coluna preenchível na tela."
+                          className="h-10 shrink-0 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 text-sm text-[var(--text-body)]"
+                        >
+                          <option value="moeda">Moeda</option>
+                          <option value="numero">Número</option>
+                          <option value="texto">Texto</option>
+                        </select>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleRemoverColunaBranco(coluna.id)}
@@ -688,6 +734,16 @@ export function ConfigurarRelatorioEstoqueModal({
           >
             Cancelar
           </button>
+          {filtroSalvo && (
+            <button
+              type="button"
+              onClick={() => setPasso("salvar")}
+              disabled={nenhumaColuna}
+              className="rounded-md border border-[var(--brand-700)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--brand-700)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
+            >
+              Salvar como relatório…
+            </button>
+          )}
           <button
             type="button"
             onClick={exportar}
@@ -698,6 +754,8 @@ export function ConfigurarRelatorioEstoqueModal({
             {exportando ? "Gerando…" : "Exportar"}
           </button>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

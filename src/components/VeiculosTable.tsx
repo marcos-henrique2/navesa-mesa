@@ -31,6 +31,7 @@ import { VeiculoCardMobile } from "./veiculos/VeiculoCardMobile";
 import { BulkMarcarRepasseModal } from "./repasses/BulkMarcarRepasseModal";
 import { ConfigurarRelatorioEstoqueModal } from "./veiculos/ConfigurarRelatorioEstoqueModal";
 import { GerarRodadaModal } from "./mesa/GerarRodadaModal";
+import { filtroSalvoDaTela } from "@/lib/relatorios/filtro-salvo";
 import { particionarParaBulkSubir } from "@/lib/repasses/bulk";
 import { showInfoToast, showSuccessToast } from "./ui/Toast";
 
@@ -539,6 +540,15 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             : lojas[Number(filtroLoja)]?.nome?.trim() || `Loja ${filtroLoja}`
         }
         periodoEntrada={rotuloPeriodoEntrada(dataEntradaDe, dataEntradaAte)}
+        filtroSalvo={relatorioCustomOpen ? filtroSalvoDaTela(
+          {
+            filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
+            filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+            anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
+            idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
+          },
+          { statusFiltro, modoPrioridade: modoPrioridade != null },
+        ) : undefined}
       />
 
       {mesaOpen && (
