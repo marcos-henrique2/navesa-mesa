@@ -6,7 +6,7 @@
  * autoria e Realtime. Carros que saem vão para "Saíram" com os valores guardados.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -197,6 +197,8 @@ export function GradeRelatorio({ id }: { id: string }) {
 
   const colunas = useMemo(() => (def ? colunasVisiveis(def) : []), [def]);
   const preenchiveis = useMemo(() => (def ? colunasPreenchiveis(def) : []), [def]);
+  // Selo/ação de FIPE aparecem UMA vez por linha: na "FIPE (confirmada)" se visível, senão na "FIPE".
+  const colunaAcaoFipe = colunas.some((c) => c.tipo === "catalogo" && c.key === "fipe_confirmada") ? "fipe_confirmada" : "fipe";
   const moedas = useMemo(() => preenchiveis.filter((c) => c.formato === "moeda"), [preenchiveis]);
 
   const mudouCelula = useCallback(
@@ -228,26 +230,38 @@ export function GradeRelatorio({ id }: { id: string }) {
   // é refeita quando a pessoa ordena de novo, clica em "Reordenar" ou entram/saem carros —
   // como no Excel, que não reordena sozinho ao digitar. Enquanto isso, Enter desce para a
   // linha de baixo da tela, que continua a mesma.
+  // Só colunas VISÍVEIS ordenam: ordenação salva de coluna oculta/arquivada (ou "Última
+  // alteração" escondida) é ignorada aqui e apagada do navegador no effect abaixo.
   const colunaOrdem = useMemo(() => {
-    if (!ordenacao) return null;
+    if (!ordenacao || !def) return null;
     const { coluna } = ordenacao;
-    if (coluna === "ultima") return { tipo: "data" as TipoOrdem, valor: (l: (typeof linhas)[number]) => ultimaPorCarro.get(l.m.veiculo.chassi)?.em ?? null };
+    if (coluna === "ultima") {
+      if (def.mostrarUltimaAlteracao === false) return null;
+      return { tipo: "data" as TipoOrdem, valor: (l: (typeof linhas)[number]) => ultimaPorCarro.get(l.m.veiculo.chassi)?.em ?? null };
+    }
     if (coluna.startsWith("pre:")) {
-      const c = preenchiveis.find((x) => x.id === coluna.slice(4));
-      if (!c) return null;
+      const c = colunas.find((x) => x.tipo === "preenchivel" && x.id === coluna.slice(4));
+      if (!c || c.tipo !== "preenchivel") return null;
       return { tipo: tipoPorFormato(c.formato), valor: (l: (typeof linhas)[number]) => valorDe(l.m.veiculo.chassi, c.id) as ValorOrdem };
     }
     const c = colunas.find((x) => x.tipo === "catalogo" && x.key === coluna.slice(4));
     const col = c && c.tipo === "catalogo" ? getColuna(c.key) : undefined;
     if (!col) return null;
     return { tipo: tipoPorFormato(col.formato), valor: (l: (typeof linhas)[number]) => col.getValor(l.linha) as ValorOrdem };
-  }, [ordenacao, preenchiveis, colunas, ultimaPorCarro, valorDe]);
+  }, [ordenacao, def, colunas, ultimaPorCarro, valorDe]);
+  // Ordenação efetiva (a salva, se a coluna ainda está na tela).
+  const ordemAtiva: Ordenacao = colunaOrdem ? ordenacao : null;
+  const ordemInvalida = !!(def && ordenacao && !colunaOrdem);
+  useEffect(() => {
+    if (ordemInvalida) window.localStorage.removeItem(chaveOrdenacao(id));
+  }, [ordemInvalida, id]);
 
   const ordemViva = useMemo(
     () => (ordenacao && colunaOrdem ? ordenarPor(linhas, colunaOrdem.valor, colunaOrdem.tipo, ordenacao.dir).map((l) => l.m.veiculo.chassi) : null),
     [linhas, ordenacao, colunaOrdem],
   );
-  const chaveMembros = useMemo(() => linhas.map((l) => l.m.veiculo.chassi).join(","), [linhas]);
+  // Conjunto de carros (ordenado): só entrada/saída de carro refaz a ordem, não a ordem de chegada.
+  const chaveMembros = useMemo(() => linhas.map((l) => l.m.veiculo.chassi).sort().join(","), [linhas]);
   const chaveCongelar = `${ordenacao ? `${ordenacao.coluna}:${ordenacao.dir}` : "-"}|${gatilhoOrdem}|${chaveMembros}|${colunaOrdem ? 1 : 0}`;
   const [congelado, setCongelado] = useState<{ chave: string; ranking: Map<string, number> } | null>(null);
   if (ordemViva && congelado?.chave !== chaveCongelar) {
@@ -259,7 +273,7 @@ export function GradeRelatorio({ id }: { id: string }) {
   const ordemDesatualizada = !!(ordemViva && ranking && ordemViva.some((c, i) => ranking.get(c) !== i));
 
   function ordenarPorColuna(coluna: string) {
-    const nova = proximaOrdenacao(ordenacao, coluna);
+    const nova = proximaOrdenacao(ordemAtiva, coluna);
     setOrdenacao(nova);
     setGatilhoOrdem((g) => g + 1);
     const raw = gravarOrdenacao(nova);
@@ -547,7 +561,7 @@ export function GradeRelatorio({ id }: { id: string }) {
                   return (
                     <th
                       key={tk}
-                      aria-sort={ariaSort(ordenacao, tk)}
+                      aria-sort={ariaSort(ordemAtiva, tk)}
                       className={cn(
                         "whitespace-nowrap border-b border-[var(--border-soft)] p-0 font-semibold",
                         c.tipo === "preenchivel" && "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
@@ -555,13 +569,13 @@ export function GradeRelatorio({ id }: { id: string }) {
                       )}
                       title={c.tipo === "preenchivel" ? `Preenchível (${c.formato}) · salva ao sair da célula` : undefined}
                     >
-                      <BotaoOrdenar rotulo={rotuloColuna(c)} ordenacao={ordenacao} coluna={tk} direita={numerico(c)} onClick={() => ordenarPorColuna(tk)} />
+                      <BotaoOrdenar rotulo={rotuloColuna(c)} ordenacao={ordemAtiva} coluna={tk} direita={numerico(c)} onClick={() => ordenarPorColuna(tk)} />
                     </th>
                   );
                 })}
                 {mostrarUltima && (
-                  <th aria-sort={ariaSort(ordenacao, "ultima")} className="whitespace-nowrap border-b border-[var(--border-soft)] p-0">
-                    <BotaoOrdenar rotulo="Última alteração" ordenacao={ordenacao} coluna="ultima" onClick={() => ordenarPorColuna("ultima")} />
+                  <th aria-sort={ariaSort(ordemAtiva, "ultima")} className="whitespace-nowrap border-b border-[var(--border-soft)] p-0">
+                    <BotaoOrdenar rotulo="Última alteração" ordenacao={ordemAtiva} coluna="ultima" onClick={() => ordenarPorColuna("ultima")} />
                   </th>
                 )}
                 <th className="border-b border-[var(--border-soft)] px-2 py-2" aria-label="Ações" />
@@ -590,14 +604,19 @@ export function GradeRelatorio({ id }: { id: string }) {
                             </td>
                           );
                         }
-                        if (c.key === "fipe" || c.key === "fipe_confirmada") {
+                        if (c.key === colunaAcaoFipe) {
                           const ef = estadoFipe(estadosFipe, v.chassi);
                           const texto = textoCatalogo(c, l.linha);
                           return (
                             <td key={c.key} className="whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-1 text-right tabular-nums">
                               <div className="flex items-center justify-end gap-1.5">
-                                {ef.manual && <Selo tom="roxo" titulo="FIPE definida à mão (vale para o site todo; o sync não revalida)">manual</Selo>}
-                                {!ef.confirmada && (
+                                {ef.manual && (
+                                  <Selo tom="ciano" titulo="FIPE escolhida à mão na tabela FIPE (vale para o site todo; o sync não revalida)">
+                                    FIPE manual
+                                  </Selo>
+                                )}
+                                {/* Antes do batch carregar não dá para saber se há FIPE confirmada. */}
+                                {fipeBatch !== null && !ef.confirmada && (
                                   <button
                                     type="button"
                                     onClick={() => setFipeVeiculo(v)}
@@ -837,7 +856,7 @@ export function GradeRelatorio({ id }: { id: string }) {
           </p>
         </Dialogo>
       )}
-      {fipeVeiculo && <FipeReviewDrawer veiculo={fipeVeiculo} open onClose={() => setFipeVeiculo(null)} />}
+      {fipeVeiculo && <FipeReviewDrawer veiculo={fipeVeiculo} open aplicarTodosPadrao={false} onClose={() => setFipeVeiculo(null)} />}
       {historico && (
         <PainelHistorico
           eventosValor={d.eventosValor}

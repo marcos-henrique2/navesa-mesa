@@ -10,7 +10,8 @@
  * Fluxo:
  *   1. Mostra o match atual (se houver) + sugestões alternativas dentro da mesma marca.
  *   2. Usuário escolhe outro modelo OU busca manual pelo nome.
- *   3. Opcionalmente aplica em todos os carros com o mesmo `modelKey` no estoque.
+ *   3. Opcionalmente aplica nos carros parecidos do estoque que AINDA NÃO têm FIPE confirmada
+ *      (nunca sobrescreve FIPE automática confirmada nem o manual de outro carro).
  *   4. Confirma → `saveMatch` (localStorage) + `upsertBatchItem` (cache + Supabase + evento).
  *
  * Após confirmar, `useFipeBatch` recebe o `notify()` e o `usePrecificacao`
@@ -33,7 +34,9 @@ import {
   formatReferenciaCurta,
 } from "@/lib/fipe/service";
 import { findMarca, findModelos, findAno, combustivelEfetivo } from "@/lib/fipe/matcher";
-import { saveMatch, forgetMatch, forgetModelMatch, countSimilarVeiculos } from "@/lib/store/fipeMatches";
+import { saveMatch, forgetMatch, forgetModelMatch } from "@/lib/store/fipeMatches";
+import { similaresParaAplicar } from "@/lib/store/fipeSimilares";
+import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { upsertBatchItem, SCORE_MANUAL } from "@/lib/fipe/batch";
 import { useInventory } from "@/lib/store/inventory";
 import { cn } from "@/lib/utils";
@@ -42,6 +45,11 @@ type Props = {
   veiculo: VeiculoParsed;
   open: boolean;
   onClose: () => void;
+  /**
+   * Estado inicial de "Aplicar pra todos os parecidos". Estoque mantém `true` (comportamento
+   * histórico); a grade de relatório abre com `false`, pois ali se corrige um carro por vez.
+   */
+  aplicarTodosPadrao?: boolean;
 };
 
 type LoadState =
@@ -54,13 +62,17 @@ type LoadState =
   | { kind: "ready"; ref: FipeReferencia; marca: FipeMarca; modelos: FipeModelo[]; sugeridos: FipeModelo[] }
   | { kind: "error"; message: string };
 
-export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
+export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = true }: Props) {
   const { veiculos } = useInventory();
-  const similares = useMemo(() => countSimilarVeiculos(veiculo, veiculos), [veiculo, veiculos]);
+  const fipeBatch = useFipeBatch();
+  const similares = useMemo(() => similaresParaAplicar(veiculo, veiculos, fipeBatch), [veiculo, veiculos, fipeBatch]);
+  const totalSimilares = similares.semFipe.length + similares.comFipe;
 
   const [load, setLoad] = useState<LoadState>({ kind: "idle" });
   const [busca, setBusca] = useState("");
-  const [aplicarTodos, setAplicarTodos] = useState(true);
+  const [aplicarTodos, setAplicarTodos] = useState(aplicarTodosPadrao);
+  // "tentar novamente" incrementa e o effect de carga roda de novo.
+  const [tentativa, setTentativa] = useState(0);
   const [confirmando, setConfirmando] = useState(false);
   const [escolhido, setEscolhido] = useState<FipeModelo | null>(null);
   const fecharBtn = useRef<HTMLButtonElement>(null);
@@ -91,7 +103,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
     return () => {
       ativo = false;
     };
-  }, [open, veiculo.chassi, veiculo.marca, veiculo.modelo, veiculo.combustivel]);
+  }, [open, tentativa, veiculo.chassi, veiculo.marca, veiculo.modelo, veiculo.combustivel]);
 
   // ─ ESC fecha + autofocus ─
   useEffect(() => {
@@ -155,9 +167,8 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
       saveMatch(veiculo, match);
 
       // Batch: atualiza cache em memória + Supabase + dispara evento (faz a UI reagir)
-      const targets = aplicarTodos
-        ? [veiculo, ...veiculos.filter((v) => v.chassi !== veiculo.chassi && saoSimilares(v, veiculo))]
-        : [veiculo];
+      // Só parecidos SEM FIPE confirmada (lista calculada com o batch atual).
+      const targets = aplicarTodos ? [veiculo, ...similares.semFipe] : [veiculo];
 
       // Persiste em paralelo pra ser rápido — mas aguarda TODOS pra reportar falhas.
       const resultados = await Promise.all(
@@ -250,7 +261,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
               <p>{load.message}</p>
               <button
                 type="button"
-                onClick={() => setLoad({ kind: "idle" })}
+                onClick={() => setTentativa((t) => t + 1)}
                 className="mt-1 inline-flex items-center gap-1 underline"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden="true" /> tentar novamente
@@ -325,20 +336,30 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
         {/* Footer */}
         {load.kind === "ready" && (
           <footer className="border-t border-[var(--border-soft)] bg-[var(--bg-muted)] px-5 py-4">
-            {similares > 0 && (
-              <label className="flex items-start gap-2 text-xs text-[var(--text-body)]">
-                <input
-                  type="checkbox"
-                  checked={aplicarTodos}
-                  onChange={(e) => setAplicarTodos(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <span>
-                  Aplicar pra todos os <span className="font-semibold">{veiculo.modelo}</span> no estoque
-                  {" "}
-                  <span className="text-[var(--text-muted)]">({similares + 1} carros)</span>
-                </span>
-              </label>
+            {totalSimilares > 0 && (
+              <>
+                <label className="flex items-start gap-2 text-xs text-[var(--text-body)]">
+                  <input
+                    type="checkbox"
+                    checked={aplicarTodos}
+                    disabled={similares.semFipe.length === 0}
+                    onChange={(e) => setAplicarTodos(e.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Aplicar também nos <span className="font-semibold">{veiculo.modelo}</span> parecidos sem FIPE
+                    {" "}
+                    <span className="text-[var(--text-muted)]">({similares.semFipe.length} sem FIPE confirmada)</span>
+                  </span>
+                </label>
+                <p className="mt-1 pl-5 text-[11px] text-[var(--text-muted)]">
+                  {aplicarTodos && similares.semFipe.length > 0
+                    ? `Vai aplicar em ${similares.semFipe.length + 1} carro${similares.semFipe.length + 1 === 1 ? "" : "s"} sem FIPE (este + ${similares.semFipe.length} parecido${similares.semFipe.length === 1 ? "" : "s"}).`
+                    : "Vai aplicar só neste carro."}
+                  {similares.comFipe > 0 &&
+                    ` ${similares.comFipe} parecido${similares.comFipe === 1 ? "" : "s"} com FIPE confirmada não ${similares.comFipe === 1 ? "é alterado" : "são alterados"}.`}
+                </p>
+              </>
             )}
             <div className="mt-3 flex items-center justify-end gap-2">
               <button
@@ -401,15 +422,6 @@ function ModeloOption({
         <span className="font-mono text-[10px] text-[var(--text-muted)]">{modelo.codigo}</span>
       </button>
     </li>
-  );
-}
-
-function saoSimilares(a: VeiculoParsed, b: VeiculoParsed): boolean {
-  return (
-    (a.marca ?? "").trim().toUpperCase() === (b.marca ?? "").trim().toUpperCase() &&
-    a.modelo.trim().toUpperCase() === b.modelo.trim().toUpperCase() &&
-    (a.ano_modelo ?? 0) === (b.ano_modelo ?? 0) &&
-    (a.combustivel ?? "").trim().toUpperCase() === (b.combustivel ?? "").trim().toUpperCase()
   );
 }
 
