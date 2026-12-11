@@ -28,7 +28,9 @@
 --
 -- DECISÕES (doc §11): D1 vendedor fixo a 1 loja (o modelo aceita várias; o check exige
 -- pelo menos 1) · D2 vendas por vendedor_codigo, sem filtro de loja · D3 vendedor_recebeu
--- não dá visibilidade · D11 um admin só (a função impede desativar/rebaixar o último).
+-- não dá visibilidade · D11 (revista 11/12/2026) DOIS admins com acesso total: aplique a 058
+-- com 1 usuário só, crie a 2ª conta no Dashboard e rode admin_salvar_perfil(..., 'admin', ...);
+-- a função continua impedindo desativar/rebaixar o ÚLTIMO admin ativo.
 --
 -- SEGURANÇA DOS HELPERS
 --   language sql/plpgsql · stable · SECURITY DEFINER · set search_path = '' · sem parâmetro.
@@ -404,7 +406,7 @@ begin
     end if;
   end if;
 
-  -- Não rebaixar o último admin ativo (D11: hoje só existe um).
+  -- Não rebaixar o último admin ativo (D11: dois admins; o último nunca sai).
   select * into v_atual from public.perfis where user_id = v_user_id;
   if found and v_atual.papel = 'admin' and v_atual.ativo and p_papel <> 'admin' then
     select count(*) into v_outros_adm

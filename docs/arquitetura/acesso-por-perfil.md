@@ -370,7 +370,7 @@ rollback;
 | D8 | Visão geral para o vendedor | Mantém recortada | **A Visão geral atual, só recortada pelo RLS** | Sem mudança de tela; `kpi_snapshots` é admin-only (ver R1) |
 | D9 | Fluxo de conta | Opção 1 no piloto | **Piloto: conta criada pelo Dashboard do Supabase + função admin para o perfil.** Tela de usuários fica para depois | `admin_salvar_perfil(...)` e `admin_definir_ativo(...)` (058) |
 | D10 | Exporta custo, valoriza e margem do estoque da loja | Sim, decisão consciente | **Sim, pode exportar** | Colunas de custo em `veiculos`/`custos_estoque_detalhado` liberadas por loja |
-| D11 | Segundo admin | Ter 2 admins | **Sem segundo admin por enquanto** | As funções admin impedem desativar ou rebaixar o último admin ativo |
+| D11 | Segundo admin | Ter 2 admins | **Revista em 11/12/2026: dois admins, ambos com acesso total** (inclusive relatórios salvos públicos; o privado só o autor vê) | Ordem: 058 com 1 usuário em `auth.users` → criar a 2ª conta no Dashboard → `select public.admin_salvar_perfil('<e-mail>','admin','<Nome>');` → ensaio 059 → 059. As funções admin continuam impedindo desativar ou rebaixar o último admin ativo |
 
 ## 12. Handoff
 

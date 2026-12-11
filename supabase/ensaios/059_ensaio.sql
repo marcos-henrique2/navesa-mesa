@@ -133,7 +133,11 @@ begin
     'repasse_gastos', 'repasse_interessados', 'repasse_precificacao_sugerida',
     'leads', 'lead_interesses', 'mesa_rodada', 'mesa_rodada_item', 'mesa_upload',
     'mesa_decisao', 'mesa_conferencia', 'mesa_conferencia_item',
-    'mesa_decisao_vigente', 'mesa_rodada_resumo'
+    'mesa_decisao_vigente', 'mesa_rodada_resumo',
+    -- 060 (se já aplicada): só as que não têm o recorte RESTRICTIVE de relatório privado;
+    -- relatorio_* ficam no T15 (o admin não vê o privado do outro admin, por desenho)
+    'aa_avaliacao', 'aa_avaliacao_import', 'aa_avaliacao_vigente',
+    'estoque_estado', 'estoque_evento', 'estoque_diff_execucao'
   ] loop
     if to_regclass(format('public.%I', t)) is not null then
       execute format('select count(*) from public.%I', t) into v_n;
@@ -188,6 +192,15 @@ begin
     (select raw_app_meta_data ->> 'papel' from auth.users where id = v_uid) = 'vendedor'
       and (v_perfil ->> 'papel') = 'vendedor',
     format('perfil=%s', v_perfil));
+end
+$$;
+
+
+-- T7a: fotografa as cerebro_leitor_select ANTES (a 060, se aplicada, acrescenta as dela)
+do $$
+begin
+  insert into ensaio_059.ctx values
+    ('cer_total_antes', (select count(*) from pg_policies where policyname = 'cerebro_leitor_select')::text);
 end
 $$;
 
@@ -343,6 +356,21 @@ declare
     ['mesa_decisao',                  'authenticated_all_access',               's', ''],
     ['mesa_conferencia',              'authenticated_all_access',               's', ''],
     ['mesa_conferencia_item',         'authenticated_all_access',               's', ''],
+    -- relatórios salvos / estoque_estado / AA (060). Se a 060 vier DEPOIS da 059, ela mesma
+    -- já cria estas policies (detecta auth_is_admin + perfil_select) — mesmo resultado.
+    -- A privacidade entre admins é RESTRICTIVE (relatorio_privado) e esta seção não toca nela.
+    ['relatorio_salvo',               'authenticated_all_access',               's', ''],
+    ['relatorio_carro',               'authenticated_all_access',               's', ''],
+    ['relatorio_valor',               'authenticated_all_access',               's', ''],
+    ['relatorio_visita',              'authenticated_all_access',               's', ''],
+    ['aa_avaliacao',                  'authenticated_all_access',               's', ''],
+    ['aa_avaliacao_import',           'authenticated_all_access',               's', ''],
+    ['relatorio_salvo_evento',        'authenticated_select',                   'n', ''],
+    ['relatorio_carro_evento',        'authenticated_select',                   'n', ''],
+    ['relatorio_valor_evento',        'authenticated_select',                   'n', ''],
+    ['estoque_estado',                'authenticated_select',                   'n', ''],
+    ['estoque_evento',                'authenticated_select',                   'n', ''],
+    ['estoque_diff_execucao',         'authenticated_select',                   'n', ''],
     -- legado da 001 (não existe no remoto; só num replay limpo)
     ['sugestoes_preco',               'authenticated_all_access',               's', '']
   ];
@@ -742,8 +770,9 @@ begin
     into v_cer_total, v_cer_true
     from pg_policies where policyname = 'cerebro_leitor_select';
   perform ensaio_059.ok('T7a cerebro_leitor_select intactas',
-    v_cer_total = 17 and v_cer_true = 17,
-    format('%s policies, %s com USING true TO cerebro_leitor (esperado 17/17)', v_cer_total, v_cer_true));
+    v_cer_total = ensaio_059.v('cer_total_antes')::integer and v_cer_true = v_cer_total,
+    format('%s policies, %s com USING true TO cerebro_leitor (esperado %s/%s: 17 da base + as da 060, se aplicada)',
+           v_cer_total, v_cer_true, ensaio_059.v('cer_total_antes'), ensaio_059.v('cer_total_antes')));
 
   if exists (select 1 from pg_roles where rolname = 'cerebro_leitor') then
     perform ensaio_059.ok('T7b cerebro_leitor executa estoque_snapshot_atual_id()',
@@ -857,7 +886,8 @@ begin
       v_dif := v_dif || format('%s %s≠%s; ', r.tabela, v_n, r.n);
     end if;
   end loop;
-  perform ensaio_059.ok('T8 admin vê as mesmas contagens de antes (36 objetos)',
+  perform ensaio_059.ok(format('T8 admin vê as mesmas contagens de antes (%s objetos)',
+      (select count(*) from ensaio_059.base where tabela not like 'esp\_%')),
     v_dif = '', case when v_dif = '' then 'todas iguais' else v_dif end);
 
   perform ensaio_059.ok('T8b admin passa na guarda de fila_disparo_whatsapp',
@@ -1231,6 +1261,133 @@ select set_config('request.jwt.claims', '', true);
 -- volta o vendedor de teste para a loja 71
 select public.admin_salvar_perfil('ensaio-059-vendedor@exemplo.invalid', 'vendedor',
                                   'Vendedor de teste (ensaio)', ensaio_059.v('vend_codigo'), array[71]);
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
+-- E2. T15 (D11 + 060): 2º admin lê e escreve relatorio_valor; vendedor lê 0
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Só roda se a 060 (relatórios salvos) já estiver aplicada; senão registra ATENÇÃO.
+-- O 2º admin é FICTÍCIO (some no rollback do ensaio).
+
+select set_config('request.jwt.claims', '', true);
+
+do $$
+declare
+  c_col   constant uuid := 'a0590000-0000-4000-8000-000000000001';
+  v_adm2  uuid;
+  v_ch    text;
+  v_rel   uuid;
+  r       jsonb;
+  v_n     bigint;
+  v_st    text := '';
+  t       text;
+  v_dif   text := '';
+begin
+  if to_regclass('public.relatorio_valor') is null then
+    perform ensaio_059.reg('T15', 'ATENÇÃO',
+      '060 (relatórios salvos) ainda não aplicada: T15 não roda. Se a 060 vier depois, ela cria as policies por perfil sozinha (o ensaio 060 cobre)');
+    return;
+  end if;
+
+  -- 2º admin fictício pelo caminho real (D11)
+  insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data,
+                          created_at, updated_at, is_sso_user, is_anonymous)
+  values (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+          'ensaio-059-admin2@exemplo.invalid', '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb,
+          now(), now(), false, false)
+  returning id into v_adm2;
+  perform public.admin_salvar_perfil('ensaio-059-admin2@exemplo.invalid', 'admin', 'Admin 2 (ensaio)');
+
+  select chassi into v_ch from public.veiculos_atual order by chassi limit 1;
+
+  -- admin 1 cria o relatório e grava a 1ª célula
+  begin
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', ensaio_059.v('admin_id'), 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    r := public.relatorio_salvar(jsonb_build_object(
+           'chave_idempotencia', 'a0590000-0000-4000-8000-0000000000f1',
+           'nome', 'Ensaio 059 T15',
+           'definicao', jsonb_build_object('schemaVersion', 1, 'modo', 'automatico',
+             'colunas', jsonb_build_array(
+               jsonb_build_object('tipo', 'catalogo', 'key', 'loja'),
+               jsonb_build_object('tipo', 'catalogo', 'key', 'placa'),
+               jsonb_build_object('tipo', 'preenchivel', 'id', c_col, 'label', 'Valor mínimo', 'formato', 'moeda')))));
+    v_rel := (r -> 'relatorio' ->> 'id')::uuid;
+    r := public.relatorio_salvar_valor(v_rel, v_ch, c_col, 100, null, 0);
+    if r ->> 'status' <> 'ok' then v_st := v_st || 'admin1 célula ' || (r ->> 'status') || '; '; end if;
+    execute 'reset role';
+  exception when others then
+    v_st := v_st || 'admin1 ' || sqlstate || ' ' || sqlerrm || '; ';
+  end;
+  execute 'reset role';
+
+  -- admin 2 enxerga e edita (versão 1 → 2)
+  if v_rel is not null then
+    begin
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', v_adm2, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      select count(*) into v_n from public.relatorio_salvo where id = v_rel;
+      if v_n <> 1 then v_st := v_st || format('admin2 vê %s relatório(s); ', v_n); end if;
+      select count(*) into v_n from public.relatorio_valor where relatorio_id = v_rel;
+      if v_n <> 1 then v_st := v_st || format('admin2 vê %s célula(s); ', v_n); end if;
+      r := public.relatorio_salvar_valor(v_rel, v_ch, c_col, 200, null, 1);
+      if r ->> 'status' <> 'ok' then v_st := v_st || 'admin2 célula ' || (r ->> 'status') || '; '; end if;
+      execute 'reset role';
+    exception when others then
+      v_st := v_st || 'admin2 ' || sqlstate || ' ' || sqlerrm || '; ';
+    end;
+    execute 'reset role';
+  end if;
+
+  perform ensaio_059.ok('T15a 2º admin (D11) lê e escreve relatorio_valor do relatório público',
+    v_st = '' and v_rel is not null,
+    case when v_st = '' then 'admin1 criou, admin2 viu e editou (versão 2)' else v_st end);
+
+  -- vendedor: 0 linhas nas 12 tabelas da 060 e sem escrita
+  v_st := '';
+  begin
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', ensaio_059.v('vend_id'), 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    foreach t in array array['relatorio_salvo', 'relatorio_salvo_evento', 'relatorio_carro',
+      'relatorio_carro_evento', 'relatorio_valor', 'relatorio_valor_evento', 'relatorio_visita',
+      'aa_avaliacao', 'aa_avaliacao_import', 'aa_avaliacao_vigente',
+      'estoque_estado', 'estoque_evento', 'estoque_diff_execucao'] loop
+      execute format('select count(*) from public.%I', t) into v_n;
+      if v_n <> 0 then v_dif := v_dif || format('%s=%s; ', t, v_n); end if;
+    end loop;
+    begin
+      perform public.relatorio_salvar_valor(v_rel, v_ch, c_col, 1, null, 2);
+      v_st := v_st || 'vendedor gravou célula; ';
+    exception when others then
+      if sqlstate not in ('42501', 'P0002') then v_st := v_st || 'célula ' || sqlstate || '; '; end if;
+    end;
+    begin
+      perform public.relatorio_salvar(jsonb_build_object(
+        'chave_idempotencia', 'a0590000-0000-4000-8000-0000000000f2', 'nome', 'Ensaio 059 vendedor',
+        'definicao', jsonb_build_object('colunas', jsonb_build_array(
+          jsonb_build_object('tipo', 'catalogo', 'key', 'loja')))));
+      v_st := v_st || 'vendedor criou relatório; ';
+    exception when others then
+      if sqlstate <> '42501' then v_st := v_st || 'relatório ' || sqlstate || '; '; end if;
+    end;
+    execute 'reset role';
+  exception when others then
+    v_st := v_st || 'vendedor ' || sqlstate || ' ' || sqlerrm || '; ';
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+
+  perform ensaio_059.ok('T15b vendedor lê 0 nas tabelas da 060 (13 objetos) e não escreve',
+    v_dif = '' and v_st = '',
+    case when v_dif = '' and v_st = '' then 'tudo vazio; escrita barrada (42501/P0002)' else v_dif || v_st end);
+end
+$$;
+
+reset role;
+select set_config('request.jwt.claims', '', true);
 
 
 -- ═════════════════════════════════════════════════════════════════════════════

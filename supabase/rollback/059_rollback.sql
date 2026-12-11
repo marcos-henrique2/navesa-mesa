@@ -55,6 +55,19 @@ declare
     ['mesa_decisao',                  'all_public'],
     ['mesa_conferencia',              'all_public'],
     ['mesa_conferencia_item',         'all_public'],
+    -- 060 (relatórios salvos): volta ao modo "logado" que a 060 cria quando roda antes da 059
+    ['relatorio_salvo',               'all_auth'],
+    ['relatorio_carro',               'all_auth'],
+    ['relatorio_valor',               'all_auth'],
+    ['relatorio_visita',              'all_auth'],
+    ['aa_avaliacao',                  'all_auth'],
+    ['aa_avaliacao_import',           'all_auth'],
+    ['relatorio_salvo_evento',        'select:authenticated_select'],
+    ['relatorio_carro_evento',        'select:authenticated_select'],
+    ['relatorio_valor_evento',        'select:authenticated_select'],
+    ['estoque_estado',                'select:authenticated_select'],
+    ['estoque_evento',                'select:authenticated_select'],
+    ['estoque_diff_execucao',         'select:authenticated_select'],
     ['sugestoes_preco',               'all_auth']
   ];
   i      int;

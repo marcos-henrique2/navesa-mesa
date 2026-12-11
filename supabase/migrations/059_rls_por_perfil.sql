@@ -145,6 +145,21 @@ declare
     ['mesa_decisao',                  'authenticated_all_access',               's', ''],
     ['mesa_conferencia',              'authenticated_all_access',               's', ''],
     ['mesa_conferencia_item',         'authenticated_all_access',               's', ''],
+    -- relatórios salvos / estoque_estado / AA (060). Se a 060 vier DEPOIS da 059, ela mesma
+    -- já cria estas policies (detecta auth_is_admin + perfil_select) — mesmo resultado.
+    -- A privacidade entre admins é RESTRICTIVE (relatorio_privado) e esta seção não toca nela.
+    ['relatorio_salvo',               'authenticated_all_access',               's', ''],
+    ['relatorio_carro',               'authenticated_all_access',               's', ''],
+    ['relatorio_valor',               'authenticated_all_access',               's', ''],
+    ['relatorio_visita',              'authenticated_all_access',               's', ''],
+    ['aa_avaliacao',                  'authenticated_all_access',               's', ''],
+    ['aa_avaliacao_import',           'authenticated_all_access',               's', ''],
+    ['relatorio_salvo_evento',        'authenticated_select',                   'n', ''],
+    ['relatorio_carro_evento',        'authenticated_select',                   'n', ''],
+    ['relatorio_valor_evento',        'authenticated_select',                   'n', ''],
+    ['estoque_estado',                'authenticated_select',                   'n', ''],
+    ['estoque_evento',                'authenticated_select',                   'n', ''],
+    ['estoque_diff_execucao',         'authenticated_select',                   'n', ''],
     -- legado da 001 (não existe no remoto; só num replay limpo)
     ['sugestoes_preco',               'authenticated_all_access',               's', '']
   ];
