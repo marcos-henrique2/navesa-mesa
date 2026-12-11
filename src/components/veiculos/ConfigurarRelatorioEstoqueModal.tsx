@@ -41,7 +41,6 @@ import {
 } from "lucide-react";
 import {
   COLUNAS_ESTOQUE,
-  COLUNAS_DEFAULT,
   GRUPOS_ESTOQUE,
   GRUPO_LABEL,
   colunaCorrespondeABusca,
@@ -155,9 +154,11 @@ export function ConfigurarRelatorioEstoqueModal({
   periodoEntrada,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
+  // Começa com tudo desmarcado (pedido do Marcos, 11/12/2026): ele monta
+  // cada relatório do zero.
   const [colunasSel, setColunasSel] = usePersistedState<ColunaKey[]>(
     "estoque:relatorioCustom:colunas",
-    [...COLUNAS_DEFAULT],
+    [],
   );
 
   // Preferências antigas (2 checkboxes fixos) — só lidas, nunca mais escritas.
