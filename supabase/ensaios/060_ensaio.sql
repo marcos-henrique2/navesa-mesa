@@ -71,33 +71,121 @@ language sql as $$
   insert into ensaio_060.resultado (teste, status, detalhe) values (p_teste, p_status, p_detalhe)
 $$;
 
--- impressão digital do catálogo da 060 (compara a 1ª e a 2ª aplicação)
-create function ensaio_060.digital() returns text
+-- Fotografia do catálogo da 060, OBJETO POR OBJETO (compara a 1ª e a 2ª aplicação e diz
+-- exatamente o que mudou). ACL é comparada como CONJUNTO (grantee, grantor, privilégio):
+-- a ordem dos itens dentro do aclitem[] não muda permissão nenhuma e depende do histórico
+-- de GRANT/REVOKE; a ordem crua é registrada à parte só como INFO.
+create table ensaio_060.cat (
+  passo      int  not null,
+  categoria  text not null,
+  objeto     text not null,
+  assinatura text,
+  primary key (passo, categoria, objeto)
+);
+
+create function ensaio_060.acl_conjunto(p_acl aclitem[]) returns text
 language sql stable as $$
-  with t(nome) as (values ('relatorio_salvo'), ('relatorio_salvo_evento'), ('relatorio_carro'),
-                          ('relatorio_carro_evento'), ('relatorio_valor'), ('relatorio_valor_evento'),
-                          ('relatorio_visita'), ('aa_avaliacao'), ('aa_avaliacao_import'),
-                          ('estoque_estado'), ('estoque_evento'), ('estoque_diff_execucao'),
-                          ('aa_avaliacao_vigente'))
-  select md5(
-    coalesce((select string_agg(tablename || ':' || policyname || ':' || permissive || ':' || cmd || ':' ||
-                                roles::text || ':' || coalesce(qual, '') || ':' || coalesce(with_check, ''), '|' order by 1)
-                from pg_policies where schemaname = 'public' and tablename in (select nome from t)), '') ||
-    coalesce((select string_agg(c.relname || ':' || tg.tgname, '|' order by 1)
-                from pg_trigger tg join pg_class c on c.oid = tg.tgrelid
-               where not tg.tgisinternal and c.relname in (select nome from t)), '') ||
-    coalesce((select string_agg(indexname || ':' || indexdef, '|' order by 1)
-                from pg_indexes where schemaname = 'public' and tablename in (select nome from t)), '') ||
-    coalesce((select string_agg(p.proname || ':' || md5(pg_get_functiondef(p.oid)) || ':' || coalesce(p.proacl::text, ''), '|' order by 1)
-                from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-               where n.nspname = 'public'
-                 and (p.proname like 'relatorio\_%'
-                      or p.proname in ('estoque_registrar_diff', 'aa_importar_avaliacoes', 'aa_status_norm'))), '') ||
-    coalesce((select string_agg(tablename, '|' order by 1) from pg_publication_tables
-               where pubname = 'supabase_realtime' and tablename in (select nome from t)), '') ||
-    coalesce((select string_agg(c.relname || ':' || coalesce(c.relacl::text, ''), '|' order by 1)
-                from pg_class c join pg_namespace n on n.oid = c.relnamespace
-               where n.nspname = 'public' and c.relname in (select nome from t)), ''))
+  select coalesce(string_agg(format('%s>%s:%s%s',
+           case when e.grantee = 0 then 'PUBLIC' else e.grantee::regrole::text end,
+           e.grantor::regrole::text, e.privilege_type, case when e.is_grantable then '*' else '' end),
+           ',' order by 1), '<null>')
+    from aclexplode(p_acl) e
+$$;
+
+create function ensaio_060.fotografar(p_passo int) returns void
+language plpgsql as $$
+declare
+  c_tabs constant text[] := array[
+    'relatorio_salvo', 'relatorio_salvo_evento', 'relatorio_carro', 'relatorio_carro_evento',
+    'relatorio_valor', 'relatorio_valor_evento', 'relatorio_visita',
+    'aa_avaliacao', 'aa_avaliacao_import', 'estoque_estado', 'estoque_evento', 'estoque_diff_execucao',
+    'aa_avaliacao_vigente'];
+begin
+  delete from ensaio_060.cat where passo = p_passo;
+
+  insert into ensaio_060.cat
+  -- tabelas/view: tipo, RLS, comentário, ACL (conjunto) e ACL crua (ordem)
+  select p_passo, 'relacao', c.relname,
+         c.relkind::text || ' rls=' || c.relrowsecurity::text || ' force=' || c.relforcerowsecurity::text
+           || ' opts=' || coalesce(c.reloptions::text, '') || ' coment=' || coalesce(md5(obj_description(c.oid, 'pg_class')), '')
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = any (c_tabs)
+  union all
+  select p_passo, 'acl_tabela', c.relname, ensaio_060.acl_conjunto(c.relacl)
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = any (c_tabs)
+  union all
+  select p_passo, 'acl_tabela_ordem', c.relname, coalesce(c.relacl::text, '<null>')
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = any (c_tabs)
+  -- colunas (tipo, not null, default, gerada, ACL de coluna)
+  union all
+  select p_passo, 'coluna', c.relname || '.' || a.attname,
+         format_type(a.atttypid, a.atttypmod) || ' nn=' || a.attnotnull::text || ' gen=' || a.attgenerated::text
+           || ' id=' || a.attidentity::text || ' def=' || coalesce(pg_get_expr(d.adbin, d.adrelid), '')
+           || ' acl=' || ensaio_060.acl_conjunto(a.attacl)
+    from pg_attribute a
+    join pg_class c on c.oid = a.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+   where n.nspname = 'public' and c.relname = any (c_tabs) and a.attnum > 0 and not a.attisdropped
+  -- constraints
+  union all
+  select p_passo, 'constraint', c.relname || '.' || k.conname, pg_get_constraintdef(k.oid)
+    from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = any (c_tabs)
+  -- policies
+  union all
+  select p_passo, 'policy', tablename || '.' || policyname,
+         permissive || ' ' || cmd || ' ' || roles::text || ' using=' || coalesce(qual, '')
+           || ' check=' || coalesce(with_check, '')
+    from pg_policies where schemaname = 'public' and tablename = any (c_tabs)
+  -- triggers
+  union all
+  select p_passo, 'trigger', c.relname || '.' || tg.tgname, pg_get_triggerdef(tg.oid) || ' en=' || tg.tgenabled::text
+    from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_namespace n on n.oid = c.relnamespace
+   where not tg.tgisinternal and n.nspname = 'public' and c.relname = any (c_tabs)
+  -- índices
+  union all
+  select p_passo, 'indice', indexname, indexdef
+    from pg_indexes where schemaname = 'public' and tablename = any (c_tabs)
+  -- funções: corpo (inclui SECURITY/SET/volatilidade), comentário, ACL (conjunto) e ACL crua
+  union all
+  select p_passo, 'funcao', p.oid::regprocedure::text,
+         md5(pg_get_functiondef(p.oid)) || ' coment=' || coalesce(md5(obj_description(p.oid, 'pg_proc')), '')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and (p.proname like 'relatorio\_%' or p.proname in ('estoque_registrar_diff', 'aa_importar_avaliacoes', 'aa_status_norm'))
+  union all
+  select p_passo, 'acl_funcao', p.oid::regprocedure::text, ensaio_060.acl_conjunto(p.proacl)
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and (p.proname like 'relatorio\_%' or p.proname in ('estoque_registrar_diff', 'aa_importar_avaliacoes', 'aa_status_norm'))
+  union all
+  select p_passo, 'acl_funcao_ordem', p.oid::regprocedure::text, coalesce(p.proacl::text, '<null>')
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and (p.proname like 'relatorio\_%' or p.proname in ('estoque_registrar_diff', 'aa_importar_avaliacoes', 'aa_status_norm'))
+  -- publication (Realtime)
+  union all
+  select p_passo, 'publication', pubname || ':' || schemaname || '.' || tablename, coalesce(attnames::text, '')
+    from pg_publication_tables
+   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = any (c_tabs);
+end
+$$;
+
+-- Diferenças entre os passos 1 e 2 (uma linha por objeto que mudou/sumiu/apareceu).
+-- p_ordem = true: só as categorias *_ordem (ordem crua do ACL); false: todas as outras.
+create function ensaio_060.diferencas(p_ordem boolean) returns text
+language sql stable as $$
+  select string_agg(format('%s %s: %s → %s', coalesce(a.categoria, b.categoria), coalesce(a.objeto, b.objeto),
+                           coalesce(left(a.assinatura, 400), '<ausente>'), coalesce(left(b.assinatura, 400), '<ausente>')),
+                    E'\n' order by 1)
+    from (select * from ensaio_060.cat where passo = 1) a
+    full join (select * from ensaio_060.cat where passo = 2) b
+      on b.categoria = a.categoria and b.objeto = a.objeto
+   where a.assinatura is distinct from b.assinatura
+     and (coalesce(a.categoria, b.categoria) like '%\_ordem') = p_ordem
 $$;
 
 grant usage on schema ensaio_060 to authenticated, anon;
@@ -2001,7 +2089,7 @@ $$;
 -- B1. FIM CÓPIA 060
 -- ═════════════════════════════════════════════════════════════════════════════
 
-insert into ensaio_060.ctx values ('digital_1', ensaio_060.digital());
+select ensaio_060.fotografar(1);
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -3838,10 +3926,24 @@ $$;
 -- ═════════════════════════════════════════════════════════════════════════════
 
 do $$
+declare
+  v_dif   text;
+  v_ordem text;
+  v_n     integer;
 begin
+  perform ensaio_060.fotografar(2);
+  v_dif   := ensaio_060.diferencas(false);
+  v_ordem := ensaio_060.diferencas(true);
+  select count(*) into v_n from ensaio_060.cat where passo = 1;
   perform ensaio_060.ok('B idempotência: 2ª aplicação deixa o catálogo idêntico',
-    ensaio_060.digital() = ensaio_060.v('digital_1'),
-    'policies, triggers, índices, funções (corpo + ACL), grants e publication');
+    v_n > 0 and v_dif is null,
+    case when v_dif is null
+         then format('%s itens iguais (relações, colunas, constraints, policies, triggers, índices, funções, ACL como conjunto, publication)', v_n)
+         else E'diferenças (categoria objeto: 1ª → 2ª):\n' || v_dif end);
+  if v_ordem is not null then
+    perform ensaio_060.reg('B-ordem', 'INFO',
+      E'só a ORDEM crua dos itens de ACL mudou (permissões iguais):\n' || v_ordem);
+  end if;
 end
 $$;
 
