@@ -99,6 +99,7 @@ const TRIM_TOKENS = new Set([
   "ULTIMATE", "VISION", "UNIQUE", "EVOLUTION", "LX", "EX", "EXL", "TOURING", "LXR",
   // Fiat / Chevrolet / Renault / VW
   "ATTRACTIVE", "TREKKING", "ESSENCE", "SPORTING", "ADVENTURE", "JOY", "LIFE", "AUTHENTIQUE", "CONVENIENCE",
+  "EL", "ELX", "HLX", "SPORTLINE",
   // Outros ("SRX Plus", "Onix Plus" são versões/modelos à parte)
   "TXS", "CONNECT", "PLUS", "STYLE",
 ]);
@@ -139,7 +140,7 @@ const IMPORTANT_TOKENS = new Set([
 ]);
 
 const STOPWORDS = new Set([
-  "16V", "8V", "12V", "20V", "24V", "6V", "7L", "5L",
+  "7L", "5L",
   "VVT", "VVTI", "VVTIE", "IVTEC", "MIVEC", "DOHC", "SOHC", "DI", "MPFI", "MPI", "GDI",
   "D4D", "INTERCOOLER", "INTERCOLER", "INTERC", "INT", "TOTAL", "PICKUP",
   "L",
@@ -161,6 +162,8 @@ const ATRIBUTOS: Record<string, { valores: Set<string>; peso: number }> = {
   cabine: { valores: new Set(["CD", "CS", "CHASSI"]), peso: 2 },
   // 3p e 5p viram 2P/4P em `SINONIMOS` (Cooper S 2p = "3p" na FIPE).
   portas: { valores: new Set(["2P", "4P"]), peso: 1 },
+  // Fox/Saveiro 1.6 8V × 16V são motores (e preços) diferentes.
+  valvulas: { valores: new Set(["6V", "8V", "12V", "16V", "20V", "24V"]), peso: 1 },
 };
 
 /**
@@ -196,6 +199,9 @@ const SINONIMOS: Record<string, string> = {
   DCT: "AUT", "7GDCT": "AUT", "8GDCT": "AUT", "9GTRONIC": "AUT", TIPTRONIC: "AUT", TIPTRO: "AUT",
   TIP: "AUT", STEPTRONIC: "AUT", GEARTRONIC: "AUT", MULTIDRIVE: "AUT", STRONIC: "AUT", DSG: "AUT",
   SELECTSHIFT: "AUT", SELECTSH: "AUT", POWERSHIFT: "AUT",
+  EAT6: "AUT", EAT8: "AUT", XTRONIC: "AUT", EDC: "AUT", ECOSHIFT: "AUT",
+  // BMW ActiveFlex = flex; FIPE escreve "Acti.Flex". VW "Allspac." = Allspace.
+  ACTIVEFLEX: "FLEX", ALLSPAC: "ALLSPACE",
   // O NBS corta o nome em 30 caracteres: "MANU", "AU", "STEPTRO".
   AU: "AUT", STEPTRO: "AUT", STEPT: "AUT",
   MANUAL: "MEC", MAN: "MEC", MANU: "MEC", MANUA: "MEC", MT: "MEC",
@@ -231,7 +237,9 @@ const TOKEN_COMBINATIONS: [string[], string][] = [
   [["TRAIL", "BOSS"], "TRAILBOSS"], [["BIG", "HORN"], "BIGHORN"],
   [["DIRECT", "SHIFT"], "AUT"], [["S", "TRONIC"], "AUT"],
   [["R", "DYNAMIC"], "RDYNAMIC"], [["R", "DYN"], "RDYNAMIC"], [["R", "T"], "RT"],
-  [["X", "GEAR"], "XGEAR"],
+  [["X", "GEAR"], "XGEAR"], [["ACTI", "FLEX"], "FLEX"],
+  // VW "I-Motion" é o câmbio automatizado.
+  [["I", "MOTION"], "AUT"],
   [["FIRST", "EDITION"], "FIRSTEDITION"], [["FIRST", "ED"], "FIRSTEDITION"],
   // "Hurricane 4" é o nome do motor; o "4" solto não é modelo nem versão.
   [["HURRICANE", "4"], "HURRICANE"], [["HURRIC", "4"], "HURRICANE"], [["HURR", "4"], "HURRICANE"],
@@ -425,6 +433,29 @@ export function combustivelDoNbs(combNbs: string | null | undefined): string | n
   return ATRIBUTOS.combustivel.valores.has(t) ? t : null;
 }
 
+/** Prioridade quando o nome declara mais de um ("DIESEL MHEV" → diesel; "HYBRID FLEX" → híbrido). */
+const ORDEM_COMBUSTIVEL = ["DIESEL", "HIBRIDO", "ELETRICO", "FLEX", "GASOLINA", "ETANOL"];
+
+/**
+ * Combustível do carro para escolher o ANO FIPE: o declarado no nome do NBS
+ * (mais confiável) ou, se o nome cala, o do código. Passar isto ao `findAno`.
+ */
+export function combustivelEfetivo(nbsModelo: string, combNbs: string | null | undefined): string | null {
+  const doNome = perfil(nbsModelo, true).atributos.get("combustivel");
+  const doCodigo = combustivelDoNbs(combNbs);
+  if (doNome && doNome.size > 0) {
+    // Diesel com hibridização leve (MHEV): a FIPE rotula o ano como "Híbrido"
+    // ("Discovery Sp. SE R-Dyn 2.0 TB Die.(Híb.)"). Nome diesel + híbrido no
+    // nome ou no código → aceita os dois rótulos, e só eles.
+    if (doNome.has("DIESEL") && (doNome.has("HIBRIDO") || doCodigo === "HIBRIDO")) return DIESEL_HIBRIDO;
+    return ORDEM_COMBUSTIVEL.find((c) => doNome.has(c)) ?? null;
+  }
+  return doCodigo;
+}
+
+/** Combustível "diesel híbrido" (só para o ano FIPE — ver `combustivelEfetivo`). */
+const DIESEL_HIBRIDO = "DIESEL_HIBRIDO";
+
 /**
  * Match com score ponderado e travas de versão.
  *
@@ -471,7 +502,17 @@ export function findModelos(
   const nbsHead = nbs.geral[0];
   const nbsTrims = nbs.geral.filter((t) => TRIM_TOKENS.has(t));
 
-  type Candidato = ModeloMatch & { acertoAtrib: number; trimsExtras: string };
+  type Candidato = ModeloMatch & {
+    acertoAtrib: number;
+    trimsExtras: string;
+    confirmaComb: boolean;
+    assinatura: string;
+    /** Palavras do nome FIPE (peso > 0, fora atributos) que o NBS não tem. */
+    extras: Set<string>;
+    /** Palavras do NBS que o nome FIPE tem. */
+    cobre: Set<string>;
+  };
+  const combNbsDeclarado = nbs.atributos.get("combustivel") ?? (combCodigo ? new Set([combCodigo]) : null);
   const scored: Candidato[] = [];
   for (const m of fipeModelos) {
     const fipe = perfil(m.nome);
@@ -563,7 +604,24 @@ export function findModelos(
     // é: o candidato fica como sugestão (abaixo do mínimo), não como preço.
     const temEvidencia = trimConfirmado || acertoAtribSemCilindrada > 0 || acertosGerais >= 2;
     if (!temEvidencia) score = Math.min(score, FIPE_SCORE_MIN - 0.01);
-    if (score > 0.15) scored.push({ modelo: m, score, acertoAtrib, trimsExtras: [...new Set(trimsExtras)].sort().join(" ") });
+    // Confirma o combustível do NBS (nome ou código), inclusive em "…/Flex".
+    const combDeclaradoFipe = new Set([
+      ...(fipe.atributos.get("combustivel") ?? []),
+      ...[...fipe.alternativos].filter((t) => ATRIBUTOS.combustivel.valores.has(t)),
+    ]);
+    const confirmaComb = !!combNbsDeclarado && intersecta(combNbsDeclarado, combDeclaradoFipe);
+    if (score > 0.15) {
+      scored.push({
+        modelo: m,
+        score,
+        acertoAtrib,
+        trimsExtras: [...new Set(trimsExtras)].sort().join(" "),
+        confirmaComb,
+        assinatura: [...new Set(tokens(m.nome))].sort().join(" "),
+        extras: new Set(fipe.geral.filter((t) => !nbsSet.has(t))),
+        cobre: new Set([...nbsSet].filter((t) => fipeSet.has(t))),
+      });
+    }
   }
 
   // NBS sem versão: vale a versão-base; sem base, só uma versão única na FIPE.
@@ -572,14 +630,48 @@ export function findModelos(
     const base = scored.filter((c) => c.trimsExtras === "");
     const versoes = new Set(scored.map((c) => c.trimsExtras));
     aceitos = base.length > 0 ? base : versoes.size === 1 ? scored : [];
+    // Versões fora da lista de versões ("Lo. Night Eagle", "Sahara", "Willys")
+    // também deixam o NBS sem versão ambíguo. Só confirma quem tem o MENOR
+    // conjunto de palavras a mais, contido no de todos os outros (a base de
+    // fato); se não há um mínimo comum, nenhum confirma — viram sugestões.
+    // A comparação é só entre os que cobrem o máximo do nome do NBS: quem perde
+    // uma palavra que outro tem ("TIGUAN 1.4 TSI" × NBS "… ALLSPACE") não confirma.
+    const contido = (a: Set<string>, b: Set<string>) => [...a].every((t) => b.has(t));
+    const estrito = (a: Set<string>, b: Set<string>) => a.size < b.size && contido(a, b);
+    const elegiveis = aceitos.filter((c) => c.score >= FIPE_SCORE_MIN);
+    const completos = elegiveis.filter((c) => !elegiveis.some((o) => estrito(c.cobre, o.cobre)));
+    const minimos = completos.filter((c) => completos.every((o) => contido(c.extras, o.extras)));
+    for (const c of elegiveis) if (!minimos.includes(c)) c.score = FIPE_SCORE_MIN - 0.01;
   }
 
-  // Empate: vence quem CONFIRMA mais atributos (Flex/Aut./4x4 declarados);
-  // persistindo, a ordem da lista FIPE (sort estável) — determinístico.
-  return aceitos
-    .sort((a, b) => b.score - a.score || b.acertoAtrib - a.acertoAtrib)
-    .slice(0, topN)
-    .map(({ modelo, score }) => ({ modelo, score }));
+  // Ordem: acima do mínimo primeiro; entre esses, quem CONFIRMA o combustível
+  // do NBS vence quem se cala ("2008 GT … Flex" × "2008 GT … 200", que é o
+  // híbrido 2026+); depois score e atributos confirmados.
+  const acima = (c: Candidato) => (c.score >= FIPE_SCORE_MIN ? 1 : 0);
+  const ordenados = aceitos.sort(
+    (a, b) =>
+      acima(b) - acima(a) ||
+      Number(b.confirmaComb) - Number(a.confirmaComb) ||
+      b.score - a.score ||
+      b.acertoAtrib - a.acertoAtrib,
+  );
+  // Empate exato entre nomes diferentes (Aut × Mec, 4x2 × 4x4, Hatch × Sedan
+  // que o NBS não declara): a ordem da lista FIPE não é critério. Nenhum
+  // confirma — os dois ficam como sugestão pro drawer.
+  const [p, q] = ordenados;
+  if (
+    p &&
+    q &&
+    acima(p) &&
+    p.confirmaComb === q.confirmaComb &&
+    Math.abs(p.score - q.score) < 1e-9 &&
+    p.acertoAtrib === q.acertoAtrib &&
+    p.assinatura !== q.assinatura
+  ) {
+    // Nenhum confirma — nem um 3º colocado, que perdeu justamente para os empatados.
+    for (const c of ordenados) if (c.score >= FIPE_SCORE_MIN) c.score = FIPE_SCORE_MIN - 0.01;
+  }
+  return ordenados.slice(0, topN).map(({ modelo, score }) => ({ modelo, score }));
 }
 
 /**
@@ -604,32 +696,61 @@ export function findAno(
   // import degradado passar a produzir nulos, a resposta certa é "sem FIPE".
   if (!anoModeloNbs) return null;
 
-  const combMap: Record<string, string> = {
-    GASOLINA: "Gasolina",
-    FLEX: "Gasolina",
-    HIBRIDO: "Gasolina",
-    DIESEL: "Diesel",
-    ELETRICO: "Gasolina",
-    ETANOL: "Álcool",
-  };
   // Aceita o código do NBS ("22") além do nome — ver `combustivelDoNbs`.
-  const combCanonico = combustivelDoNbs(combNbs);
-  const fipeComb = combCanonico ? combMap[combCanonico] ?? "Gasolina" : "Gasolina";
+  const combCanonico = combNbs?.trim().toUpperCase() === DIESEL_HIBRIDO ? DIESEL_HIBRIDO : combustivelDoNbs(combNbs);
+  const aceitos = combCanonico ? COMBUSTIVEL_ANO_COMPATIVEL[combCanonico] : null;
 
-  const exact = fipeAnos.find((a) => a.nome === `${anoModeloNbs} ${fipeComb}`);
-  if (exact) return exact;
-
-  const yearMatch = fipeAnos.find((a) => a.nome.startsWith(`${anoModeloNbs} `));
-  if (yearMatch) return yearMatch;
-
-  const sortedByDist = [...fipeAnos]
+  // O sufixo do ano na FIPE é o combustível ("2025 Flex", "2026 Híbrido").
+  // Combustível incompatível nunca é aceito — nem no ano exato, nem no
+  // fallback por distância: Flex 2025 não pode virar "2026 Híbrido".
+  const opcoes = fipeAnos
     .map((a) => {
-      const y = parseInt(a.nome.split(" ")[0], 10);
-      return { ano: a, dist: Number.isFinite(y) ? Math.abs(y - anoModeloNbs) : 999 };
+      const [anoTxt, ...resto] = a.nome.split(" ");
+      const y = parseInt(anoTxt, 10);
+      const comb = combustivelDoAnoFipe(resto.join(" "));
+      return { ano: a, y, comb };
     })
-    .sort((a, b) => a.dist - b.dist);
+    .filter((o) => Number.isFinite(o.y) && (!aceitos || !o.comb || aceitos.includes(o.comb)));
 
-  const best = sortedByDist[0];
+  // Ano exato: o mesmo combustível antes do compatível (Flex antes de Gasolina).
+  const noAno = opcoes.filter((o) => o.y === anoModeloNbs);
+  if (noAno.length > 0) return (noAno.find((o) => o.comb === combCanonico) ?? noAno[0]).ano;
+
+  const best = opcoes
+    .map((o) => ({ ...o, dist: Math.abs(o.y - anoModeloNbs) }))
+    .sort((a, b) => a.dist - b.dist)[0];
   if (!best || best.dist > ANO_DIST_MAX) return null;
   return best.ano;
+}
+
+/** `true` se o ano FIPE escolhido é o próprio ano-modelo do NBS (não veio do fallback por distância). */
+export function anoFipeExato(anoModeloNbs: number | null, ano: FipeAno): boolean {
+  return anoModeloNbs != null && parseInt(ano.nome.split(" ")[0], 10) === anoModeloNbs;
+}
+
+/**
+ * Combustíveis de ano FIPE aceitos para cada combustível do NBS. A FIPE já
+ * rotulou flex como "Gasolina" (tabelas antigas) e híbrido como gasolina/flex
+ * antes de existir o rótulo "Híbrido"; o inverso não vale.
+ */
+const COMBUSTIVEL_ANO_COMPATIVEL: Record<string, string[]> = {
+  FLEX: ["FLEX", "GASOLINA"],
+  GASOLINA: ["GASOLINA", "FLEX"],
+  DIESEL: ["DIESEL"],
+  DIESEL_HIBRIDO: ["DIESEL", "HIBRIDO"],
+  HIBRIDO: ["HIBRIDO", "GASOLINA", "FLEX"],
+  ELETRICO: ["ELETRICO"],
+  ETANOL: ["ETANOL", "FLEX"],
+};
+
+function combustivelDoAnoFipe(sufixo: string): string | null {
+  const t = normalize(sufixo);
+  if (!t) return null;
+  if (t.startsWith("FLEX")) return "FLEX";
+  if (t.startsWith("GASOLINA")) return "GASOLINA";
+  if (t.startsWith("DIESEL")) return "DIESEL";
+  if (t.startsWith("HIBRIDO")) return "HIBRIDO";
+  if (t.startsWith("ELETRICO")) return "ELETRICO";
+  if (t.startsWith("ALCOOL")) return "ETANOL";
+  return null;
 }

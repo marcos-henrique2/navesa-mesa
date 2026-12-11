@@ -70,13 +70,21 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
  * faz a retentativa diária valer — sem linha, o carro seria reconsultado a
  * cada 2h, gastando cota.
  */
-export async function rebaixarLinhasFipe(sb: SupabaseClient, chassis: string[], agora: Date): Promise<void> {
+export async function rebaixarLinhasFipe(
+  sb: SupabaseClient,
+  chassis: string[],
+  /**
+   * Carimbo de `atualizado_em`. `null` = não mexe (rebaixado sem ter sido
+   * consultado, por 429): a linha não conta como "tentada hoje" e volta na
+   * próxima rodada.
+   */
+  agora: Date | null,
+): Promise<void> {
+  const patch: Record<string, unknown> = { score: SCORE_REVOGADO, plausibilidade_verificada: false };
+  if (agora) patch.atualizado_em = agora.toISOString();
   // Lotes pequenos: o filtro `in` vai na URL do PATCH.
   for (const grupo of chunk(chassis, 100)) {
-    const { error } = await sb
-      .from("fipe_batch")
-      .update({ score: SCORE_REVOGADO, plausibilidade_verificada: false, atualizado_em: agora.toISOString() })
-      .in("chassi", grupo);
+    const { error } = await sb.from("fipe_batch").update(patch).in("chassi", grupo);
     if (error) throw new Error(`rebaixarLinhasFipe: ${error.message}`);
   }
 }

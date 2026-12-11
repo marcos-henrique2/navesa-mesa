@@ -477,6 +477,7 @@ async function main() {
               `${revalidacao.desconfiados.size} não sustentada(s) (reprocessa; sem match seguro → rebaixa).`,
           );
           if (revalidacao.interrompidoPorLimite) console.warn(`  (aviso) ${revalidacao.interrompidoPorLimite}`);
+          if (revalidacao.suspeita) console.warn(`  (aviso) ${revalidacao.suspeita}`);
 
           const tentativas = lerTentativasFipe();
           const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo);
@@ -509,7 +510,7 @@ async function main() {
           // Linha confirmada que o matcher não sustenta mais (ou de tabela
           // anterior que falhou de vez) e não ganhou preço novo nesta rodada:
           // sai do relatório. FIPE errada é pior que vazio.
-          const rebaixar = decidirRebaixamentosFipe(
+          const { rebaixar, semConsulta } = decidirRebaixamentosFipe(
             veiculosPendentes,
             batchExistente,
             revalidacao.desconfiados,
@@ -517,7 +518,10 @@ async function main() {
             ref.codigo,
           );
           if (rebaixar.length > 0) {
-            await rebaixarLinhasFipe(sbEscrita, rebaixar, agora);
+            const naoConsultados = new Set(semConsulta);
+            // Parou num 429 antes de consultar: rebaixa sem carimbar hoje — volta na próxima rodada.
+            await rebaixarLinhasFipe(sbEscrita, rebaixar.filter((c) => !naoConsultados.has(c)), agora);
+            await rebaixarLinhasFipe(sbEscrita, semConsulta, null);
             console.log(`FIPE: ${rebaixar.length} linha(s) confirmada(s) rebaixada(s) (sem match seguro no matcher atual).`);
           }
           try {

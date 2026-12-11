@@ -17,7 +17,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findMarca, findModelos } from "@/lib/fipe/matcher";
+import { findMarca, findModelos, findAno, combustivelEfetivo } from "@/lib/fipe/matcher";
 import { FIPE_SCORE_MIN } from "@/lib/fipe/batch";
 import type { FipeMarca, FipeModelo } from "@/lib/fipe/types";
 
@@ -422,4 +422,74 @@ test("código de combustível do NBS: 22 = diesel, mas é só indício (o nome m
 test("Discovery Sport diesel não casa com a versão híbrida quando há a diesel pura", () => {
   const disco = lista(["Discovery Sp. SE 2.0 4x4 Dies Aut.(Híb.)", "Discovery Sport SE 2.0 4x4 Diesel Aut."]);
   assertCasa("DISCOVERY SPORT 2.0 D180 TURBO DIESEL SE AUTOMATIC", disco, "Discovery Sport SE 2.0 4x4 Diesel Aut.");
+});
+
+// ─── Re-revisão da QA (12/2026): combustível confirmado, ano, empates ────────
+
+// Listas reais (FIPE v1, Peugeot = marca 44): o "Turbo 200" sem "Flex" é o
+// híbrido de 2026+; o Flex 2025 é o "Turbo Flex".
+const PEUGEOT = [
+  { codigo: 11118, nome: "2008 GT 1.0 Turbo Flex 5p Aut." },
+  { codigo: 11626, nome: "2008 GT 1.0 Turbo 200 5p Aut." },
+  { codigo: 11093, nome: "208 Allure 1.0 Turbo Flex 5p Aut." },
+  { codigo: 11628, nome: "208 Allure 1.0 Turbo 200 5p Aut." },
+];
+
+test("REGRESSÃO 2008 GT / 208 Allure Flex 2025: vence quem confirma Flex, não o '200' híbrido", () => {
+  assert.equal(findModelos("2008 1.0 TURBO 200 FLEX GT CVT", PEUGEOT, 1, "17")[0]?.modelo.codigo, 11118);
+  assert.equal(findModelos("208 1.0  TURBO 200 FLEX ALLURE CVT", PEUGEOT, 1, "17")[0]?.modelo.codigo, 11093);
+  // Também quando o Flex vem só do CÓDIGO do NBS.
+  assert.equal(findModelos("2008 1.0 TURBO 200 GT CVT", PEUGEOT, 1, "17")[0]?.modelo.codigo, 11118);
+});
+
+test("findAno: fallback por distância nunca troca combustível (Flex 2025 ≠ '2026 Híbrido')", () => {
+  const hibrido = [
+    { codigo: "2026-6", nome: "2026 Híbrido" },
+    { codigo: "2027-6", nome: "2027 Híbrido" },
+  ];
+  assert.equal(findAno(2025, "17", hibrido), null);
+  assert.equal(findAno(2025, "FLEX", hibrido), null);
+  assert.equal(findAno(2025, "17", [{ codigo: "2026-5", nome: "2026 Flex" }])?.codigo, "2026-5");
+  // Diesel nunca cai em Gasolina/Flex; Flex aceita "Gasolina" (rótulo antigo da FIPE).
+  assert.equal(findAno(2022, "DIESEL", [{ codigo: "2022-1", nome: "2022 Gasolina" }]), null);
+  assert.equal(findAno(2014, "FLEX", [{ codigo: "2014-1", nome: "2014 Gasolina" }])?.codigo, "2014-1");
+  // No ano exato, o mesmo combustível vem antes do compatível.
+  assert.equal(
+    findAno(2020, "FLEX", [
+      { codigo: "2020-1", nome: "2020 Gasolina" },
+      { codigo: "2020-5", nome: "2020 Flex" },
+    ])?.codigo,
+    "2020-5",
+  );
+});
+
+test("combustivelEfetivo: o nome manda; código só quando o nome cala", () => {
+  assert.equal(combustivelEfetivo("RANGER 2.5 XLS 4X2 CD 16V FLEX 4P MANUAL", "22"), "FLEX");
+  // Diesel com hibridização leve: aceita ano "Diesel" ou "Híbrido", nunca Flex/Gasolina.
+  const mhev = combustivelEfetivo("DISCOVERY 3.0 D300 TURBO DIESEL MHEV R-DYNAMIC S A", "31");
+  assert.equal(mhev, "DIESEL_HIBRIDO");
+  assert.equal(findAno(2023, mhev, [{ codigo: "2023-6", nome: "2023 Híbrido" }])?.codigo, "2023-6");
+  assert.equal(findAno(2023, mhev, [{ codigo: "2023-3", nome: "2023 Diesel" }])?.codigo, "2023-3");
+  assert.equal(findAno(2023, mhev, [{ codigo: "2023-1", nome: "2023 Gasolina" }]), null);
+  assert.equal(combustivelEfetivo("COROLLA CROSS 1.8 VVT-I HYBRID FLEX XRX CVT", "31"), "HIBRIDO");
+  assert.equal(combustivelEfetivo("RANGER XLS CD 3.0 4X4 AUTOMATICA", "22"), "DIESEL");
+  assert.equal(combustivelEfetivo("EX5 MAX", "44"), null);
+});
+
+test("empate exato decidido só pela ordem da lista não confirma (Aut × Mec que o NBS não declara)", () => {
+  const cactus = lista(["C4 CACTUS Feel 1.6 Flex Aut.", "C4 CACTUS Feel 1.6 Flex Mec."]);
+  const r = findModelos("C4 CACTUS 1.6 FLEX FEEL", cactus, 2, null);
+  assert.equal(r.length, 2, "os dois continuam como sugestão pro drawer");
+  assert.ok(r.every((c) => c.score < FIPE_SCORE_MIN));
+  // Com o câmbio declarado o empate some: EAT6 = automático.
+  assertCasa("C4 CACTUS 1.6 FLEX FEEL EAT6", cactus, "C4 CACTUS Feel 1.6 Flex Aut.");
+});
+
+test("X-TRONIC/EDC/ECOSHIFT são automáticos; válvulas declaradas dos dois lados travam", () => {
+  const duster = lista(["DUSTER Intense 1.6 16V Flex Aut.", "DUSTER Intense 1.6 16V Flex Mec."]);
+  assertCasa("DUSTER 1.6 16V SCE FLEX INTENSE X-TRONIC", duster, "DUSTER Intense 1.6 16V Flex Aut.");
+  assertCasa("KARDIAN 1.0 TCE FLEX EVOLUTION EDC", lista(["KARDIAN Evolution 1.0 TB Flex Aut.", "KARDIAN Evolution 1.0 TB Flex Mec."]), "KARDIAN Evolution 1.0 TB Flex Aut.");
+  const fox = lista(["Fox 1.6 Mi Total Flex 8V 5p", "Fox 1.6 Mi Total Flex 16V 5p"]);
+  assertCasa("FOX 1.6 MI 8V FLEX 4P MANUAL", fox, "Fox 1.6 Mi Total Flex 8V 5p");
+  assertNaoCasa("FOX 1.6 MI 8V FLEX 4P MANUAL", lista(["Fox 1.6 Mi Total Flex 16V 5p"]));
 });

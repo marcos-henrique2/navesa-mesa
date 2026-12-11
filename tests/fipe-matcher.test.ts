@@ -76,9 +76,11 @@ test("findAno: ano exato com combustível certo tem precedência", () => {
   assert.equal(r?.codigo, "2024-3");
 });
 
-test("findAno: ano existe mas combustível diverge → casa pelo ano", () => {
-  const r = findAno(2024, "FLEX", ANOS_RANGER_ATUAL);
-  assert.equal(r?.nome, "2024 Diesel");
+test("findAno: ano existe mas combustível é incompatível → null (Flex não vira Diesel)", () => {
+  // Antes casava pelo ano: um carro Flex herdava o preço da versão Diesel.
+  assert.equal(findAno(2024, "FLEX", ANOS_RANGER_ATUAL), null);
+  // Sem combustível conhecido, continua casando pelo ano.
+  assert.equal(findAno(2024, null, ANOS_RANGER_ATUAL)?.nome, "2024 Diesel");
 });
 
 test("findAno: distância de 1 ano é aceita (fallback legítimo)", () => {

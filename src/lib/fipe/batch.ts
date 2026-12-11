@@ -17,7 +17,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { FipeMarca, FipeMatch, FipeModelo, FipeReferencia } from "./types";
-import { findMarca, findModelos, findAno } from "./matcher";
+import { findMarca, findModelos, findAno, anoFipeExato, combustivelEfetivo } from "./matcher";
 import {
   getMarcas,
   getModelos,
@@ -53,6 +53,8 @@ const BATCH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias (FIPE muda mensalmente, 
  * recomendados pela FIPE), que espaça cada requisição real.
  */
 const DELAY_BETWEEN_CALLS_MS = 100;
+/** Candidatos de modelo considerados quando o 1º só tem o ano vizinho (ver `runFipeBatch`). */
+const CANDIDATOS_ANO = 3;
 const EVT = "navesa-mesa:fipe-batch-updated";
 /** B.2b-F12: dispara quando o set de chassis com FIPE local "dirty" muda. */
 const EVT_DIRTY = "navesa-mesa:fipe-dirty-updated";
@@ -179,7 +181,25 @@ export type RevalidacaoFipe = {
   conferidos: number;
   /** Preenchido quando parou num 429 ao baixar uma lista de modelos (o resto fica como está). */
   interrompidoPorLimite: string | null;
+  /**
+   * Preenchido quando a fração de desconfiados passou de `REVALIDACAO_FRACAO_MAX`:
+   * nesse caso nada é reprocessado nem rebaixado (ver a constante).
+   */
+  suspeita: string | null;
 };
+
+/**
+ * Teto de linhas confirmadas que a revalidação pode contestar numa rodada.
+ *
+ * A troca esperada de uma correção do matcher é pontual (na simulação de
+ * 12/2026, ~20% das linhas). Se mais que isso discorda, a causa provável não é
+ * o matcher — é a FONTE: códigos de modelo da v2 (com token) diferentes dos da
+ * v1 gravados, lista de modelos vazia/truncada. Rebaixar em massa nesse caso
+ * apagaria o relatório; melhor não mexer e avisar no log.
+ */
+export const REVALIDACAO_FRACAO_MAX = 0.3;
+/** Abaixo disto a fração não é estatística — a trava acima não se aplica. */
+const REVALIDACAO_AMOSTRA_MIN = 20;
 
 /**
  * Revalida as linhas JÁ CONFIRMADAS dos carros em estoque contra o matcher atual.
@@ -243,7 +263,14 @@ export async function revalidarConfirmadosFipe(
       desconfiados.add(v.chassi);
     }
   }
-  return { reprocessar, desconfiados, conferidos, interrompidoPorLimite };
+  if (conferidos >= REVALIDACAO_AMOSTRA_MIN && desconfiados.size / conferidos > REVALIDACAO_FRACAO_MAX) {
+    const suspeita =
+      `Revalidação FIPE suspensa: ${desconfiados.size} de ${conferidos} linhas confirmadas divergem do matcher ` +
+      `(> ${Math.round(REVALIDACAO_FRACAO_MAX * 100)}%). Provável divergência de fonte (códigos v1/v2, lista de ` +
+      `modelos incompleta) — nada foi reprocessado nem rebaixado.`;
+    return { reprocessar: [], desconfiados: new Set(), conferidos, interrompidoPorLimite, suspeita };
+  }
+  return { reprocessar, desconfiados, conferidos, interrompidoPorLimite, suspeita: null };
 }
 
 /** Falhas que não são da API: repetir amanhã dá o mesmo resultado. */
@@ -269,6 +296,10 @@ const MOTIVOS_FALHA_DEFINITIVA = new Set<BatchFipeError["motivo"]>([
  *
  * Se a gravação da rodada falhou, nenhum item novo chegou ao banco — a regra
  * é aplicada como se a rodada não tivesse produzido item.
+ *
+ * `semConsulta` são os rebaixados que nem chegaram a ser consultados (a rodada
+ * parou num 429): são gravados SEM carimbar `atualizado_em` de hoje, pra não
+ * contarem como "já tentado hoje" e voltarem na próxima rodada.
  */
 export function decidirRebaixamentosFipe(
   processados: VeiculoParsed[],
@@ -276,7 +307,7 @@ export function decidirRebaixamentosFipe(
   desconfiados: Set<string>,
   resultado: BatchResult,
   refCodigo: number,
-): string[] {
+): { rebaixar: string[]; semConsulta: string[] } {
   const linhas = new Map(batchExistente.map((r) => [r.chassi, r]));
   const itensGravados = resultado.persistenciaErro ? {} : resultado.items;
   const motivos = new Map<string, Set<BatchFipeError["motivo"]>>();
@@ -284,21 +315,23 @@ export function decidirRebaixamentosFipe(
     if (!motivos.has(e.chassi)) motivos.set(e.chassi, new Set());
     motivos.get(e.chassi)!.add(e.motivo);
   }
-  const out = new Set<string>();
+  const rebaixar = new Set<string>();
+  const semConsulta = new Set<string>();
   for (const v of processados) {
     const r = linhas.get(v.chassi);
     if (!r || !linhaConfirmada(r)) continue;
     if (itensGravados[v.chassi]) continue;
+    const falhas = motivos.get(v.chassi);
     if (desconfiados.has(v.chassi)) {
-      out.add(v.chassi);
+      rebaixar.add(v.chassi);
+      if (falhas?.has("limite-taxa")) semConsulta.add(v.chassi);
       continue;
     }
-    const falhas = motivos.get(v.chassi);
     if (r.fipe_referencia_cod !== refCodigo && falhas && [...falhas].some((m) => MOTIVOS_FALHA_DEFINITIVA.has(m))) {
-      out.add(v.chassi);
+      rebaixar.add(v.chassi);
     }
   }
-  return [...out];
+  return { rebaixar: [...rebaixar], semConsulta: [...semConsulta] };
 }
 
 /**
@@ -525,17 +558,46 @@ export async function runFipeBatch(
 
       // Modelos (cacheado pela primeira marca)
       const fipeModelos = await getModelos(ref.codigo, fipeMarca.codigo);
-      const modeloMatches = findModelos(sample.modelo, fipeModelos, 1, sample.combustivel ?? null);
+      const modeloMatches = findModelos(sample.modelo, fipeModelos, CANDIDATOS_ANO, sample.combustivel ?? null);
       if (modeloMatches.length === 0) {
         for (const v of veiculosGrupo) erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "modelo-nao-encontrado" });
         continue;
       }
-      const fipeModelo = modeloMatches[0].modelo;
-      const score = modeloMatches[0].score;
+      let fipeModelo = modeloMatches[0].modelo;
+      let score = modeloMatches[0].score;
 
-      // Anos
+      // Anos — com o combustível efetivo (nome do NBS, senão o código).
+      const combAno = combustivelEfetivo(sample.modelo, sample.combustivel);
       const fipeAnos = await getAnos(ref.codigo, fipeMarca.codigo, fipeModelo.codigo);
-      const fipeAno = findAno(sample.ano_modelo, sample.combustivel, fipeAnos);
+      let fipeAno = findAno(sample.ano_modelo, combAno, fipeAnos);
+      // Ano ausente ou só por vizinhança (±1): se outro candidato confirmado
+      // tem o ano EXATO, é ele o modelo certo (o 1º pode ser a geração seguinte
+      // ou a versão "(Híb.)" que não existia naquele ano). Sem ano exato em
+      // lugar nenhum, um alternativo só substitui um 1º SEM ano. Só gasta
+      // requisição nestes casos, que são raros.
+      if (!fipeAno || !anoFipeExato(sample.ano_modelo, fipeAno)) {
+        let vizinhoAlt: { modelo: typeof fipeModelo; score: number; ano: NonNullable<typeof fipeAno> } | null = null;
+        let achouExato = false;
+        for (const alt of modeloMatches.slice(1)) {
+          if (alt.score < FIPE_SCORE_MIN) break;
+          const anosAlt = await getAnos(ref.codigo, fipeMarca.codigo, alt.modelo.codigo);
+          const anoAlt = findAno(sample.ano_modelo, combAno, anosAlt);
+          if (!anoAlt) continue;
+          if (anoFipeExato(sample.ano_modelo, anoAlt)) {
+            fipeModelo = alt.modelo;
+            score = alt.score;
+            fipeAno = anoAlt;
+            achouExato = true;
+            break;
+          }
+          vizinhoAlt ??= { modelo: alt.modelo, score: alt.score, ano: anoAlt };
+        }
+        if (!achouExato && !fipeAno && vizinhoAlt) {
+          fipeModelo = vizinhoAlt.modelo;
+          score = vizinhoAlt.score;
+          fipeAno = vizinhoAlt.ano;
+        }
+      }
       if (!fipeAno) {
         for (const v of veiculosGrupo) erros.push({ chassi: v.chassi, modelo: v.modelo, motivo: "ano-nao-encontrado" });
         continue;

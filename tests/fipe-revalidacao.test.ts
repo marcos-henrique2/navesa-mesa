@@ -133,14 +133,13 @@ test("decidirRebaixamentosFipe: só rebaixa confirmado sem preço novo; virada d
       { chassi: "NOVO", modelo: "", motivo: "modelo-nao-encontrado" },
     ],
   });
-  assert.deepEqual(decidirRebaixamentosFipe(processados, batch, desconfiados, res, REF).sort(), [
-    "DESC-429",
-    "DESC-SEM-ITEM",
-    "VIRADA-SEM-MODELO",
-  ]);
+  const d = decidirRebaixamentosFipe(processados, batch, desconfiados, res, REF);
+  assert.deepEqual(d.rebaixar.sort(), ["DESC-429", "DESC-SEM-ITEM", "VIRADA-SEM-MODELO"]);
+  // O 429 não chegou a consultar: rebaixa sem carimbar "tentado hoje".
+  assert.deepEqual(d.semConsulta, ["DESC-429"]);
   // Gravação falhou: o item novo não chegou ao banco — o desconfiado é rebaixado.
   const falhou = { ...res, persistenciaErro: "boom" };
-  assert.ok(decidirRebaixamentosFipe(processados, batch, desconfiados, falhou, REF).includes("DESC-COM-ITEM"));
+  assert.ok(decidirRebaixamentosFipe(processados, batch, desconfiados, falhou, REF).rebaixar.includes("DESC-COM-ITEM"));
 });
 
 test("rebaixarLinhasFipe: score revogado + plausibilidade false, em lotes; linha sai do relatório", async () => {
@@ -160,6 +159,11 @@ test("rebaixarLinhasFipe: score revogado + plausibilidade false, em lotes; linha
   assert.equal(chamadas.length, 2);
   assert.equal(chamadas[0].patch.score, 0);
   assert.equal(chamadas[0].patch.plausibilidade_verificada, false);
+  assert.equal(chamadas[0].patch.atualizado_em, "2026-12-12T10:00:00.000Z");
+  // Sem consulta (429): não carimba atualizado_em.
+  chamadas.length = 0;
+  await rebaixarLinhasFipe(sbFake, ["X"], null);
+  assert.equal("atualizado_em" in chamadas[0].patch, false);
 
   const row: FipeBatchRow = {
     chassi: "C0",
@@ -179,4 +183,22 @@ test("rebaixarLinhasFipe: score revogado + plausibilidade false, em lotes; linha
   assert.equal(isFipeConfirmado(fipeBatchFromRow(row)), false);
   const erro = montarBatchFipe([row])?.erros[0];
   assert.match(erro?.detalhe ?? "", /revogado/);
+});
+
+test("revalidarConfirmadosFipe: divergência em massa (> 30%) suspende tudo — provável fonte, não matcher", async () => {
+  const veiculos = Array.from({ length: 25 }, (_, i) =>
+    veiculo({ chassi: `V${i}`, marca: "Ford Autos", modelo: "RANGER 2.2 XLS 4X4 CD 16V DIESEL 4P AUTOMATICO" }),
+  );
+  // 10 de 25 gravados com o código "errado" (ex.: código v2 × v1): 40%.
+  const batch = veiculos.map((v, i) => linha(v.chassi, { fipe_modelo_cod: i < 10 ? 999 : 2 }));
+  const r = await revalidarConfirmadosFipe(veiculos, batch, MARCAS, async () => RANGER);
+  assert.equal(r.conferidos, 25);
+  assert.equal(r.desconfiados.size, 0);
+  assert.equal(r.reprocessar.length, 0);
+  assert.match(r.suspeita ?? "", /suspensa/);
+  // Abaixo do teto, segue normal.
+  const batch2 = veiculos.map((v, i) => linha(v.chassi, { fipe_modelo_cod: i < 5 ? 999 : 2 }));
+  const r2 = await revalidarConfirmadosFipe(veiculos, batch2, MARCAS, async () => RANGER);
+  assert.equal(r2.desconfiados.size, 5);
+  assert.equal(r2.suspeita, null);
 });
