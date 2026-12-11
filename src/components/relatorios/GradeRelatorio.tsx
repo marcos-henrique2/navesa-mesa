@@ -62,11 +62,12 @@ import { CELULA_VAZIA, formatarValor, manterOMeu, usarODela } from "@/lib/relato
 import { iniciaisAutor, nomeAutor, quandoCurto } from "@/lib/relatorios/autoria";
 import { baixarPdfSalvo, baixarXlsxSalvo, construirDefSalvo, imprimirSalvo, montarSalvo } from "@/lib/relatorios/exportar";
 import { emLotes } from "@/lib/relatorios/duplicar";
-import { definirCarro, duplicarRelatorio, excluirRelatorio, listarRelatorios } from "@/lib/relatorios/queries";
+import { definirCarro, duplicarRelatorio, excluirRelatorio, listarRelatorios, nomeUsuarioAtual } from "@/lib/relatorios/queries";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { chaveCelula, useRelatorio } from "./useRelatorio";
 import { CelulaEditavel } from "./CelulaEditavel";
+import { CelulaFipe } from "./CelulaFipe";
 import { EditarColunasDialog } from "./EditarColunasDialog";
 import { PainelHistorico } from "./PainelHistorico";
 import { AdicionarCarroDialog, ConfigurarRelatorioDialog, ImportarAADialog, ImprimirDialog, type OpcoesImpressao } from "./DialogosRelatorio";
@@ -129,6 +130,8 @@ export function GradeRelatorio({ id }: { id: string }) {
 
   const nomeLoja = useCallback((cod: number) => nomeOuCodigo(lojas, cod), [lojas]);
   const ctx = useMemo(() => ({ meuId: d.meuId, nomes: d.nomes }), [d.meuId, d.nomes]);
+  // Quem digitou a FIPE manual (nome do perfil, senão e-mail da sessão).
+  const autorFipe = useCallback(() => nomeUsuarioAtual(d.nomes), [d.nomes]);
   const def: DefinicaoRelatorio | null = d.leitura?.ok ? d.leitura.def : null;
   const filtroLeitura = d.leitura?.ok ? d.leitura.filtro : null;
   const filtro = filtroLeitura?.ok ? filtroLeitura.filtro : null;
@@ -605,29 +608,21 @@ export function GradeRelatorio({ id }: { id: string }) {
                           );
                         }
                         if (c.key === colunaAcaoFipe) {
-                          const ef = estadoFipe(estadosFipe, v.chassi);
-                          const texto = textoCatalogo(c, l.linha);
+                          const valorFipe = c.key === "fipe_confirmada" ? (l.linha.fipe_confirmada ?? null) : (l.linha.fipe ?? null);
                           return (
-                            <td key={c.key} className="whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-1 text-right tabular-nums">
-                              <div className="flex items-center justify-end gap-1.5">
-                                {ef.manual && (
-                                  <Selo tom="ciano" titulo="FIPE escolhida à mão na tabela FIPE (vale para o site todo; o sync não revalida)">
-                                    FIPE manual
-                                  </Selo>
-                                )}
-                                {/* Antes do batch carregar não dá para saber se há FIPE confirmada. */}
-                                {fipeBatch !== null && !ef.confirmada && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setFipeVeiculo(v)}
-                                    className="rounded border border-[var(--brand-700)] px-1.5 py-px text-[11px] font-medium text-[var(--brand-700)] hover:bg-[var(--bg-muted)]"
-                                    title="Escolher marca/modelo/ano na tabela FIPE (vale para o site todo)"
-                                  >
-                                    Definir FIPE
-                                  </button>
-                                )}
-                                <span>{texto}</span>
-                              </div>
+                            <td key={c.key} className="whitespace-nowrap border-b border-[var(--border-soft)] px-1 py-0.5 text-right tabular-nums">
+                              <CelulaFipe
+                                chassi={v.chassi}
+                                placa={v.placa}
+                                valor={valorFipe}
+                                texto={textoCatalogo(c, l.linha)}
+                                estado={estadoFipe(estadosFipe, v.chassi)}
+                                batchCarregado={fipeBatch !== null}
+                                linha={i}
+                                colunaId={`fipe:${c.key}`}
+                                autor={autorFipe}
+                                onDefinirFipe={() => setFipeVeiculo(v)}
+                              />
                             </td>
                           );
                         }

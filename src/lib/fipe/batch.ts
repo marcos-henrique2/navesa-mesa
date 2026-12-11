@@ -34,9 +34,12 @@ import {
   loadBatchFromSupabase,
   saveBatchToSupabase,
   clearBatchSupabase,
+  apagarFipeManualSupabase,
 } from "@/lib/data/fipe-batch";
 import {
   FIPE_SCORE_MIN,
+  ehFipeManual,
+  itemFipeDigitada,
   isFipeConfirmado,
   type BatchFipeItem,
   type BatchFipeError,
@@ -92,6 +95,11 @@ export type FipeBatchStatusRow = {
   fipe_ano_nome?: string | null;
 };
 
+/** Linha de override humano (drawer ou valor digitado): o sync não mexe nela. */
+function linhaManual(r: FipeBatchStatusRow): boolean {
+  return r.score != null && Number(r.score) >= SCORE_MANUAL;
+}
+
 /** Mesma regra de `isFipeConfirmado`, aplicada à linha crua (sem olhar a referência). */
 function linhaConfirmada(r: FipeBatchStatusRow): boolean {
   return isFipeConfirmado({
@@ -142,6 +150,11 @@ function mesmoDia(iso: string | null | undefined, agora: Date): boolean {
  * seguinte até a referência virar (até 1 mês), mesmo nunca tendo sido
  * genuinamente confirmado — exatamente o cenário que este filtro existe pra
  * evitar.
+ *
+ * Override manual (`score >= SCORE_MANUAL`, versão escolhida no drawer ou valor digitado na
+ * grade) NUNCA é pendente, em referência nenhuma: reprocessar faria o upsert do matcher
+ * sobrescrever a decisão humana (na virada do mês, ou sempre, no valor digitado, que não tem
+ * referência). Para voltar ao automático, apaga-se a linha (`voltarFipeAutomatica`).
  */
 export function filtrarVeiculosPendentesFipe(
   veiculos: VeiculoParsed[],
@@ -151,8 +164,7 @@ export function filtrarVeiculosPendentesFipe(
 ): VeiculoParsed[] {
   const confirmadosNestaReferencia = new Set(
     batchExistente
-      .filter((r) => r.fipe_referencia_cod === refCodigo)
-      .filter(linhaConfirmada)
+      .filter((r) => linhaManual(r) || (r.fipe_referencia_cod === refCodigo && linhaConfirmada(r)))
       .map((r) => r.chassi),
   );
   const pendentes = veiculos.filter((v) => !confirmadosNestaReferencia.has(v.chassi));
@@ -336,6 +348,8 @@ export function decidirRebaixamentosFipe(
   for (const v of processados) {
     const r = linhas.get(v.chassi);
     if (!r || !linhaConfirmada(r)) continue;
+    // Override humano nunca é rebaixado pelo sync (nem chega a ser processado — ver o filtro).
+    if (linhaManual(r)) continue;
     if (itensGravados[v.chassi]) continue;
     const falhas = motivos.get(v.chassi);
     if (desconfiados.has(v.chassi)) {
@@ -473,6 +487,20 @@ export async function ensureBatchLoaded(): Promise<BatchResult | null> {
   return loadingPromise;
 }
 
+/** Itens de override humano no cache em memória (chassi → item). */
+function manuaisDoCache(): Map<string, BatchFipeItem> {
+  const m = new Map<string, BatchFipeItem>();
+  for (const it of Object.values(cached?.items ?? {})) if (ehFipeManual(it)) m.set(it.chassi, it);
+  return m;
+}
+
+/** Resultado da rodada + os overrides manuais que já estavam no cache (a rodada não os toca). */
+function comManuaisDoCache(r: BatchResult): BatchResult {
+  const manuais = manuaisDoCache();
+  if (manuais.size === 0) return r;
+  return { ...r, items: { ...Object.fromEntries(manuais), ...r.items } };
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -500,6 +528,12 @@ export async function runFipeBatch(
   sb?: SupabaseClient,
 ): Promise<BatchResult> {
   const report = (p: BatchProgress) => onProgress?.(p);
+
+  // Override humano (drawer ou valor digitado) não passa pelo matcher: o upsert da rodada o
+  // sobrescreveria. No sync o filtro é `filtrarVeiculosPendentesFipe` (lê o banco); aqui cobre
+  // o caminho do browser (FipeBatchRunner, vendas), que conhece o batch pelo cache.
+  const manuaisNoCache = manuaisDoCache();
+  if (manuaisNoCache.size > 0) veiculos = veiculos.filter((v) => !manuaisNoCache.has(v.chassi));
 
   if (veiculos.length === 0) {
     return {
@@ -773,7 +807,7 @@ export async function runFipeBatch(
   // nada é gravado, e sem esse sinal a UI anunciava "Pronto: N carros com FIPE".
   try {
     await saveBatchToSupabase(result, sb);
-    cached = result;
+    cached = comManuaisDoCache(result);
     loaded = true;
     notify();
   } catch (err) {
@@ -786,7 +820,7 @@ export async function runFipeBatch(
     };
     // Cache em memória segue populado (a UI atual continua utilizável), mas o
     // caller é obrigado a exibir `persistenciaErro`.
-    cached = comErro;
+    cached = comManuaisDoCache(comErro);
     loaded = true;
     notify();
     return comErro;
@@ -831,7 +865,12 @@ export function batchIdadeHoras(): number | null {
  * corrompida da API, depuração).
  */
 export function clearBatch(): void {
-  cached = null;
+  // Overrides manuais sobrevivem à limpeza (o banco também os preserva — `clearBatchSupabase`).
+  const manuais = manuaisDoCache();
+  cached =
+    manuais.size > 0
+      ? { timestamp: Date.now(), items: Object.fromEntries(manuais), erros: [], totalGrupos: 0, totalVeiculos: manuais.size, persistenciaErro: null }
+      : null;
   loaded = true;
   notify();
   clearBatchSupabase().catch((err) => console.warn("Falha ao limpar batch FIPE no Supabase:", err));
@@ -851,6 +890,7 @@ export function clearBatch(): void {
  */
 export async function upsertBatchItem(item: BatchFipeItem): Promise<boolean> {
   const now = Date.now();
+  item = { ...item, atualizadoEm: item.atualizadoEm ?? new Date(now).toISOString() };
   if (cached) {
     // NÃO mexe em `cached.timestamp`: rejuvenescer o batch inteiro a cada override
     // manual fazia o TTL de 7 dias nunca vencer, então um match errado nunca expirava.
@@ -899,3 +939,29 @@ export async function upsertBatchItem(item: BatchFipeItem): Promise<boolean> {
   }
 }
 
+
+/**
+ * Grava o valor FIPE DIGITADO de um carro (grade do relatório). Vale para o site todo:
+ * Estoque, relatórios, Excel — e o sync não sobrescreve nem rebaixa (`SCORE_MANUAL`).
+ * Mesmo contrato de `upsertBatchItem`: `true` = persistido no Supabase.
+ */
+export async function definirFipeDigitada(chassi: string, preco: number, autor: string | null): Promise<boolean> {
+  return upsertBatchItem(itemFipeDigitada(chassi, preco, autor, new Date()));
+}
+
+/**
+ * Apaga o override manual do carro (digitado ou escolhido no drawer) e o devolve ao fluxo
+ * automático: some do cache agora e, sem linha no banco, o sync roda o matcher de novo na
+ * próxima rodada. Lança se o banco recusar; nesse caso o cache não é mexido.
+ */
+export async function voltarFipeAutomatica(chassi: string): Promise<void> {
+  await apagarFipeManualSupabase(chassi);
+  if (cached && cached.items[chassi] && ehFipeManual(cached.items[chassi])) {
+    const items = { ...cached.items };
+    delete items[chassi];
+    cached = { ...cached, items, totalVeiculos: Math.max(0, cached.totalVeiculos - 1) };
+  }
+  chassisDirty.delete(chassi);
+  notify();
+  notifyDirty();
+}

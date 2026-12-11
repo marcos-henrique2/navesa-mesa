@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SCORE_REVOGADO, type BatchResult } from "@/lib/fipe/batch-tipos";
+import { SCORE_MANUAL, SCORE_REVOGADO, ehFipeManual, type BatchResult } from "@/lib/fipe/batch-tipos";
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 
@@ -36,7 +36,10 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
   // Falhar alto é o certo: gravar em silêncio recria exatamente a situação que
   // a migration 022 existe pra encerrar (preço não auditável, impossível de
   // conferir contra o Auto Avaliar).
-  const semRef = itens.filter((it) => !it.fipeReferencia);
+  //
+  // Única exceção: override manual (valor digitado na grade) — quem atesta é a pessoa, e o
+  // número não veio de tabela nenhuma. Carimbar uma referência nele seria mentir a origem.
+  const semRef = itens.filter((it) => !it.fipeReferencia && !ehFipeManual(it));
   if (semRef.length > 0) {
     throw new Error(
       `saveBatchToSupabase: ${semRef.length} item(ns) sem referência FIPE (ex.: chassi ${semRef[0].chassi}). ` +
@@ -89,10 +92,33 @@ export async function rebaixarLinhasFipe(
   }
 }
 
+/** Limpa o batch automático. Overrides manuais (`score >= SCORE_MANUAL`) ficam: foram decisão de alguém. */
 export async function clearBatchSupabase(): Promise<void> {
   const sb = getSupabase();
-  const { error } = await sb.from("fipe_batch").delete().neq("chassi", "__never__");
+  const { error } = await sb
+    .from("fipe_batch")
+    .delete()
+    .or(`score.is.null,score.lt.${SCORE_MANUAL}`);
   if (error) throw new Error(`clearBatchSupabase: ${error.message}`);
+}
+
+/**
+ * Apaga o override MANUAL de um carro ("voltar para o automático"). Sem linha, o sync trata o
+ * carro como nunca tentado e roda o matcher de novo na próxima rodada.
+ *
+ * O filtro `score >= SCORE_MANUAL` garante que nunca apaga uma FIPE automática (corrida com o
+ * sync, cache velho na aba). Devolve quantas linhas saíram (0 = já não era manual).
+ */
+export async function apagarFipeManualSupabase(chassi: string, sb?: SupabaseClient): Promise<number> {
+  const client = sb ?? getSupabase();
+  const { data, error } = await client
+    .from("fipe_batch")
+    .delete()
+    .eq("chassi", chassi)
+    .gte("score", SCORE_MANUAL)
+    .select("chassi");
+  if (error) throw new Error(`apagarFipeManualSupabase: ${error.message}`);
+  return data?.length ?? 0;
 }
 
 export async function batchIdadeHorasSupabase(): Promise<number | null> {

@@ -173,7 +173,7 @@ export const CATALOGO: readonly TabelaCatalogo[] = [
   {
     nome: "fipe_batch",
     tipo: "tabela",
-    descricao: "FIPE por chassi (lote automático).",
+    descricao: "FIPE por chassi (lote automático + overrides manuais: versão escolhida no drawer ou valor digitado na grade do relatório).",
     colunas: [
       c("chassi", "text", "Chassi."),
       c("preco_fipe", "numeric (R$)", "Preço FIPE."),
@@ -187,15 +187,19 @@ export const CATALOGO: readonly TabelaCatalogo[] = [
         "score",
         "numeric",
         "Confiança do casamento NBS→FIPE: >= 0.6 confirmado (até ~1.1); abaixo de 0.6 não confirmado; " +
-          "0 = revogado pelo sync (o matcher atual não sustenta mais o modelo); 1.5 = escolha manual no drawer. " +
-          "Só conta como FIPE válida com plausibilidade_verificada = true.",
+          "0 = revogado pelo sync (o matcher atual não sustenta mais o modelo); 1.5 = override manual (versão " +
+          "escolhida no drawer, ou valor DIGITADO na grade — esse sem marca/modelo/ano/referência e com " +
+          "fipe_modelo_nome 'Digitado por …'). Manual (>= 1.5) com preco_fipe > 0 é FIPE válida e o sync nunca o " +
+          "sobrescreve; automático só conta com plausibilidade_verificada = true e referência preenchida.",
       ),
       c("plausibilidade_verificada", "boolean", "Passou na checagem de plausibilidade."),
       c("fipe_referencia", "text", "Mês de referência."),
       c("fipe_referencia_cod", "int", "Código da referência."),
       c("atualizado_em", "timestamptz", "Atualização."),
     ],
-    armadilhas: ["Só use FIPE com score alto e referência preenchida; as tools comparar_fipe/carros_prejuizo já aplicam a regra das telas."],
+    armadilhas: [
+      "Só use FIPE com score alto e referência preenchida, OU score >= 1.5 (manual, pode não ter referência); as tools comparar_fipe/carros_prejuizo já aplicam a regra das telas.",
+    ],
   },
   {
     nome: "lojas",
