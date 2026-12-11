@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { SCORE_MANUAL, SCORE_REVOGADO, ehFipeManual, type BatchResult } from "@/lib/fipe/batch-tipos";
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
+import type { BatchFipeItem } from "@/lib/fipe/batch-tipos";
 
 /** Erro de permissão do banco (RLS / grant): o perfil não pode alterar a FIPE. */
 export class FipeSemPermissaoError extends Error {
@@ -109,6 +110,31 @@ export async function rebaixarLinhasFipe(
 }
 
 /** Limpa o batch automático. Overrides manuais (`score >= SCORE_MANUAL`) ficam: foram decisão de alguém. */
+/**
+ * Grava o preço reconsultado de um override do drawer SÓ se a linha ainda está exatamente como
+ * o sync a leu: manual, na referência e no modelo lidos. UPDATE (nunca upsert): se alguém
+ * apagou (↺) a linha no meio da rodada, ela não ressuscita; se alguém digitou outro valor ou
+ * escolheu outra versão, o filtro não casa e nada muda. Devolve quantas linhas mudaram (0 ou 1).
+ */
+export async function atualizarManualReconsultado(
+  sb: SupabaseClient,
+  item: BatchFipeItem,
+  lido: { refCod: number; modeloCod: number },
+): Promise<number> {
+  const patch: Partial<FipeBatchRow> = fipeBatchToRow(item, Date.parse(item.atualizadoEm ?? "") || Date.now());
+  delete patch.chassi; // a chave vai no filtro, não no SET
+  const { data, error } = await sb
+    .from("fipe_batch")
+    .update(patch)
+    .eq("chassi", item.chassi)
+    .gte("score", SCORE_MANUAL)
+    .eq("fipe_referencia_cod", lido.refCod)
+    .eq("fipe_modelo_cod", lido.modeloCod)
+    .select("chassi");
+  if (error) throw new Error(`atualizarManualReconsultado: ${error.message}`);
+  return data?.length ?? 0;
+}
+
 export async function clearBatchSupabase(): Promise<void> {
   const sb = getSupabase();
   const { error } = await sb

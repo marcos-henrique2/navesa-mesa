@@ -23,6 +23,7 @@ import {
   gravarItemManual,
   loadCachedBatch,
   reconsultarManuaisComVersao,
+  registrarFalhasReconsulta,
   revalidarConfirmadosFipe,
   runFipeBatch,
   upsertBatchItem,
@@ -31,7 +32,7 @@ import {
 } from "@/lib/fipe/batch";
 import { FipeLimiteTaxaError } from "@/lib/fipe/service";
 import { nomeDoEmail } from "@/lib/relatorios/queries";
-import { apagarFipeManualSupabase, ehErroPermissao, saveBatchToSupabase } from "@/lib/data/fipe-batch";
+import { apagarFipeManualSupabase, atualizarManualReconsultado, ehErroPermissao, saveBatchToSupabase } from "@/lib/data/fipe-batch";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 import { precoFipeConfiavel } from "@/lib/fipe/confianca";
 import { lerEntrada } from "@/lib/relatorios/celula";
@@ -346,7 +347,8 @@ test("reconsultarManuaisComVersao: drawer ganha o preço do mês novo da MESMA v
   );
   assert.deepEqual(pedidos, ["6/99/2022-1", "6/99/2022-1"], "só DRAWER e FALHA; digitada, em dia, vendido e automático não");
   assert.equal(r.itens.length, 1);
-  const it = r.itens[0];
+  assert.deepEqual(r.itens[0].lido, { refCod: REF, modeloCod: 99 });
+  const it = r.itens[0].item;
   assert.equal(it.chassi, "DRAWER");
   assert.equal(it.precoFipe, 612345.67);
   assert.equal(it.score, SCORE_MANUAL);
@@ -358,6 +360,16 @@ test("reconsultarManuaisComVersao: drawer ganha o preço do mês novo da MESMA v
   assert.deepEqual(r.falhas.map((f) => f.chassi), ["FALHA"]);
   assert.equal(r.interrompidoPorLimite, null);
 
+  // Falhou hoje: no máximo 1 tentativa por carro por dia (Brasília) nesta referência.
+  const tent = registrarFalhasReconsulta({}, r.falhas, REF_NOVA.codigo, AGORA);
+  const pedidos2: string[] = [];
+  const obter = async (m: string) => (pedidos2.push(m), { Valor: "R$ 1.000,00" });
+  const mesmoDia = await reconsultarManuaisComVersao(vs, [falha], REF_NOVA, obter, new Date("2026-12-11T22:00:00Z"), tent);
+  assert.equal(pedidos2.length, 0);
+  assert.equal(mesmoDia.itens.length, 0);
+  const amanha = await reconsultarManuaisComVersao(vs, [falha], REF_NOVA, obter, new Date("2026-12-12T12:00:00Z"), tent);
+  assert.equal(amanha.itens.length, 1);
+
   // 429 para a reconsulta; o resto fica pra próxima rodada.
   const r429 = await reconsultarManuaisComVersao(vs, [drawer, falha], REF_NOVA, async () => {
     throw new FipeLimiteTaxaError("https://fipe/x", "429", null);
@@ -365,4 +377,48 @@ test("reconsultarManuaisComVersao: drawer ganha o preço do mês novo da MESMA v
   assert.equal(r429.itens.length, 0);
   assert.equal(r429.falhas.length, 0);
   assert.match(r429.interrompidoPorLimite ?? "", /interrompida/);
+});
+
+test("atualizarManualReconsultado: UPDATE condicional (manual + ref/modelo lidos), nunca upsert", async () => {
+  const chamadas: { op: string; args: unknown[] }[] = [];
+  let linhas: { chassi: string }[] = [{ chassi: "DRAWER" }];
+  const q = {
+    update: (...a: unknown[]) => (chamadas.push({ op: "update", args: a }), q),
+    upsert: (...a: unknown[]) => (chamadas.push({ op: "upsert", args: a }), q),
+    eq: (...a: unknown[]) => (chamadas.push({ op: "eq", args: a }), q),
+    gte: (...a: unknown[]) => (chamadas.push({ op: "gte", args: a }), q),
+    select: () => Promise.resolve({ data: linhas, error: null }),
+  };
+  const sb = { from: () => q } as unknown as SupabaseClient;
+  const item: BatchFipeItem = {
+    ...auto("DRAWER", 612345.67, { score: SCORE_MANUAL, fipeReferencia: "janeiro/2027", fipeReferenciaCod: REF + 1 }),
+    atualizadoEm: AGORA.toISOString(),
+  };
+  assert.equal(await atualizarManualReconsultado(sb, item, { refCod: REF, modeloCod: 1 }), 1);
+  assert.equal(chamadas.some((c) => c.op === "upsert"), false);
+  const patch = chamadas.find((c) => c.op === "update")?.args[0] as Record<string, unknown>;
+  assert.equal(patch.preco_fipe, 612345.67);
+  assert.equal(patch.fipe_referencia_cod, REF + 1);
+  assert.equal(patch.score, SCORE_MANUAL);
+  assert.equal("chassi" in patch, false);
+  assert.deepEqual(
+    chamadas.filter((c) => c.op !== "update").map((c) => c.args),
+    [
+      ["chassi", "DRAWER"],
+      ["score", SCORE_MANUAL],
+      ["fipe_referencia_cod", REF],
+      ["fipe_modelo_cod", 1],
+    ],
+  );
+  // Linha apagada/editada no meio da rodada: o filtro não casa, 0 linhas, nada recriado.
+  linhas = [];
+  assert.equal(await atualizarManualReconsultado(sb, item, { refCod: REF, modeloCod: 1 }), 0);
+});
+
+test("sem permissão: totalVeiculos volta ao valor anterior", async () => {
+  const ch = "TOTAL000000000001";
+  assert.equal(await gravarItemManual(auto(ch, 1000), sbUpsert(null)), "ok");
+  const antes = loadCachedBatch()?.totalVeiculos;
+  assert.equal(await gravarItemManual(itemFipeDigitada("TOTAL000000000002", 2000, null, AGORA), sbUpsert({ code: "42501", message: "x" })), "sem-permissao");
+  assert.equal(loadCachedBatch()?.totalVeiculos, antes);
 });

@@ -308,9 +308,12 @@ export async function revalidarConfirmadosFipe(
   return { reprocessar, desconfiados, conferidos, interrompidoPorLimite, suspeita: null };
 }
 
+/** Override reconsultado + como a linha estava quando foi lida (pro UPDATE condicional). */
+export type ManualReconsultado = { item: BatchFipeItem; lido: { refCod: number; modeloCod: number } };
+
 export type ReconsultaManuais = {
   /** Overrides do drawer com preço da referência corrente (mesma versão, `SCORE_MANUAL`). */
-  itens: BatchFipeItem[];
+  itens: ManualReconsultado[];
   /** Reconsulta que falhou: a linha fica como está (preço do mês anterior), nunca rebaixa. */
   falhas: { chassi: string; detalhe: string }[];
   /** Preenchido quando parou num 429 (o resto tenta na próxima rodada). */
@@ -334,9 +337,11 @@ export async function reconsultarManuaisComVersao(
   ref: FipeReferencia,
   obterValor: (marcaCod: string, modeloCod: number, anoCod: string) => Promise<{ Valor: string }>,
   agora: Date,
+  /** Falhas registradas em disco: quem já falhou hoje (Brasília) nesta referência só tenta amanhã. */
+  tentativas: Record<string, FipeTentativa> = {},
 ): Promise<ReconsultaManuais> {
   const emEstoque = new Set(veiculos.map((v) => v.chassi));
-  const itens: BatchFipeItem[] = [];
+  const itens: ManualReconsultado[] = [];
   const falhas: { chassi: string; detalhe: string }[] = [];
   let interrompidoPorLimite: string | null = null;
   for (const r of batchExistente) {
@@ -346,13 +351,16 @@ export async function reconsultarManuaisComVersao(
     const modeloCod = r.fipe_modelo_cod == null ? 0 : Number(r.fipe_modelo_cod);
     const anoCod = r.fipe_ano_cod?.trim();
     if (!marcaCod || !(modeloCod > 0) || !anoCod) continue; // sem versão completa: não há o que reconsultar
+    const t = tentativas[r.chassi];
+    if (t && t.refCod === ref.codigo && mesmoDia(t.em, agora)) continue; // falhou hoje: amanhã
+    const lido = { refCod: r.fipe_referencia_cod, modeloCod };
     try {
       const preco = parseFipeValor((await obterValor(marcaCod, modeloCod, anoCod)).Valor);
       if (!Number.isFinite(preco) || preco <= 0) {
         falhas.push({ chassi: r.chassi, detalhe: "FIPE devolveu preço inválido" });
         continue;
       }
-      itens.push({
+      itens.push({ lido, item: {
         chassi: r.chassi,
         precoFipe: preco,
         match: {
@@ -368,7 +376,7 @@ export async function reconsultarManuaisComVersao(
         fipeReferencia: ref.mes,
         fipeReferenciaCod: ref.codigo,
         atualizadoEm: agora.toISOString(),
-      });
+      } });
     } catch (err) {
       const detalhe = err instanceof Error ? err.message : String(err);
       if (ehErroLimiteTaxa(err)) {
@@ -379,6 +387,21 @@ export async function reconsultarManuaisComVersao(
     }
   }
   return { itens, falhas, interrompidoPorLimite };
+}
+
+/**
+ * Registra as falhas da reconsulta dos manuais no mesmo arquivo de tentativas do sync: no
+ * máximo 1 tentativa por carro por dia nesta referência (`reconsultarManuaisComVersao` pula).
+ */
+export function registrarFalhasReconsulta(
+  tentativas: Record<string, FipeTentativa>,
+  falhas: { chassi: string }[],
+  refCodigo: number,
+  agora: Date,
+): Record<string, FipeTentativa> {
+  const out = { ...tentativas };
+  for (const f of falhas) out[f.chassi] = { refCod: refCodigo, em: agora.toISOString() };
+  return out;
 }
 
 /** Falhas que não são da API: repetir amanhã dá o mesmo resultado. */
@@ -984,6 +1007,7 @@ export async function gravarItemManual(item: BatchFipeItem, sb?: SupabaseClient)
   const now = Date.now();
   item = { ...item, atualizadoEm: item.atualizadoEm ?? new Date(now).toISOString() };
   const anterior = cached?.items[item.chassi];
+  const totalAnterior = cached?.totalVeiculos ?? 0;
   if (cached) {
     // NÃO mexe em `cached.timestamp`: rejuvenescer o batch inteiro a cada override
     // manual fazia o TTL de 7 dias nunca vencer, então um match errado nunca expirava.
@@ -1026,7 +1050,7 @@ export async function gravarItemManual(item: BatchFipeItem, sb?: SupabaseClient)
   } catch (err) {
     console.error("Falha ao persistir match FIPE manual no Supabase:", err);
     if (err instanceof FipeSemPermissaoError) {
-      desfazerOtimista(item.chassi, anterior);
+      desfazerOtimista(item.chassi, anterior, totalAnterior);
       return "sem-permissao";
     }
     // Mantém dirty — UI vai mostrar badge persistente até o usuário recarregar.
@@ -1035,12 +1059,12 @@ export async function gravarItemManual(item: BatchFipeItem, sb?: SupabaseClient)
 }
 
 /** Devolve o cache ao item que existia antes do update otimista (ou remove, se não havia). */
-function desfazerOtimista(chassi: string, anterior: BatchFipeItem | undefined): void {
+function desfazerOtimista(chassi: string, anterior: BatchFipeItem | undefined, totalAnterior: number): void {
   if (cached) {
     const items = { ...cached.items };
     if (anterior) items[chassi] = anterior;
     else delete items[chassi];
-    cached = { ...cached, items, totalVeiculos: Object.keys(items).length };
+    cached = { ...cached, items, totalVeiculos: totalAnterior };
   }
   chassisDirty.delete(chassi);
   notify();

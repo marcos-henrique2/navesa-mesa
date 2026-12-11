@@ -18,9 +18,10 @@ import {
   revalidarConfirmadosFipe,
   decidirRebaixamentosFipe,
   reconsultarManuaisComVersao,
+  registrarFalhasReconsulta,
   type FipeBatchStatusRow,
 } from "@/lib/fipe/batch";
-import { rebaixarLinhasFipe, saveBatchToSupabase } from "@/lib/data/fipe-batch";
+import { atualizarManualReconsultado, rebaixarLinhasFipe } from "@/lib/data/fipe-batch";
 import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
 import { aplicarCustoTotalDoBanco, mapaCustoTotalPorChassi } from "./custo-total-fipe";
 import { selectAll } from "@/lib/data/supabase";
@@ -534,17 +535,12 @@ async function main() {
             await rebaixarLinhasFipe(sbEscrita, semConsulta, null);
             console.log(`FIPE: ${rebaixar.length} linha(s) confirmada(s) rebaixada(s) (sem match seguro no matcher atual).`);
           }
-          try {
-            gravarTentativasFipe(registrarTentativasFipe(tentativas, resultado, ref.codigo, agora));
-          } catch (err) {
-            // Só custa retentativa extra na próxima rodada — não derruba o sync_log.
-            console.warn(`  (aviso) falha ao salvar tentativas FIPE em disco: ${err instanceof Error ? err.message : String(err)}`);
-          }
+          let novasTentativas = registrarTentativasFipe(tentativas, resultado, ref.codigo, agora);
 
           // Virada da tabela: "Definir FIPE" (manual COM versão) ganha o preço do mês novo da
           // MESMA versão escolhida, continuando manual. Falha mantém o preço antigo. A FIPE
           // digitada (sem versão) não entra. Depois de um 429 na rodada, fica para a próxima.
-          let erroManuais: string | null = null;
+          const errosManuais: string[] = [];
           if (!resultado.interrompidoPorLimite) {
             const manuais = await reconsultarManuaisComVersao(
               veiculosFipe,
@@ -552,22 +548,34 @@ async function main() {
               ref,
               (marcaCod, modeloCod, anoCod) => getValor(ref, marcaCod, modeloCod, anoCod),
               agora,
+              tentativas,
             );
-            if (manuais.itens.length > 0) {
+            // UPDATE condicional por carro: só grava se a linha ainda é a que foi lida (manual,
+            // mesma referência e modelo). Apagada (↺) ou trocada no meio da rodada → não mexe.
+            let gravados = 0;
+            let mudaram = 0;
+            for (const m of manuais.itens) {
               try {
-                await saveBatchToSupabase(
-                  { timestamp: agora.getTime(), items: Object.fromEntries(manuais.itens.map((i) => [i.chassi, i])), erros: [], totalGrupos: 0, totalVeiculos: manuais.itens.length, persistenciaErro: null },
-                  sbEscrita,
-                );
-                console.log(`FIPE manual (Definir FIPE): ${manuais.itens.length} preço(s) atualizado(s) para ${ref.mes}, mesma versão.`);
+                if ((await atualizarManualReconsultado(sbEscrita, m.item, m.lido)) > 0) gravados++;
+                else mudaram++;
               } catch (err) {
-                erroManuais = `Falha ao gravar FIPEs manuais reconsultadas: ${err instanceof Error ? err.message : String(err)}`;
+                errosManuais.push(`Falha ao gravar FIPE manual reconsultada (${m.item.chassi}): ${err instanceof Error ? err.message : String(err)}`);
               }
             }
-            for (const f of manuais.falhas) console.warn(`  (aviso) FIPE manual ${f.chassi} mantém o preço anterior: ${f.detalhe}`);
-            if (manuais.interrompidoPorLimite) erroManuais = manuais.interrompidoPorLimite;
-            if (erroManuais) console.warn(`  (aviso) ${erroManuais}`);
+            if (gravados > 0) console.log(`FIPE manual (Definir FIPE): ${gravados} preço(s) atualizado(s) para ${ref.mes}, mesma versão.`);
+            if (mudaram > 0) console.log(`FIPE manual: ${mudaram} linha(s) mudaram durante a rodada (apagadas/editadas) — mantidas como estão.`);
+            for (const f of manuais.falhas) console.warn(`  (aviso) FIPE manual ${f.chassi} mantém o preço anterior (tenta de novo amanhã): ${f.detalhe}`);
+            novasTentativas = registrarFalhasReconsulta(novasTentativas, manuais.falhas, ref.codigo, agora);
+            if (manuais.interrompidoPorLimite) errosManuais.push(manuais.interrompidoPorLimite);
+            for (const e of errosManuais) console.warn(`  (aviso) ${e}`);
           }
+          try {
+            gravarTentativasFipe(novasTentativas);
+          } catch (err) {
+            // Só custa retentativa extra na próxima rodada — não derruba o sync_log.
+            console.warn(`  (aviso) falha ao salvar tentativas FIPE em disco: ${err instanceof Error ? err.message : String(err)}`);
+          }
+          const erroManuais = errosManuais.length > 0 ? errosManuais.join(" | ") : null;
 
           // 429 no meio: o obtido foi gravado, mas a rodada está incompleta —
           // fica como 'erro' no sync_log pra não parecer que está tudo em dia.
