@@ -280,7 +280,11 @@ export const CATALOGO_ESTOQUE: ReadonlyMap<string, ColunaDef<VeiculoExportavel>>
   COLUNAS_ESTOQUE.map((c) => [c.key, c]),
 );
 
-/** Colunas marcadas por padrão na primeira vez que o modal abre. */
+/**
+ * Colunas de referência que decidem quais grupos abrem expandidos (ver
+ * `gruposAbertosPorDefault`). Não são mais pré-marcadas no modal (11/12/2026):
+ * o relatório customizado começa com tudo desmarcado.
+ */
 export const COLUNAS_DEFAULT: readonly ColunaKey[] = [
   "placa",
   "marca",
