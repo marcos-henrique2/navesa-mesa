@@ -264,6 +264,13 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
                 Tabela FIPE {formatReferenciaCurta(load.ref.mes)}
               </p>
 
+              {load.sugeridos.length === 0 && (
+                <p className="rounded-md bg-[var(--bg-muted)] p-3 text-xs text-[var(--text-muted)]">
+                  Nenhuma sugestão segura: nenhum modelo FIPE bate com a versão, o câmbio e o combustível do
+                  NBS. Busque manualmente abaixo.
+                </p>
+              )}
+
               {load.sugeridos.length > 0 && (
                 <section>
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">

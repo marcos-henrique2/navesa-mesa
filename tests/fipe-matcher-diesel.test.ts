@@ -320,3 +320,106 @@ test("findMarca: LandRover, VolksWagen, RAM e Ford Autos do NBS", () => {
   assert.equal(findMarca("RAM", marcas)?.codigo, "185");
   assert.equal(findMarca("Ford Autos", marcas)?.codigo, "22");
 });
+
+// ─── Revisão da QA (12/2026): versões fora da lista, truncamento, portas ─────
+
+/** Como `melhor`, mas com o código de combustível do NBS (COD_COMBUSTIVEL). */
+function melhorComb(nbs: string, fipe: FipeModelo[], comb: string): { nome: string; score: number } | null {
+  const r = findModelos(nbs, fipe, 1, comb)[0];
+  return r ? { nome: r.modelo.nome, score: r.score } : null;
+}
+
+test("Amarok Highline não casa com 'Hig.ULTIMATE' (versão a mais na FIPE)", () => {
+  const amarok = lista([
+    "AMAROK Hig.ULTIMATE CD 2.0 4x4 Dies. Aut",
+    "AMAROK Highline CD 2.0 16V TDI 4x4 Dies.",
+  ]);
+  assertCasa("AMAROK 2.0 HIGHLINE 4X4 CD 16V TURBO INTERCOOLER D", amarok, "AMAROK Highline CD 2.0 16V TDI 4x4 Dies.");
+  assertNaoCasa("AMAROK 2.0 HIGHLINE 4X4 CD 16V TURBO INTERCOOLER D", lista(["AMAROK Hig.ULTIMATE CD 2.0 4x4 Dies. Aut"]));
+});
+
+test("Frontier SL não casa com AX; '2.5TB' = 2.5 turbo; 'A' final = automático", () => {
+  const frontier = lista(["Frontier AX CD 4x4 2.5 TB Interc. Diesel", "Frontier SL CD 4x4 2.5TB Diesel Aut"]);
+  assertCasa("FRONTIER 2.5 SL 4X4 CD TURBO DIESEL 4P A", frontier, "Frontier SL CD 4x4 2.5TB Diesel Aut");
+  assertNaoCasa("FRONTIER 2.5 SL 4X4 CD TURBO DIESEL 4P A", lista(["Frontier AX CD 4x4 2.5 TB Interc. Diesel"]));
+});
+
+test("C3 XTR não casa com First Edition", () => {
+  const c3 = lista(["C3 First Edition 1.0 Flex 6V 5p Mec.", "C3 XTR 1.0 6V 5p"]);
+  assertCasa("C3 1.0 FIREFLY FLEX XTR MANUAL", c3, "C3 XTR 1.0 6V 5p");
+  assertNaoCasa("C3 1.0 FIREFLY FLEX XTR MANUAL", lista(["C3 First Edition 1.0 Flex 6V 5p Mec."]));
+});
+
+test("Onix LT2 = versão LT; não cai na versão-base", () => {
+  const onix = lista(["ONIX HATCH 1.0 12V Flex 5p Mec.", "ONIX HATCH LT 1.0 12V Flex 5p Mec."]);
+  assertCasa("ONIX 1.0 MT LT2 HB", onix, "ONIX HATCH LT 1.0 12V Flex 5p Mec.");
+  assertNaoCasa("ONIX 1.0 MT LT2 HB", lista(["ONIX HATCH 1.0 12V Flex 5p Mec."]));
+});
+
+test("Golf GT não casa com GTI nem Highline; Hilux SR não casa com SRX/SRV", () => {
+  assertNaoCasa("GOLF 1.4 TSI GT AUTOMATICO", lista(["Golf GTI 2.0 TSI Aut.", "Golf Highline 1.4 TSI Aut."]));
+  assertNaoCasa(
+    "HILUX 2.8 SR 4X4 CD DIESEL AUT",
+    lista(["Hilux CD SRX 4x4 2.8 TDI 16V Diesel Aut.", "Hilux CD SRV 4x4 2.8 TDI Diesel Aut."]),
+  );
+});
+
+test("NBS truncado: 'MANU' é manual — não casa com a versão automática", () => {
+  const hilux = lista(["Hilux CD 4x4 2.8  Diesel Aut.", "Hilux CD 4x4 2.8 Diesel Mec."]);
+  assertCasa("HILUX 2.8 CD POWER PACK 4X4 MANU", hilux, "Hilux CD 4x4 2.8 Diesel Mec.");
+  assertNaoCasa("HILUX 2.8 CD POWER PACK 4X4 MANU", lista(["Hilux CD 4x4 2.8  Diesel Aut."]));
+  // "STEPTRO" = Steptronic cortado: automático, não casa com Mec.
+  assertNaoCasa("HILUX 2.8 CD POWER PACK 4X4 STEPTRO", lista(["Hilux CD 4x4 2.8 Diesel Mec."]));
+  // Letra solta só é câmbio no FIM do nome: "COOPER S" no meio é versão.
+  assertCasa("COOPER 2.0 S TURBO GASOLINA 2P A", lista(["COOPER S 2.0 Turbo 16v 3p Aut."]), "COOPER S 2.0 Turbo 16v 3p Aut.");
+});
+
+test("portas: 2p = 3p e 4p = 5p; conflito descarta", () => {
+  const cooper = lista(["COOPER S 2.0 Turbo 16V 5p Aut.", "COOPER S 2.0 Turbo 16v 3p Aut."]);
+  assertCasa("COOPER 2.0 S TOP TURBO GASOLINA 2P AUTOMATICO", cooper, "COOPER S 2.0 Turbo 16v 3p Aut.");
+  assertNaoCasa("COOPER 2.0 S TOP TURBO GASOLINA 2P AUTOMATICO", lista(["COOPER S 2.0 Turbo 16V 5p Aut."]));
+  const uno = lista(["Uno Mille 1.0 Fire Flex 2p", "Uno Mille 1.0 Fire Flex 4p"]);
+  assertCasa("UNO MILLE 1.0 FIRE FLEX 4P MANUAL", uno, "Uno Mille 1.0 Fire Flex 4p");
+  assertNaoCasa("UNO MILLE 1.0 FIRE FLEX 4P MANUAL", lista(["Uno Mille 1.0 Fire Flex 2p"]));
+});
+
+test("evidência mínima: só modelo + cilindrada vira sugestão, não preço confirmado", () => {
+  const duster = lista(["DUSTER 1.6 16V Flex", "DUSTER Expression 1.6 Flex 16V Aut."]);
+  const r = melhor("DUSTER 1.6", duster);
+  assert.ok(r, "deveria sobrar como sugestão pro drawer");
+  assert.ok(r.score < FIPE_SCORE_MIN, `score ${r.score.toFixed(3)} não pode confirmar`);
+});
+
+test("NBS sem versão: vale a versão-base; sem base e com 2+ versões, não escolhe", () => {
+  // ZR-V só existe como Touring na FIPE: não há ambiguidade.
+  assertCasa("ZR-V 2.0 I-VTEC GASOLINA CVT", lista(["ZR-V Touring 2.0 16V 5p Aut."]), "ZR-V Touring 2.0 16V 5p Aut.");
+  // Captur Bose existe em duas versões: sem versão no NBS, não há como saber.
+  assertNaoCasa(
+    "CAPTUR 1.6 16V SCE FLEX BOSE X-TRONIC",
+    lista(["CAPTUR Intense Bose 1.6 16V Flex 5p Aut.", "CAPTUR Iconic Bose 1.6 16V Flex 5p Aut."]),
+  );
+});
+
+test("Flex omitido na FIPE não pesa contra a versão certa", () => {
+  const c3 = lista(["C3 XTR 1.0 6V 5p", "C3 Live 1.0 Flex 6V 5p Mec."]);
+  assertCasa("C3 1.0 FIREFLY FLEX XTR MANUAL", c3, "C3 XTR 1.0 6V 5p");
+});
+
+test("código de combustível do NBS: 22 = diesel, mas é só indício (o nome manda)", () => {
+  const ranger = lista(["Ranger XLS 3.0 V6 4x4 CD Aut. (Flex)", "Ranger XLS 3.0 V6 4x4 CD Diesel Aut."]);
+  assert.equal(melhorComb("RANGER XLS CD 3.0 4X4 AUTOMATICA", ranger, "22")?.nome, "Ranger XLS 3.0 V6 4x4 CD Diesel Aut.");
+  // Cadastro errado (Ranger Flex com código de diesel): o nome declara Flex e vence.
+  const ranger25 = lista(["Ranger XLS 2.5 4x2 CD Flex Mec.", "Ranger XLS 2.5 4x2 CD Diesel Mec."]);
+  assert.equal(
+    melhorComb("RANGER 2.5 XLS 4X2 CD 16V FLEX 4P MANUAL", ranger25, "22")?.nome,
+    "Ranger XLS 2.5 4x2 CD Flex Mec.",
+  );
+  // Código não basta como evidência: nome sem sentido continua sem preço.
+  const r = melhorComb("HILUX SWSRXA4FD", lista(["Hilux 4x2 2.4 Diesel"]), "22");
+  assert.ok(!r || r.score < FIPE_SCORE_MIN);
+});
+
+test("Discovery Sport diesel não casa com a versão híbrida quando há a diesel pura", () => {
+  const disco = lista(["Discovery Sp. SE 2.0 4x4 Dies Aut.(Híb.)", "Discovery Sport SE 2.0 4x4 Diesel Aut."]);
+  assertCasa("DISCOVERY SPORT 2.0 D180 TURBO DIESEL SE AUTOMATIC", disco, "Discovery Sport SE 2.0 4x4 Diesel Aut.");
+});

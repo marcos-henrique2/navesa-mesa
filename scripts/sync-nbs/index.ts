@@ -1,14 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Connection } from "oracledb";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import { getReferenciaAtual, __setFipeCacheStorage, configurarClienteFipe, usandoApiV2 } from "@/lib/fipe/service";
+import {
+  getReferenciaAtual,
+  getMarcas,
+  getModelos,
+  __setFipeCacheStorage,
+  configurarClienteFipe,
+  usandoApiV2,
+} from "@/lib/fipe/service";
 import {
   runFipeBatch,
   filtrarVeiculosPendentesFipe,
   registrarTentativasFipe,
   referenciaMaisNovaNoBanco,
+  revalidarConfirmadosFipe,
+  decidirRebaixamentosFipe,
   type FipeBatchStatusRow,
 } from "@/lib/fipe/batch";
+import { rebaixarLinhasFipe } from "@/lib/data/fipe-batch";
 import { FipeCacheEmArquivo, lerTentativasFipe, gravarTentativasFipe } from "./fipe-estado-local";
 import { aplicarCustoTotalDoBanco, mapaCustoTotalPorChassi } from "./custo-total-fipe";
 import { selectAll } from "@/lib/data/supabase";
@@ -455,17 +465,36 @@ async function main() {
               `${comCusto.semCusto} sem custo (plausibilidade não verificável).`,
           );
 
+          // Revalida as linhas já confirmadas com o matcher atual (listas de
+          // modelos do cache em disco): uma correção do matcher chega ao
+          // relatório na próxima rodada, não só na virada da tabela.
+          const fipeMarcas = await getMarcas(ref.codigo);
+          const revalidacao = await revalidarConfirmadosFipe(veiculosFipe, batchExistente, fipeMarcas, (cod) =>
+            getModelos(ref.codigo, cod),
+          );
+          console.log(
+            `Revalidação: ${revalidacao.conferidos} linha(s) confirmada(s) conferida(s) com o matcher atual, ` +
+              `${revalidacao.desconfiados.size} não sustentada(s) (reprocessa; sem match seguro → rebaixa).`,
+          );
+          if (revalidacao.interrompidoPorLimite) console.warn(`  (aviso) ${revalidacao.interrompidoPorLimite}`);
+
           const tentativas = lerTentativasFipe();
           const naoConfirmados = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo);
-          // Falhou hoje nesta referência → só tenta de novo amanhã.
-          const veiculosPendentes = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo, {
+          // Falhou hoje nesta referência → só tenta de novo amanhã. Os
+          // desconfiados da revalidação entram sempre.
+          const pendentesDoDia = filtrarVeiculosPendentesFipe(veiculosFipe, batchExistente, ref.codigo, {
             agora,
             tentativas,
           });
+          const chassisPendentes = new Set(pendentesDoDia.map((v) => v.chassi));
+          const veiculosPendentes = [
+            ...pendentesDoDia,
+            ...revalidacao.reprocessar.filter((v) => !chassisPendentes.has(v.chassi)),
+          ];
           const confirmados = veiculosFipe.length - naoConfirmados.length;
           console.log(
             `${veiculosFipe.length} veículo(s) em estoque, ${confirmados} já confirmado(s) ` +
-              `nesta referência, ${naoConfirmados.length - veiculosPendentes.length} já tentado(s) hoje sem sucesso ` +
+              `nesta referência, ${naoConfirmados.length - pendentesDoDia.length} já tentado(s) hoje sem sucesso ` +
               `(retentativa amanhã), ${veiculosPendentes.length} a processar.`,
           );
 
@@ -476,6 +505,21 @@ async function main() {
           );
           linhasGravadasFipe = Object.keys(resultado.items).length;
           console.log(`FIPE: ${linhasGravadasFipe} carro(s) com match, ${resultado.erros.length} erro(s)/pendência(s).`);
+
+          // Linha confirmada que o matcher não sustenta mais (ou de tabela
+          // anterior que falhou de vez) e não ganhou preço novo nesta rodada:
+          // sai do relatório. FIPE errada é pior que vazio.
+          const rebaixar = decidirRebaixamentosFipe(
+            veiculosPendentes,
+            batchExistente,
+            revalidacao.desconfiados,
+            resultado,
+            ref.codigo,
+          );
+          if (rebaixar.length > 0) {
+            await rebaixarLinhasFipe(sbEscrita, rebaixar, agora);
+            console.log(`FIPE: ${rebaixar.length} linha(s) confirmada(s) rebaixada(s) (sem match seguro no matcher atual).`);
+          }
           try {
             gravarTentativasFipe(registrarTentativasFipe(tentativas, resultado, ref.codigo, agora));
           } catch (err) {

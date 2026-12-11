@@ -9,8 +9,17 @@ import { isFipeConfirmado, type BatchFipeItem } from "@/lib/fipe/batch-tipos";
 
 // ───── Congelamento da FIPE: limiares de confiança ──────────────────────────
 
-/** Score atribuído a um match escolhido manualmente por um humano. */
-export const SCORE_MANUAL = 1;
+/**
+ * Score atribuído a um match escolhido manualmente por um humano.
+ *
+ * 1.5 fica FORA da faixa que `findModelos` produz (no máximo 1.1) — é o que
+ * permite ao sync reconhecer o override e não revalidá-lo (ver
+ * `revalidarConfirmadosFipe`). Até 12/2026 o valor era 1, que o matcher também
+ * produz; linhas antigas com 1 são tratadas como automáticas (conferido: as 33
+ * em estoque com score 1 coincidiam com a escolha do matcher da época).
+ * Cabe em `fipe_batch.score numeric(4,3)`.
+ */
+export const SCORE_MANUAL = 1.5;
 
 /**
  * Piso de plausibilidade: FIPE abaixo de 60% do custo total é match errado.

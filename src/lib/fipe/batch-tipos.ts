@@ -93,6 +93,14 @@ export type BatchResult = {
 export const FIPE_SCORE_MIN = 0.6;
 
 /**
+ * Score gravado pelo sync quando REVOGA uma linha que estava confirmada: o
+ * matcher atual não sustenta mais aquele modelo e a rodada não confirmou outro
+ * (ver `decidirRebaixamentosFipe`). O preço antigo fica na linha só pra
+ * auditoria/revisão no drawer — não conta como confirmado.
+ */
+export const SCORE_REVOGADO = 0;
+
+/**
  * `true` só quando as TRÊS provas existem: o nome do modelo casou bem (score),
  * o preço foi confrontado com o custo do carro (plausibilidade verificada) e
  * sabemos de QUAL tabela FIPE o número veio (referência).
