@@ -109,7 +109,6 @@ export async function rebaixarLinhasFipe(
   }
 }
 
-/** Limpa o batch automático. Overrides manuais (`score >= SCORE_MANUAL`) ficam: foram decisão de alguém. */
 /**
  * Grava o preço reconsultado de um override do drawer SÓ se a linha ainda está exatamente como
  * o sync a leu: manual, na referência e no modelo lidos. UPDATE (nunca upsert): se alguém
@@ -135,6 +134,7 @@ export async function atualizarManualReconsultado(
   return data?.length ?? 0;
 }
 
+/** Limpa o batch automático. Overrides manuais (`score >= SCORE_MANUAL`) ficam: foram decisão de alguém. */
 export async function clearBatchSupabase(): Promise<void> {
   const sb = getSupabase();
   const { error } = await sb
