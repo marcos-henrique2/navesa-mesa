@@ -5,6 +5,21 @@ import { SCORE_MANUAL, SCORE_REVOGADO, ehFipeManual, type BatchResult } from "@/
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 
+/** Erro de permissão do banco (RLS / grant): o perfil não pode alterar a FIPE. */
+export class FipeSemPermissaoError extends Error {
+  constructor(detalhe: string) {
+    super(`Seu perfil não pode alterar a FIPE. (${detalhe})`);
+    this.name = "FipeSemPermissaoError";
+  }
+}
+
+/** `true` para erro de permissão do Postgres/PostgREST (42501, RLS, permission denied). */
+export function ehErroPermissao(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "42501") return true;
+  return /permission denied|row-level security/i.test(error.message ?? "");
+}
+
 /**
  * Lê todo o batch do Supabase e monta o BatchResult (mapper puro em
  * `@/lib/data/mappers/fipe-batch`, que também reconstrói os erros de confiança).
@@ -58,6 +73,7 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
   const client = sb ?? getSupabase();
   for (const grupo of chunk(rows)) {
     const { error } = await client.from("fipe_batch").upsert(grupo, { onConflict: "chassi" });
+    if (error && ehErroPermissao(error)) throw new FipeSemPermissaoError(error.message);
     if (error) throw new Error(`saveBatchToSupabase: ${error.message}`);
   }
 }
@@ -107,7 +123,8 @@ export async function clearBatchSupabase(): Promise<void> {
  * carro como nunca tentado e roda o matcher de novo na próxima rodada.
  *
  * O filtro `score >= SCORE_MANUAL` garante que nunca apaga uma FIPE automática (corrida com o
- * sync, cache velho na aba). Devolve quantas linhas saíram (0 = já não era manual).
+ * sync, cache velho na aba). Devolve quantas linhas saíram: 0 = nada apagado (a linha já não
+ * era manual, ou a RLS filtrou o DELETE sem erro — o caller tem de avisar, não fingir sucesso).
  */
 export async function apagarFipeManualSupabase(chassi: string, sb?: SupabaseClient): Promise<number> {
   const client = sb ?? getSupabase();
@@ -117,6 +134,7 @@ export async function apagarFipeManualSupabase(chassi: string, sb?: SupabaseClie
     .eq("chassi", chassi)
     .gte("score", SCORE_MANUAL)
     .select("chassi");
+  if (error && ehErroPermissao(error)) throw new FipeSemPermissaoError(error.message);
   if (error) throw new Error(`apagarFipeManualSupabase: ${error.message}`);
   return data?.length ?? 0;
 }

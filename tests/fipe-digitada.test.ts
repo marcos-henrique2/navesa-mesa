@@ -20,12 +20,18 @@ import {
 import {
   decidirRebaixamentosFipe,
   filtrarVeiculosPendentesFipe,
+  gravarItemManual,
+  loadCachedBatch,
+  reconsultarManuaisComVersao,
   revalidarConfirmadosFipe,
   runFipeBatch,
   upsertBatchItem,
+  voltarFipeAutomatica,
   type FipeBatchStatusRow,
 } from "@/lib/fipe/batch";
-import { apagarFipeManualSupabase, saveBatchToSupabase } from "@/lib/data/fipe-batch";
+import { FipeLimiteTaxaError } from "@/lib/fipe/service";
+import { nomeDoEmail } from "@/lib/relatorios/queries";
+import { apagarFipeManualSupabase, ehErroPermissao, saveBatchToSupabase } from "@/lib/data/fipe-batch";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 import { precoFipeConfiavel } from "@/lib/fipe/confianca";
 import { lerEntrada } from "@/lib/relatorios/celula";
@@ -67,6 +73,11 @@ test("célula FIPE: parse pt-BR centavo-exato igual às preenchíveis", () => {
   assert.deepEqual(lerEntrada("452000", "moeda"), { ok: true, valor: 452000 });
   assert.deepEqual(lerEntrada("", "moeda"), { ok: true, valor: null });
   assert.equal(lerEntrada("150.00", "moeda").ok, false);
+  // Mais de 2 casas em moeda é recusado (não arredonda em silêncio).
+  assert.equal(lerEntrada("1,234", "moeda").ok, false);
+  assert.equal(lerEntrada("123.456,789", "moeda").ok, false);
+  assert.deepEqual(lerEntrada("150,25", "moeda"), { ok: true, valor: 150.25 });
+  assert.deepEqual(lerEntrada("1,234", "numero"), { ok: true, valor: 1.23 });
   assert.equal(lerEntrada("-1", "moeda").ok, false);
 });
 
@@ -248,4 +259,110 @@ test("apagar: delete só da linha manual (score >= 1,5); sem linha, o sync volta
   // Linha apagada → o carro é pendente de novo (matcher tenta na próxima rodada).
   const pend = filtrarVeiculosPendentesFipe([veiculo({ chassi: "DIGITADA" })], [], REF, { agora: AGORA });
   assert.deepEqual(pend.map((v) => v.chassi), ["DIGITADA"]);
+});
+
+// ─── Permissão, "nada apagado", autoria ───────────────────────────────────────
+
+const sbUpsert = (error: { code?: string; message: string } | null) =>
+  ({ from: () => ({ upsert: () => Promise.resolve({ error }) }) }) as unknown as SupabaseClient;
+
+test("ehErroPermissao: 42501, RLS e permission denied; outros erros não", () => {
+  assert.equal(ehErroPermissao({ code: "42501", message: "x" }), true);
+  assert.equal(ehErroPermissao({ message: 'new row violates row-level security policy for table "fipe_batch"' }), true);
+  assert.equal(ehErroPermissao({ message: "permission denied for table fipe_batch" }), true);
+  assert.equal(ehErroPermissao({ code: "23505", message: "duplicate key" }), false);
+  assert.equal(ehErroPermissao(null), false);
+});
+
+test("sem permissão ao gravar: desfaz o update otimista (volta o valor anterior do cache)", async () => {
+  const ch = "PERM0000000000001";
+  assert.equal(await gravarItemManual(auto(ch, 400000), sbUpsert(null)), "ok");
+  assert.equal(loadCachedBatch()?.items[ch]?.precoFipe, 400000);
+  const r = await gravarItemManual(itemFipeDigitada(ch, 500000, null, AGORA), sbUpsert({ code: "42501", message: "permission denied" }));
+  assert.equal(r, "sem-permissao");
+  assert.equal(loadCachedBatch()?.items[ch]?.precoFipe, 400000);
+  assert.equal(loadCachedBatch()?.items[ch]?.score, 0.9);
+  // Carro que não tinha item: some do cache.
+  const novo = "PERM0000000000002";
+  assert.equal(await gravarItemManual(itemFipeDigitada(novo, 1000, null, AGORA), sbUpsert({ message: "new row violates row-level security policy" })), "sem-permissao");
+  assert.equal(loadCachedBatch()?.items[novo], undefined);
+  // Erro genérico: mantém o otimista (badge "só nesta aba").
+  assert.equal(await gravarItemManual(itemFipeDigitada(novo, 1000, null, AGORA), sbUpsert({ message: "timeout" })), "falhou");
+  assert.equal(loadCachedBatch()?.items[novo]?.precoFipe, 1000);
+});
+
+test("voltar ao automático com 0 linhas apagadas: devolve 'nada' e não tira o manual do cache", async () => {
+  const ch = "NADA0000000000001";
+  assert.equal(await gravarItemManual(itemFipeDigitada(ch, 77000, null, AGORA), sbUpsert(null)), "ok");
+  const del = (linhas: { chassi: string }[]) => {
+    const q = { delete: () => q, eq: () => q, gte: () => q, select: () => Promise.resolve({ data: linhas, error: null }) };
+    return { from: () => q } as unknown as SupabaseClient;
+  };
+  // A releitura do banco falha aqui (sem sessão) e mantém o cache: o manual continua aparecendo.
+  assert.equal(await voltarFipeAutomatica(ch, del([])), "nada");
+  assert.equal(loadCachedBatch()?.items[ch]?.precoFipe, 77000);
+  assert.equal(await voltarFipeAutomatica(ch, del([{ chassi: ch }])), "apagado");
+  assert.equal(loadCachedBatch()?.items[ch], undefined);
+});
+
+test("autoria: nunca grava o e-mail inteiro", () => {
+  assert.equal(nomeDoEmail("marcos.jesus@navesa.com.br"), "marcos.jesus");
+  assert.equal(nomeDoEmail(null), null);
+  assert.equal(nomeDoEmail(""), null);
+});
+
+// ─── Virada da tabela: Definir FIPE acompanha, digitada congela ───────────────
+
+test("reconsultarManuaisComVersao: drawer ganha o preço do mês novo da MESMA versão; digitada fica congelada", async () => {
+  const REF_NOVA = { codigo: REF + 1, mes: "janeiro/2027" };
+  const drawer: FipeBatchStatusRow = {
+    chassi: "DRAWER",
+    score: SCORE_MANUAL,
+    plausibilidade_verificada: true,
+    fipe_referencia_cod: REF,
+    fipe_marca_cod: "6",
+    fipe_marca_nome: "Audi",
+    fipe_modelo_cod: 99,
+    fipe_modelo_nome: "Q7 55 TFSI",
+    fipe_ano_cod: "2022-1",
+    fipe_ano_nome: "2022 Gasolina",
+  };
+  const falha: FipeBatchStatusRow = { ...drawer, chassi: "FALHA" };
+  const emDia: FipeBatchStatusRow = { ...drawer, chassi: "EMDIA", fipe_referencia_cod: REF_NOVA.codigo };
+  const foraEstoque: FipeBatchStatusRow = { ...drawer, chassi: "VENDIDO" };
+  const automatico: FipeBatchStatusRow = { ...drawer, chassi: "AUTO", score: 0.9 };
+  const vs = ["DRAWER", "FALHA", "EMDIA", "DIGITADA", "AUTO"].map((c) => veiculo({ chassi: c }));
+  const pedidos: string[] = [];
+  const r = await reconsultarManuaisComVersao(
+    vs,
+    [drawer, falha, emDia, foraEstoque, automatico, manualDigitada],
+    REF_NOVA,
+    async (marca, modelo, ano) => {
+      pedidos.push(`${marca}/${modelo}/${ano}`);
+      if (pedidos.length === 2) throw new Error("FIPE fora do ar");
+      return { Valor: "R$ 612.345,67" };
+    },
+    AGORA,
+  );
+  assert.deepEqual(pedidos, ["6/99/2022-1", "6/99/2022-1"], "só DRAWER e FALHA; digitada, em dia, vendido e automático não");
+  assert.equal(r.itens.length, 1);
+  const it = r.itens[0];
+  assert.equal(it.chassi, "DRAWER");
+  assert.equal(it.precoFipe, 612345.67);
+  assert.equal(it.score, SCORE_MANUAL);
+  assert.equal(it.fipeReferencia, "janeiro/2027");
+  assert.equal(it.fipeReferenciaCod, REF_NOVA.codigo);
+  assert.deepEqual(it.match, { marcaCod: "6", marcaNome: "Audi", modeloCod: 99, modeloNome: "Q7 55 TFSI", anoCod: "2022-1", anoNome: "2022 Gasolina" });
+  assert.equal(isFipeConfirmado(it), true);
+  // Falha: sem item (a linha fica com o preço antigo) e sem rebaixar.
+  assert.deepEqual(r.falhas.map((f) => f.chassi), ["FALHA"]);
+  assert.equal(r.interrompidoPorLimite, null);
+
+  // 429 para a reconsulta; o resto fica pra próxima rodada.
+  const r429 = await reconsultarManuaisComVersao(vs, [drawer, falha], REF_NOVA, async () => {
+    throw new FipeLimiteTaxaError("https://fipe/x", "429", null);
+  }, AGORA);
+  assert.equal(r429.itens.length, 0);
+  assert.equal(r429.falhas.length, 0);
+  assert.match(r429.interrompidoPorLimite ?? "", /interrompida/);
 });

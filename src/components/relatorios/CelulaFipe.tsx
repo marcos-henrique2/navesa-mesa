@@ -13,10 +13,13 @@ import { CelulaEditavel } from "./CelulaEditavel";
 import { Selo } from "./comum";
 import { definirFipeDigitada, voltarFipeAutomatica } from "@/lib/fipe/batch";
 import { PREFIXO_FIPE_DIGITADA } from "@/lib/fipe/batch-tipos";
+import { FipeSemPermissaoError } from "@/lib/data/fipe-batch";
 import { decidirEdicaoFipe, type EstadoFipeCelula } from "@/lib/relatorios/linhas";
 import { quandoCurto } from "@/lib/relatorios/autoria";
 import type { EstadoCelula, ValorCelula } from "@/lib/relatorios/celula";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+
+const MSG_SEM_PERMISSAO = "Seu perfil não pode alterar a FIPE.";
 
 type Local = { status: "ocioso" } | { status: "salvando"; meu: ValorCelula } | { status: "erro"; meu: ValorCelula; erro: string };
 
@@ -61,10 +64,16 @@ export function CelulaFipe({
   async function voltar() {
     setLocal({ status: "salvando", meu: null });
     try {
-      await voltarFipeAutomatica(chassi);
+      const r = await voltarFipeAutomatica(chassi);
       setLocal({ status: "ocioso" });
-      showSuccessToast(`${placa}: FIPE manual apagada. O sync tenta a FIPE automática de novo na próxima rodada.`);
+      if (r === "apagado") showSuccessToast(`${placa}: FIPE manual apagada. O sync tenta a FIPE automática de novo na próxima rodada.`);
+      else showErrorToast(`${placa}: nada foi apagado (a FIPE já não era manual ou seu perfil não pode alterá-la). Recarreguei a FIPE do banco.`);
     } catch (e) {
+      if (e instanceof FipeSemPermissaoError) {
+        setLocal({ status: "ocioso" });
+        showErrorToast(`${placa}: ${MSG_SEM_PERMISSAO}`);
+        return;
+      }
       setLocal({ status: "erro", meu: null, erro: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -78,9 +87,19 @@ export function CelulaFipe({
     }
     if (d.acao === "voltar") return voltar();
     setLocal({ status: "salvando", meu: d.preco });
-    const ok = await definirFipeDigitada(chassi, d.preco, await autor());
-    if (ok) setLocal({ status: "ocioso" });
-    else setLocal({ status: "erro", meu: d.preco, erro: "Não salvou no banco: a FIPE vale só nesta aba. Tente de novo." });
+    let nome: string | null = null;
+    try {
+      nome = await autor();
+    } catch {
+      // Sem nome da sessão o valor grava assim mesmo ("Digitado à mão").
+    }
+    const r = await definirFipeDigitada(chassi, d.preco, nome);
+    if (r === "ok") setLocal({ status: "ocioso" });
+    else if (r === "sem-permissao") {
+      // O cache já voltou ao valor anterior; a célula mostra o que vale de fato.
+      setLocal({ status: "ocioso" });
+      showErrorToast(`${placa}: ${MSG_SEM_PERMISSAO}`);
+    } else setLocal({ status: "erro", meu: d.preco, erro: "Não salvou no banco: a FIPE vale só nesta aba. Tente de novo." });
   }
 
   return (
