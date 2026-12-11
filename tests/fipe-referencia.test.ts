@@ -600,7 +600,9 @@ test("runFipeBatch encaminha `sb` pra persistência — não depende de getSupab
     const v = {
       chassi: "9BFXXXXXXXXXXXXXX",
       marca: "Ford",
-      modelo: "RANGER LIMITED",
+      // Nome real do NBS. "RANGER LIMITED" (sem o +) não casa mais com a
+      // "Ranger Limited+" do mock: Limited e Limited+ são versões diferentes.
+      modelo: "RANGER 3.0 V6 TURBO DIESEL CD LIMITED+ 4X4 AUTOMÁT",
       ano_modelo: 2024,
       combustivel: "Diesel",
       custo_total: 250_000,

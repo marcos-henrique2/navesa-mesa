@@ -49,102 +49,292 @@ const MARCA_ALIASES: Record<string, string> = {
  * Pesos dos tokens — quanto maior o peso, mais o token discrimina entre versões.
  *
  * CRITICAL (peso 3): trims/versões/pacotes — diferenciam "Q3 Black 240cv" de "Q3 normal 150cv"
- * IMPORTANT (peso 2): carroceria/tração/transmissão importante
+ * IMPORTANT (peso 2): carroceria importante
  * STOPWORDS (peso 0): ruído genérico, ignorados na conta
  * Normal (peso 1): palavras restantes que ajudam mas não são decisivas
+ *
+ * Combustível, câmbio, tração, cabine e cilindrada NÃO entram aqui: são
+ * ATRIBUTOS (ver `ATRIBUTOS`), comparados à parte — conflito explícito elimina
+ * o candidato; ausência de um dos lados é neutra.
  */
+
+/**
+ * Versões/acabamentos. Além do peso 3, alimentam a trava de "versão trocada":
+ * se o NBS diz XLS e o candidato FIPE diz XLT, o candidato é descartado — versão
+ * errada é pior que FIPE em branco.
+ */
+const TRIM_TOKENS = new Set([
+  // Ford
+  "XL", "XLS", "XLT", "LIMITED", "LIMITEDPLUS", "STORM", "BLACK", "FX4", "RAPTOR", "WILDTRAK",
+  "TITANIUM", "SEL", "LARIAT", "PLATINUM", "TREMOR", "FREESTYLE", "BADLANDS",
+  // Toyota
+  "SR", "SRV", "SRX", "SR5", "GRS", "DIAMOND", "CONQUEST", "DLX", "XEI", "XLI", "GLI",
+  "ALTIS", "XR", "XRE", "XRX", "XRV", "CHALLENGE",
+  // GM
+  "LS", "LT", "LTZ", "WT", "Z71", "HIGHCOUNTRY", "MIDNIGHT", "PREMIUM", "RS", "TRAILBOSS",
+  // Jeep / RAM
+  "LONGITUDE", "OVERLAND", "TRAILHAWK", "BLACKHAWK", "LATITUDE", "RUBICON", "LARAMIE", "REBEL",
+  "BIGHORN", "RT", "WARLOCK",
+  // Fiat
+  "FREEDOM", "VOLCANO", "RANCH", "ENDURANCE", "ULTRA", "AUDACE", "IMPETUS", "DRIVE", "ABARTH", "TRIBUTO",
+  // Renault
+  "EXPRESSION", "INTENSE", "ICONIC", "ZEN", "OUTSIDER", "PRO",
+  // Mitsubishi
+  "HPE", "HPES", "GLS", "GLX", "SAVANA", "OUTDOOR", "KATANA", "SERTOES", "LEGEND",
+  // Nissan
+  "LE", "XE", "SE", "ATTACK", "PRO4X", "XGEAR",
+  // Land Rover
+  "HSE", "RDYNAMIC", "DYNAMIC", "LANDMARK", "TEMPEST",
+  // VW
+  "COMFORTLINE", "HIGHLINE", "TRENDLINE", "EXTREME",
+  // Audi / BMW
+  "PERFORMANCE", "SLINE", "MSPORT",
+  // Outros ("SRX Plus", "Onix Plus" são versões/modelos à parte)
+  "TXS", "CONNECT", "PLUS", "STYLE",
+]);
+
 const CRITICAL_TOKENS = new Set([
+  ...TRIM_TOKENS,
   // Audi
-  "TFSI", "TDI", "RS", "S-LINE", "SLINE", "QUATTRO", "SPORTBACK", "ALLROAD",
+  "TFSI", "TDI", "QUATTRO", "SPORTBACK", "ALLROAD",
   // BMW
-  "M-SPORT", "MSPORT", "XDRIVE", "ACTIVEFLEX", "GRAN", "COUPE",
+  "ACTIVEFLEX", "GRAN", "COUPE",
   // Mercedes
   "AMG", "BLUETEC", "EQ",
-  // Jeep / RAM
-  "TRAILHAWK", "LIMITED", "OVERLAND", "RUBICON", "LONGITUDE", "SPORT", "LATITUDE", "RENEGADE",
-  "LARAMIE", "REBEL", "BIGHORN",
+  // Jeep
+  "SPORT", "RENEGADE",
   // Ford
-  "WILDTRAK", "RAPTOR", "TITANIUM", "STORM", "BLACK", "XLT", "XLS", "XL", "BIG", "TREMOR",
-  "ECOBOOST", "FREESTYLE", "BADLANDS",
+  "BIG", "ECOBOOST",
   // Chevrolet / GM
-  "PREMIER", "MIDNIGHT", "PLUS", "TRACKER", "TRAILBLAZER", "ACTIV", "ADVANTAGE",
+  "TRACKER", "TRAILBLAZER", "ACTIV", "ADVANTAGE",
   // VW
-  "GTS", "GTI", "R-LINE", "RLINE", "HIGHLINE", "COMFORTLINE", "COMFORT", "TRENDLINE", "EXTREME",
-  "PERFORMANCE", "ALLSPACE", "SAVEIRO",
+  "GTS", "GTI", "RLINE", "ALLSPACE", "SAVEIRO",
   // Toyota
-  "DIAMOND", "PLATINUM", "ALTITUDE", "VELOZ", "XEI", "GR-SPORT", "GR",
+  "ALTITUDE", "VELOZ", "GR",
   // Honda
   "EXL", "TOURING", "TYPE",
   // Hyundai / Kia
-  "CRDI", "GLS", "ULTIMATE", "EVOLUTION",
+  "CRDI", "ULTIMATE", "EVOLUTION",
   // Renault / Citroen / Peugeot
-  "ZEN", "ICONIC", "INTENSE", "GT-LINE", "GTLINE", "ALLURE", "GRIFFE", "FEEL", "LIVE",
+  "GTLINE", "ALLURE", "GRIFFE", "FEEL", "LIVE",
   // Genérico premium/versões
-  "SUPER", "PREMIUM", "ELITE", "TOP", "EVOLUTION", "TURBO", "HYBRID", "PHEV", "HEV", "BEV",
+  "SUPER", "ELITE", "TOP",
   // Padrões alfanuméricos (motores premium)
   "20TFSI", "40TFSI", "45TFSI", "55TFSI", "30TDI", "40TDI",
-  "T200", "T270", "T300", "D300", "D350",
+  "T200", "T270", "T300",
   "M40I", "M50I", "M340I",
-  // Combustíveis (alta discriminação: Diesel vs Flex muda preço fortemente)
-  "DIESEL", "FLEX", "GASOLINA", "HIBRIDO", "ELETRICO", "ETANOL",
 ]);
 
 const IMPORTANT_TOKENS = new Set([
-  "SEDAN", "HATCH", "HATCHBACK", "SUV", "PICK-UP", "PICKUP", "WAGON", "COUPE", "CABRIO", "CABRIOLET",
-  "CD",  // cabine dupla
-  "CS",  // cabine simples
+  "SEDAN", "HATCH", "HATCHBACK", "SUV", "WAGON", "CABRIO", "CABRIOLET",
   "TRACK", "BLINDADO",
-  // Cilindradas (discriminam motorização: 2.0 vs 2.8 muda versão e preço)
-  "1.0", "1.2", "1.3", "1.4", "1.5", "1.6", "1.8", "2.0", "2.2", "2.5", "2.8", "3.0", "3.5",
 ]);
 
 const STOPWORDS = new Set([
-  "16V", "8V", "12V", "4P", "2P", "5P",
-  "AUT", "AUTOMATICO", "AUTOMÁTICO", "AUTOMATIC", "AT", "MT", "CVT", "DSG",
-  "MANUAL", "TIPTRONIC", "S-TRONIC", "STRONIC", "GEARTRONIC",
-  "4X4", "4X2", "4WD", "AWD", "FWD", "RWD",
-  "VVT", "DOHC", "SOHC", "DI", "MPFI", "MPI", "GDI",
-  "16V.", "L",
+  "16V", "8V", "12V", "20V", "24V", "6V", "4P", "2P", "5P", "7L", "5L",
+  "VVT", "VVTI", "VVTIE", "IVTEC", "MIVEC", "DOHC", "SOHC", "DI", "MPFI", "MPI", "GDI",
+  "D4D", "INTERCOOLER", "INTERCOLER", "INTERC", "INT", "TOTAL", "PICKUP",
+  "L",
 ]);
 
-/** Multi-tokens conhecidos que devem ser unidos em 1 token antes do match. */
-const TOKEN_COMBINATIONS: [string, string, string][] = [
-  ["20", "TFSI", "20TFSI"], ["40", "TFSI", "40TFSI"], ["45", "TFSI", "45TFSI"], ["55", "TFSI", "55TFSI"],
-  ["30", "TDI", "30TDI"], ["40", "TDI", "40TDI"],
-  ["S", "LINE", "SLINE"], ["R", "LINE", "RLINE"], ["GT", "LINE", "GTLINE"],
-  ["M", "SPORT", "MSPORT"],
+/**
+ * Atributos comparados por CONFLITO, não por presença. Chave = grupo; valores
+ * canônicos produzidos por `canonico()`.
+ *
+ * - ambos os lados declaram e são disjuntos → candidato descartado
+ *   (Ranger 4X4 não casa com "Ranger XLS 2.0 4x2"; Aut. não casa com Mec.);
+ * - ambos declaram e batem → conta como acerto (peso do grupo);
+ * - um dos lados omite → neutro (a FIPE omite "Gasolina", o NBS omite "CD" em SUV).
+ */
+const ATRIBUTOS: Record<string, { valores: Set<string>; peso: number }> = {
+  combustivel: { valores: new Set(["DIESEL", "FLEX", "GASOLINA", "HIBRIDO", "ELETRICO", "ETANOL"]), peso: 2 },
+  cambio: { valores: new Set(["AUT", "MEC"]), peso: 1 },
+  tracao: { valores: new Set(["4X4", "4X2"]), peso: 1 },
+  cabine: { valores: new Set(["CD", "CS", "CHASSI"]), peso: 2 },
+};
+
+/** Grafias do NBS (truncadas em 30 chars) e abreviações da FIPE → forma canônica. */
+const SINONIMOS: Record<string, string> = {
+  // Combustível
+  DIES: "DIESEL", DIESE: "DIESEL", DIE: "DIESEL",
+  HYBRID: "HIBRIDO", HIB: "HIBRIDO", MHEV: "HIBRIDO", HEV: "HIBRIDO", PHEV: "HIBRIDO",
+  ELECTRIC: "ELETRICO",
+  // Câmbio
+  AUTO: "AUT", AUTOM: "AUT", AUTOMA: "AUT", AUTOMAT: "AUT", AUTOMATI: "AUT", AUTOMATIC: "AUT",
+  AUTOMATICO: "AUT", AUTOMATICA: "AUT", AT: "AUT", AT6: "AUT", AT8: "AUT", AT9: "AUT", CVT: "AUT",
+  DCT: "AUT", "7GDCT": "AUT", "8GDCT": "AUT", "9GTRONIC": "AUT", TIPTRONIC: "AUT", TIPTRO: "AUT",
+  TIP: "AUT", STEPTRONIC: "AUT", GEARTRONIC: "AUT", MULTIDRIVE: "AUT", STRONIC: "AUT", DSG: "AUT",
+  SELECTSHIFT: "AUT", SELECTSH: "AUT", POWERSHIFT: "AUT",
+  MANUAL: "MEC", MAN: "MEC", MT: "MEC",
+  // Tração
+  "4WD": "4X4", AWD: "4X4", "4MOTION": "4X4", XDRIVE: "4X4", "2WD": "4X2", FWD: "4X2", SDRIVE: "4X2",
+  // Motor
+  TB: "TURBO", BITURBO: "TURBO", BITB: "TURBO",
+  // Abreviações da FIPE
+  LONG: "LONGITUDE", OVER: "OVERLAND", OVERL: "OVERLAND", PERF: "PERFORMANCE", PERFOR: "PERFORMANCE",
+  // "Prem." na FIPE é Premier (GM) ou Premium (Toyota/Peugeot) — um rótulo só.
+  PREM: "PREMIUM", PREMI: "PREMIUM", PREMIU: "PREMIUM", PREMIER: "PREMIUM", PLAT: "PLATINUM", PLATI: "PLATINUM", DIAMO: "DIAMOND",
+  LARAM: "LARAMIE", LAR: "LARAMIE", HURRIC: "HURRICANE", HURR: "HURRICANE",
+  COMFOR: "COMFORTLINE", COMFORT: "COMFORTLINE", HIG: "HIGHLINE", HIGHL: "HIGHLINE", EXT: "EXTREME", GRSPORT: "GRS", ATTAC: "ATTACK", QUAT: "QUATTRO", QUA: "QUATTRO",
+  TRI: "TRITON", TRIT: "TRITON", SAV: "SAVANA", OUTD: "OUTDOOR", OUTDO: "OUTDOOR",
+  DYN: "DYNAMIC", DYNA: "DYNAMIC", DYNAMIQ: "DYNAMIC", DYNAMIQUE: "DYNAMIC", RDYN: "RDYNAMIC",
+  EXP: "EXPRESSION", SP: "SPORT", ECOBO: "ECOBOOST", EXEC: "EXECUTIVE", CHALL: "CHALLENGE",
+  PUP: "PICKUP",
+};
+
+/** Pares/trincas de tokens que viram um só (após a normalização). */
+const TOKEN_COMBINATIONS: [string[], string][] = [
+  [["20", "TFSI"], "20TFSI"], [["40", "TFSI"], "40TFSI"], [["45", "TFSI"], "45TFSI"], [["55", "TFSI"], "55TFSI"],
+  [["30", "TDI"], "30TDI"], [["40", "TDI"], "40TDI"],
+  [["S", "LINE"], "SLINE"], [["R", "LINE"], "RLINE"], [["GT", "LINE"], "GTLINE"], [["X", "LINE"], "XLINE"],
+  [["M", "SPORT"], "MSPORT"],
+  [["HIGH", "COUNTRY"], "HIGHCOUNTRY"], [["H", "COUNTRY"], "HIGHCOUNTRY"],
+  [["TRAIL", "BOSS"], "TRAILBOSS"], [["BIG", "HORN"], "BIGHORN"],
+  [["DIRECT", "SHIFT"], "AUT"], [["S", "TRONIC"], "AUT"],
+  [["R", "DYNAMIC"], "RDYNAMIC"], [["R", "DYN"], "RDYNAMIC"], [["R", "T"], "RT"],
+  [["X", "GEAR"], "XGEAR"],
+  // "Hurricane 4" é o nome do motor; o "4" solto não é modelo nem versão.
+  [["HURRICANE", "4"], "HURRICANE"], [["HURRIC", "4"], "HURRICANE"], [["HURR", "4"], "HURRICANE"],
+  // Fiat Strada: "CS Plus" é a cabine (o NBS escreve só "CS"), não a versão.
+  [["CS", "PLUS"], "CS"],
+  // Jeep: na FIPE a versão Blackhawk do motor Hurricane aparece como "Black Hurricane".
+  [["BLACK", "HURRICANE"], "BLACKHAWK HURRICANE"], [["BLACK", "HURRIC"], "BLACKHAWK HURRICANE"],
 ];
+
+/**
+ * Palavras que mudam o MODELO (não a versão): "Hilux SW4" ≠ "Hilux",
+ * "Corolla Cross" ≠ "Corolla". Se só um dos lados tem, o candidato é descartado.
+ */
+const FAMILIA_OBRIGATORIA = new Set(["SW4", "SW", "CROSS", "EVOQUE", "VELAR", "OROCH", "STEPWAY"]);
+
+/**
+ * Número/código que completa o nome do modelo logo após ele: "Tiggo 7" ≠
+ * "Tiggo 5X", "Haval H6" ≠ "Haval H9", "XC90 T8". (V6/I6 é motor, não modelo.)
+ */
+const SUFIXO_MODELO_RE = /^([0-9]{1,2}[A-Z]?|(?![VI][0-9])[A-Z][0-9]{1,2})$/;
+
+function sufixoModelo(p: Perfil): string | null {
+  const t = p.geral[1];
+  return t && SUFIXO_MODELO_RE.test(t) ? t : null;
+}
+
+const CYLINDER_RE = /^[1-9]\.[0-9]$/;
+
+function grupoAtributo(t: string): string | null {
+  for (const [g, def] of Object.entries(ATRIBUTOS)) if (def.valores.has(t)) return g;
+  return null;
+}
 
 function tokenWeight(t: string): number {
   if (STOPWORDS.has(t)) return 0;
+  // Potência ("163CV") não discrimina — a FIPE nem sempre escreve.
+  if (/^[0-9]+CV$/.test(t)) return 0;
   if (CRITICAL_TOKENS.has(t)) return 3;
   if (IMPORTANT_TOKENS.has(t)) return 2;
   return 1;
 }
 
 function normalize(s: string): string {
-  return s
-    .toUpperCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^A-Z0-9\s.]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    s
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      // "Limited+" é OUTRA versão que "Limited": não pode sumir na limpeza.
+      .replace(/([A-Z0-9])\+/g, "$1PLUS")
+      // Hífen dentro de palavra une: GR-S, D-4D, F-150, HPE-S, R-Dynamic, C-200.
+      .replace(/([A-Z0-9])-(?=[A-Z0-9])/g, "$1")
+      // Potência em kW ("ORA 03 48 KW") não é parte do nome.
+      .replace(/\b\d+\s?KW\b/g, " ")
+      // "1.5T" (NBS) = 1.5 turbo.
+      .replace(/(\d\.\d)T\b/g, "$1 TURBO")
+      // "SDRIVE20I"/"XDRIVE30E"/"PHEV19" (NBS) → "SDRIVE 20I"/"PHEV 19", como a FIPE escreve.
+      .replace(/\b([SX]DRIVE|P?HEV)(\d)/g, "$1 $2")
+      // Ponto só sobrevive como separador decimal de cilindrada ("2.8").
+      .replace(/(\d)\.(?=\d)/g, "$1§")
+      .replace(/[^A-Z0-9§\s]/g, " ")
+      .replace(/§/g, ".")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function tokens(s: string): string[] {
-  const toks = normalize(s).split(" ").filter((t) => t.length > 0);
+  let toks = normalize(s)
+    .split(" ")
+    .filter((t) => t.length > 0);
 
-  // Unir combos conhecidos (ex: ["40", "TFSI"] -> ["40TFSI"])
-  for (const [a, b, joined] of TOKEN_COMBINATIONS) {
-    for (let i = 0; i < toks.length - 1; i++) {
-      if (toks[i] === a && toks[i + 1] === b) {
-        toks.splice(i, 2, joined);
-      }
+  // "GLB 200" / "C 200" / "XC 60" / "GLC 220D" (nome do modelo, 1ª posição),
+  // "TD 350" e "320 IA" → um token, como a FIPE escreve. Fora da 1ª posição
+  // não junta: "JETTA GLI 350 TSI" não pode virar "GLI350".
+  const juntos: string[] = [];
+  for (let i = 0; i < toks.length; i++) {
+    const a = toks[i];
+    const b = toks[i + 1];
+    if (b && (i === 0 ? /^[A-Z]{1,3}$/.test(a) : a === "TD") && /^[0-9]{2,3}[A-Z]?$/.test(b)) {
+      juntos.push(a + b);
+      i++;
+    } else if (b && /^[0-9]{3}$/.test(a) && /^(I|IA|D|E)$/.test(b)) {
+      juntos.push(a + b);
+      i++;
+    } else {
+      juntos.push(a);
+    }
+  }
+  toks = juntos;
+
+  for (const [seq, joined] of TOKEN_COMBINATIONS) {
+    for (let i = 0; i + seq.length <= toks.length; i++) {
+      if (seq.every((t, k) => toks[i + k] === t)) toks.splice(i, seq.length, ...joined.split(" "));
     }
   }
 
-  return toks;
+  return toks.map((t) => SINONIMOS[t] ?? t);
+}
+
+type Perfil = {
+  /** Tokens com peso > 0 que não são atributo, em ordem. */
+  geral: string[];
+  atributos: Map<string, Set<string>>;
+  cilindradas: Set<string>;
+  /**
+   * Palavras logo após "/" que não aparecem no resto do nome: na FIPE são
+   * ALTERNATIVAS ("307 Feline/Griff/Premi.", "Si4 SE 2.0 Aut.5p/Flex"). Contam
+   * como acerto se o NBS tiver, mas não penalizam nem disparam as travas.
+   */
+  alternativos: Set<string>;
+};
+
+const ALTERNATIVA_RE = /\/\s*([A-Za-z]+)/g;
+
+function perfil(nome: string): Perfil {
+  const geral: string[] = [];
+  const atributos = new Map<string, Set<string>>();
+  const cilindradas = new Set<string>();
+  const principal = tokens(nome.replace(ALTERNATIVA_RE, " "));
+  const presentes = new Set(principal);
+  const alternativos = new Set(
+    [...nome.matchAll(ALTERNATIVA_RE)].flatMap((m) => tokens(m[1])).filter((t) => !presentes.has(t) && tokenWeight(t) > 0),
+  );
+  for (const t of principal) {
+    if (CYLINDER_RE.test(t)) {
+      cilindradas.add(t);
+      continue;
+    }
+    const g = grupoAtributo(t);
+    if (g) {
+      if (!atributos.has(g)) atributos.set(g, new Set());
+      atributos.get(g)!.add(t);
+      continue;
+    }
+    if (tokenWeight(t) > 0) geral.push(t);
+  }
+  return { geral, atributos, cilindradas, alternativos };
+}
+
+function intersecta(a: Set<string>, b: Set<string>): boolean {
+  for (const x of a) if (b.has(x)) return true;
+  return false;
 }
 
 export function findMarca(nbsMarca: string, fipeMarcas: FipeMarca[]): FipeMarca | null {
@@ -171,91 +361,131 @@ export function findMarca(nbsMarca: string, fipeMarcas: FipeMarca[]): FipeMarca 
 
 type ModeloMatch = { modelo: FipeModelo; score: number };
 
-/**
- * Match com score ponderado.
- *
- * Para cada token compartilhado entre NBS e FIPE, soma seu peso (3 crítico, 2 importante, 1 normal).
- * Penaliza tokens críticos do FIPE que NÃO estão no NBS (evita FIPE com BLACK/QUATTRO bater
- * em modelo NBS sem essas palavras).
- *
- * Score = peso_compartilhado / (peso_nbs + peso_extra_fipe_critico × 0.5)
- *
- * Bônus extra se o primeiro token significativo bater (geralmente é o nome do carro: Q3, X1, etc).
- */
-/** Tokens de cilindrada no formato "1.0", "2.0", "2.8" etc. */
-const CYLINDER_RE = /^[1-3]\.[0-9]$/;
-
-/** Mapeia combustível NBS bruto → token de cilindrada/combustível usado no scoring. */
-function combustivelTokenFromNbs(combNbs: string | null | undefined): string | null {
+/** NBS chega com o código numérico do combustível ("22") ou com o nome; só o nome é usado. */
+function combustivelDoNbs(combNbs: string | null | undefined): string | null {
   if (!combNbs) return null;
-  const c = combNbs.toUpperCase().trim();
-  if (!c) return null;
-  // Mantém só os que estão em CRITICAL_TOKENS (DIESEL, FLEX, GASOLINA, HIBRIDO, ELETRICO, ETANOL)
-  if (CRITICAL_TOKENS.has(c)) return c;
-  return null;
+  const t = SINONIMOS[combNbs.toUpperCase().trim()] ?? combNbs.toUpperCase().trim();
+  return ATRIBUTOS.combustivel.valores.has(t) ? t : null;
 }
 
+/**
+ * Match com score ponderado e travas de versão.
+ *
+ * Um candidato FIPE é DESCARTADO (não vira nem sugestão) quando:
+ *   - o nome do modelo não bate: o 1º token do NBS tem que estar na FIPE e o
+ *     1º token da FIPE tem que estar no NBS ("COMPASS" ≠ "Commander", "X1" ≠ "320iA");
+ *   - só um dos lados tem SW4/CROSS ("Hilux SW4" ≠ "Hilux", "Corolla Cross" ≠ "Corolla");
+ *   - cilindrada declarada dos dois lados e diferente (2.0 ≠ 2.8);
+ *   - combustível/câmbio/tração/cabine declarados dos dois lados e disjuntos
+ *     (Aut. ≠ Mec., 4x4 ≠ 4x2, CD ≠ CS, Diesel ≠ Flex);
+ *   - versão trocada: os dois lados declaram versão e a FIPE tem uma que o NBS
+ *     não tem (XLS ≠ XLT, SRX ≠ SRX Limited, Limited ≠ Limited+).
+ *
+ * Para os que sobram:
+ *   score = acertos / (peso_nbs + 0.5 × crítico_extra_fipe + 0.25 × outro_extra_fipe) + 0.1
+ * onde atributos (combustível, câmbio, tração, cabine, cilindrada) só entram
+ * quando os DOIS lados declaram — a FIPE não escreve "Gasolina" nem "CD" em SUV.
+ * O +0.1 é o bônus histórico de nome do modelo (hoje garantido pela trava),
+ * mantido pra não deslocar a escala de `FIPE_SCORE_MIN`.
+ */
 export function findModelos(
   nbsModelo: string,
   fipeModelos: FipeModelo[],
   topN = 5,
   combNbs: string | null = null,
 ): ModeloMatch[] {
-  const nbsToks = tokens(nbsModelo).filter((t) => tokenWeight(t) > 0);
-  if (nbsToks.length === 0) return [];
+  const nbs = perfil(nbsModelo);
+  if (nbs.geral.length === 0) return [];
 
-  const nbsSet = new Set(nbsToks);
-  const nbsWeight = nbsToks.reduce((s, t) => s + tokenWeight(t), 0);
-  const firstNbs = nbsToks[0];
+  const combExterno = combustivelDoNbs(combNbs);
+  if (combExterno && !nbs.atributos.has("combustivel")) {
+    nbs.atributos.set("combustivel", new Set([combExterno]));
+  }
 
-  // Tiebreaker context: cilindrada NBS (ex: "2.0") e combustível NBS (ex: "DIESEL")
-  const nbsCilindrada = nbsToks.find((t) => CYLINDER_RE.test(t)) ?? null;
-  const nbsCombustivel = combustivelTokenFromNbs(combNbs) ?? nbsToks.find((t) =>
-    ["DIESEL", "FLEX", "GASOLINA", "HIBRIDO", "ELETRICO", "ETANOL"].includes(t),
-  ) ?? null;
+  const nbsSet = new Set(nbs.geral);
+  const nbsWeight = nbs.geral.reduce((s, t) => s + tokenWeight(t), 0);
+  const nbsHead = nbs.geral[0];
+  const nbsTrims = nbs.geral.filter((t) => TRIM_TOKENS.has(t));
 
-  type ScoredInternal = ModeloMatch & { fipeSet: Set<string> };
+  const scored: (ModeloMatch & { acertoAtrib: number })[] = [];
+  for (const m of fipeModelos) {
+    const fipe = perfil(m.nome);
+    if (fipe.geral.length === 0) continue;
+    const fipeSet = new Set([...fipe.geral, ...fipe.alternativos]);
 
-  const scored: ScoredInternal[] = fipeModelos
-    .map<ScoredInternal>((m) => {
-      const fipeToks = tokens(m.nome).filter((t) => tokenWeight(t) > 0);
-      const fipeSet = new Set(fipeToks);
-
-      let intersectWeight = 0;
-      for (const t of nbsSet) if (fipeSet.has(t)) intersectWeight += tokenWeight(t);
-
-      // Penalização: tokens CRÍTICOS no FIPE que não estão no NBS = ruído
-      let extraCriticalFipe = 0;
-      for (const t of fipeSet) {
-        if (!nbsSet.has(t) && CRITICAL_TOKENS.has(t)) extraCriticalFipe += tokenWeight(t);
+    // Trava 1: nome do modelo, nos dois sentidos. Exceções: a FIPE prefixa o
+    // modelo-pai ("DUSTER OROCH" ↔ NBS "OROCH") ou começa pela sub-família
+    // ("STEPWAY Iconic" ↔ NBS "SANDERO ... STEPWAY ICONIC").
+    const fipeHead = fipe.geral[0];
+    const headNbsOk = fipeSet.has(nbsHead) || FAMILIA_OBRIGATORIA.has(fipeHead);
+    const headFipeOk = nbsSet.has(fipeHead) || fipe.geral[1] === nbsHead;
+    if (!headNbsOk || !headFipeOk) continue;
+    // Trava 2: sub-família (SW4, CROSS, OROCH...) e número do modelo (Tiggo 7 × 5X).
+    let familiaOk = true;
+    for (const f of FAMILIA_OBRIGATORIA) if (nbsSet.has(f) !== fipeSet.has(f)) familiaOk = false;
+    const sufNbs = sufixoModelo(nbs);
+    const sufFipe = sufixoModelo(fipe);
+    if (sufNbs && !fipeSet.has(sufNbs)) familiaOk = false;
+    if (sufFipe && !nbsSet.has(sufFipe)) familiaOk = false;
+    if (!familiaOk) continue;
+    // Trava 3: cilindrada.
+    if (nbs.cilindradas.size > 0 && fipe.cilindradas.size > 0 && !intersecta(nbs.cilindradas, fipe.cilindradas)) continue;
+    // Trava 4: atributos declarados dos dois lados.
+    let acertoAtrib = 0;
+    let faltaAtrib = 0;
+    let conflito = false;
+    for (const [g, def] of Object.entries(ATRIBUTOS)) {
+      const a = nbs.atributos.get(g);
+      const b = fipe.atributos.get(g);
+      if (!a) continue;
+      if (!b) {
+        // A FIPE só omite o combustível quando é gasolina. Sem trava (ela também
+        // omite "Diesel" em alguns nomes), mas Diesel/Flex no NBS contra um nome
+        // FIPE mudo perdem para o candidato que declara o mesmo combustível.
+        if (g === "combustivel" && !a.has("GASOLINA")) faltaAtrib += def.peso;
+        continue;
       }
+      if (intersecta(a, b)) acertoAtrib += def.peso;
+      else conflito = true;
+    }
+    if (conflito) continue;
+    if (nbs.cilindradas.size > 0 && fipe.cilindradas.size > 0) acertoAtrib += 2;
+    // Trava 5: versão trocada ou não confirmada. Se o NBS declara versão, o
+    // candidato tem que ter ao menos uma delas e nenhuma versão a mais.
+    const fipeTrims = fipe.geral.filter((t) => TRIM_TOKENS.has(t));
+    if (nbsTrims.length > 0) {
+      if (!nbsTrims.some((t) => fipeSet.has(t))) continue;
+      if (fipeTrims.some((t) => !nbsSet.has(t))) continue;
+    }
 
-      const denom = Math.max(1, nbsWeight + extraCriticalFipe * 0.5);
-      let score = intersectWeight / denom;
+    let intersectWeight = 0;
+    let acertosGerais = 0;
+    for (const t of nbsSet) {
+      if (!fipeSet.has(t)) continue;
+      intersectWeight += tokenWeight(t);
+      acertosGerais++;
+    }
+    // Só o nome do modelo em comum, sem cilindrada nem atributo batendo, não é
+    // evidência de nada (ex.: NBS "HILUX SWSRXA4FD" × "Hilux 4x2 2.4 Diesel").
+    if (nbsSet.size >= 2 && acertosGerais < 2 && acertoAtrib === 0) continue;
 
-      // Bônus: primeiro token significativo do NBS bate com algum token do FIPE
-      if (firstNbs && fipeSet.has(firstNbs)) score += 0.1;
+    let extraFipe = 0;
+    for (const t of new Set(fipe.geral)) {
+      if (nbsSet.has(t)) continue;
+      extraFipe += CRITICAL_TOKENS.has(t) ? tokenWeight(t) * 0.5 : tokenWeight(t) * 0.25;
+    }
 
-      return { modelo: m, score, fipeSet };
-    })
-    .filter((x) => x.score > 0.15)
-    .sort((a, b) => {
-      const diff = b.score - a.score;
-      // Tiebreaker (diff < 0.05): preferir candidato com cilindrada e combustível batendo
-      if (Math.abs(diff) < 0.05) {
-        const cylA = nbsCilindrada ? (a.fipeSet.has(nbsCilindrada) ? 1 : 0) : 0;
-        const cylB = nbsCilindrada ? (b.fipeSet.has(nbsCilindrada) ? 1 : 0) : 0;
-        if (cylA !== cylB) return cylB - cylA;
+    const denom = Math.max(1, nbsWeight + acertoAtrib + faltaAtrib + extraFipe);
+    const score = (intersectWeight + acertoAtrib) / denom + 0.1;
+    if (score > 0.15) scored.push({ modelo: m, score, acertoAtrib });
+  }
 
-        const combA = nbsCombustivel ? (a.fipeSet.has(nbsCombustivel) ? 1 : 0) : 0;
-        const combB = nbsCombustivel ? (b.fipeSet.has(nbsCombustivel) ? 1 : 0) : 0;
-        if (combA !== combB) return combB - combA;
-      }
-      return diff;
-    })
-    .slice(0, topN);
-
-  return scored.map(({ modelo, score }) => ({ modelo, score }));
+  // Empate: vence quem CONFIRMA mais atributos (Flex/Aut./4x4 declarados);
+  // persistindo, a ordem da lista FIPE (sort estável) — determinístico.
+  return scored
+    .sort((a, b) => b.score - a.score || b.acertoAtrib - a.acertoAtrib)
+    .slice(0, topN)
+    .map(({ modelo, score }) => ({ modelo, score }));
 }
 
 /**

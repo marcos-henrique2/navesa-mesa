@@ -378,7 +378,9 @@ test("findModelos: ordena por score e o melhor match fica em primeiro", () => {
   const r = findModelos("RANGER LIMITED 3.0 DIESEL CD 4X4", MODELOS_FORD, 5, "DIESEL");
   assert.ok(r.length > 0, "esperava candidatos");
   assert.equal(r[0].modelo.codigo, 2);
-  assert.ok(r[0].score > r[1].score - 1e-9);
+  for (let i = 1; i < r.length; i++) assert.ok(r[i - 1].score >= r[i].score);
+  // XL 2.5 Flex e Storm 3.2 nem entram: versão/cilindrada/combustível divergem.
+  assert.ok(!r.some((x) => x.modelo.codigo === 1 || x.modelo.codigo === 3));
 });
 
 test("findModelos: o score do vencedor é exposto pro caller poder persistir", () => {
