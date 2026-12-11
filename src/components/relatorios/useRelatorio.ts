@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase } from "@/lib/data/supabase";
 import { useInventoryStore } from "@/lib/store/inventoryStore";
+import { criarUltimaRequisicao } from "@/lib/relatorios/requisicao";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { lerDefinicao, type LeituraDefinicao } from "@/lib/relatorios/definicao";
 import type { CarroManual, EventoEstoque } from "@/lib/relatorios/membros";
@@ -65,6 +66,8 @@ export type DadosRelatorio = {
   aaImport: { criado_em: string; arquivo_nome: string | null } | null;
   /** Último import do AA tem mais de 1 dia (selo amarelo). */
   aaVelho: boolean;
+  /** A 1ª busca da AA já respondeu (antes disso, não dá para dizer "indisponível"). */
+  aaCarregado: boolean;
   nomes: Map<string, string>;
   meuId: string | null;
   /** "Desde a sua última visita" (relatorio_marcar_visita). */
@@ -87,6 +90,7 @@ const VAZIO: DadosRelatorio = {
   aa: { porPlaca: new Map(), disponivel: false },
   aaImport: null,
   aaVelho: false,
+  aaCarregado: false,
   nomes: new Map(),
   meuId: null,
   corte: null,
@@ -157,12 +161,18 @@ export function useRelatorio(id: string, placasEstoque: readonly string[]) {
     placasRef.current = placasEstoque;
   }, [placasEstoque]);
 
+  // Só a busca mais recente vale (uma resposta velha/vazia não pode sobrescrever a nova).
+  const [reqAA] = useState(criarUltimaRequisicao);
   const recarregarAA = useCallback(async () => {
-    const [aa, aaImport] = await Promise.all([carregarAAVigente(placasRef.current), ultimoImportAA()]);
-    atualizar({ aa, aaImport, aaVelho: velho(aaImport) });
-  }, [atualizar]);
+    const placas = placasRef.current;
+    if (placas.length === 0) return; // estoque ainda carregando: não busca com lista vazia
+    const n = reqAA.nova();
+    const [aa, aaImport] = await Promise.all([carregarAAVigente(placas), ultimoImportAA()]);
+    if (!reqAA.ehAtual(n)) return;
+    atualizar({ aa, aaImport, aaVelho: velho(aaImport), aaCarregado: true });
+  }, [atualizar, reqAA]);
 
-  // AA vigente: na abertura e sempre que o conjunto de placas do estoque muda.
+  // AA vigente: quando o estoque chega e sempre que o conjunto de placas muda.
   useEffect(() => {
     void recarregarAA().catch(() => undefined);
   }, [placasEstoque, recarregarAA]);

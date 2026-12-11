@@ -361,8 +361,8 @@ export function GradeRelatorio({ id }: { id: string }) {
             <Selo tom={nbsHora ? "verde" : "neutro"} titulo="Custos, entradas e saídas vêm do NBS. O que vocês digitam aparece para o outro na hora.">
               {nbsHora ? `NBS de ${quandoCurto(nbsHora)}` : "NBS: diff ainda não ligado"}
             </Selo>
-            <Selo tom={!d.aa.disponivel ? "neutro" : aaVelho ? "ambar" : "azul"} titulo="Último XLS de avaliações do Auto Avaliar. Importar: menu ⋯.">
-              {!d.aa.disponivel ? "AA indisponível" : d.aaImport ? `AA de ${quandoCurto(d.aaImport.criado_em)}` : "AA: nenhum import"}
+            <Selo tom={!d.aaCarregado || !d.aa.disponivel ? "neutro" : aaVelho ? "ambar" : "azul"} titulo="Último XLS de avaliações do Auto Avaliar. Importar: menu ⋯.">
+              {!d.aaCarregado ? "AA: carregando…" : !d.aa.disponivel ? "AA indisponível: custo pelo NBS" : d.aaImport ? `AA de ${quandoCurto(d.aaImport.criado_em)}` : "AA: nenhum import"}
             </Selo>
             <span title={d.realtime ? "Atualiza ao vivo" : "Sem conexão ao vivo: atualiza a cada 30 s"} className={cn("inline-block h-2 w-2 rounded-full", d.realtime ? "bg-emerald-500" : "bg-zinc-400")} />
           </div>

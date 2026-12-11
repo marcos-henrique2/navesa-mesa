@@ -16,9 +16,7 @@ import type { ColunaKey } from "@/lib/export/colunas-estoque";
 import type { ColunaBranco } from "@/lib/export/colunas-branco";
 import { descreverFiltroSalvo, filtroSalvoParaFiltrosEstoque, type FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
 import {
-  criarDefinicao,
   rotuloColuna,
-  sugerirFormato,
   validarEdicaoColunas,
   LIMITE_NOME,
   type FormatoPreenchivel,
@@ -28,6 +26,7 @@ import { definirCarro, salvarRelatorio } from "@/lib/relatorios/queries";
 import { emLotes } from "@/lib/relatorios/duplicar";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { EditorFiltroSalvo, opcoesDoEstoque } from "./EditorFiltroSalvo";
+import { colunasBrancoNomeadas, definicaoDoModal, formatoEscolhido } from "@/lib/relatorios/salvar-como";
 import { BTN, BTN_PRIM, INPUT } from "./comum";
 
 const novoId = () => crypto.randomUUID();
@@ -70,19 +69,9 @@ export function SalvarComoRelatorio({
     [veiculos, filtro],
   );
 
-  const nomeados = colunasBranco.filter((c) => c.nome.trim() !== "");
+  const nomeados = colunasBrancoNomeadas(colunasBranco);
   const def = useMemo(
-    () =>
-      criarDefinicao({
-        colunasCatalogo,
-        preenchiveis: nomeados.map((c) => ({ label: c.nome.trim(), formato: formatos[c.id] ?? sugerirFormato(c.nome) })),
-        ordem: ordem.map((t) => (t.startsWith("branco:") ? `pre:${t.slice(7)}` : t)),
-        filtro,
-        modo,
-        gerarId: novoId,
-      }),
-    // nomeados é derivado de colunasBranco
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => definicaoDoModal({ colunasCatalogo, colunasBranco, formatos, ordem, filtro, modo, gerarId: novoId }),
     [colunasCatalogo, colunasBranco, formatos, ordem, filtro, modo],
   );
   const errosDef = validarEdicaoColunas(null, def);
@@ -185,7 +174,7 @@ export function SalvarComoRelatorio({
                 <li key={c.id} className="flex items-center gap-2 text-sm">
                   <span className="flex-1 truncate">{c.nome.trim()}</span>
                   <select
-                    value={formatos[c.id] ?? sugerirFormato(c.nome)}
+                    value={formatoEscolhido(c, formatos)}
                     onChange={(e) => setFormatos((f) => ({ ...f, [c.id]: e.target.value as FormatoPreenchivel }))}
                     aria-label={`Tipo da coluna ${c.nome.trim()}`}
                     className="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1 text-sm"

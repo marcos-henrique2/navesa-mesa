@@ -103,6 +103,8 @@ export type ConfigurarRelatorioEstoqueModalProps = {
   filtroSalvo?: { filtro: FiltroSalvo; naoSalvos: string[] };
   /** Avaliações AA ainda chegando: segura o Exportar se alguma coluna "AA/NBS" estiver marcada. */
   carregandoAA?: boolean;
+  /** A busca da AA falhou/estourou o tempo: as colunas "AA/NBS" saem pelo NBS. */
+  aaIndisponivel?: boolean;
 };
 
 const COLUNAS_AA: readonly ColunaKey[] = ["custo_real_aa", "valoriza_aa", "custo_total_sem_forplan_aa", "fonte_custo"];
@@ -165,6 +167,7 @@ export function ConfigurarRelatorioEstoqueModal({
   periodoEntrada,
   filtroSalvo,
   carregandoAA = false,
+  aaIndisponivel = false,
 }: ConfigurarRelatorioEstoqueModalProps) {
   // Seleção persistida entre exports (sessionStorage, prefixo do projeto).
   // Começa com tudo desmarcado (pedido do Marcos, 11/12/2026): ele monta
@@ -174,7 +177,8 @@ export function ConfigurarRelatorioEstoqueModal({
     [],
   );
   const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
-  const esperandoAA = carregandoAA && colunasSel.some((k) => COLUNAS_AA.includes(k));
+  const temColunaAA = colunasSel.some((k) => COLUNAS_AA.includes(k));
+  const esperandoAA = carregandoAA && temColunaAA;
 
   // Preferências antigas (2 checkboxes fixos) — só lidas, nunca mais escritas.
   // Servem de DEFAULT pra migração one-shot da nova lista abaixo (ver
@@ -708,6 +712,9 @@ export function ConfigurarRelatorioEstoqueModal({
             <span className="mr-auto text-xs text-[var(--text-muted)]">
               Marque pelo menos uma coluna.
             </span>
+          )}
+          {!nenhumaColuna && aaIndisponivel && temColunaAA && (
+            <span className="mr-auto text-xs text-[var(--text-muted)]">AA indisponível: custo pelo NBS.</span>
           )}
           <button
             type="button"

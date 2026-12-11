@@ -21,6 +21,7 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
 import { mapaFipeConfirmada, montarLinha } from "@/lib/relatorios/linhas";
 import { carregarAAVigente } from "@/lib/relatorios/queries";
+import { criarUltimaRequisicao } from "@/lib/relatorios/requisicao";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
 import { FipeBatchRunner } from "./FipeBatchRunner";
@@ -57,6 +58,9 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   // só para as placas do estoque. Sem a 060, fica vazia e as colunas caem para NBS.
   const [aaPorPlaca, setAaPorPlaca] = useState<ReadonlyMap<string, AvaliacaoAA>>(new Map());
   const [carregandoAA, setCarregandoAA] = useState(false);
+  const [aaDisponivel, setAaDisponivel] = useState(true);
+  // Só a busca mais recente vale (fechar/reabrir o modal no meio não libera o Exportar errado).
+  const [reqAA] = useState(criarUltimaRequisicao);
   const [mesaOpen, setMesaOpen] = useState(false);
 
   const {
@@ -325,9 +329,14 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             onClick={() => {
               setRelatorioCustomOpen(true);
               setCarregandoAA(true);
-              void carregarAAVigente(veiculos.map((v) => v.placa))
-                .then((r) => setAaPorPlaca(r.porPlaca))
-                .finally(() => setCarregandoAA(false));
+              const n = reqAA.nova();
+              // carregarAAVigente nunca lança e tem tempo-limite (cai para NBS).
+              void carregarAAVigente(veiculos.map((v) => v.placa)).then((r) => {
+                if (!reqAA.ehAtual(n)) return;
+                setAaPorPlaca(r.porPlaca);
+                setAaDisponivel(r.disponivel);
+                setCarregandoAA(false);
+              });
             }}
             disabled={filtered.length === 0}
             className="inline-flex items-center gap-2 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
@@ -539,7 +548,11 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
 
       <ConfigurarRelatorioEstoqueModal
         open={relatorioCustomOpen}
-        onClose={() => setRelatorioCustomOpen(false)}
+        onClose={() => {
+          reqAA.cancelar();
+          setCarregandoAA(false);
+          setRelatorioCustomOpen(false);
+        }}
         veiculos={filtered.map((v) =>
           montarLinha(v, {
             nomeLoja: (cod) => lojas[cod]?.nome?.trim() ?? null,
@@ -549,6 +562,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           }),
         )}
         carregandoAA={carregandoAA}
+        aaIndisponivel={!carregandoAA && !aaDisponivel}
         filtroLoja={
           filtroLoja === "all"
             ? "TODAS"

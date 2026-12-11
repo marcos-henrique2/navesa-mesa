@@ -7,6 +7,7 @@
 import { getSupabase } from "@/lib/data/supabase";
 import { paginar } from "@/lib/mesa/paginar";
 import { normalizarPlaca } from "@/lib/utils/placa";
+import { comTempoLimite } from "@/lib/relatorios/requisicao";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
 import { planejarLotesAA, sha256Hex } from "@/lib/aa/lotes-import";
 import type { LinhaAA } from "@/lib/aa/parser-avaliacoes";
@@ -340,30 +341,37 @@ function linhaAA(r: Record<string, unknown>): AvaliacaoAA {
   };
 }
 
+/** Busca da AA não pode segurar a tela: passou disso, cai para NBS ("AA indisponível"). */
+export const TEMPO_LIMITE_AA_MS = 15_000;
+
+export type AAVigente = { porPlaca: Map<string, AvaliacaoAA>; disponivel: boolean };
+
 /**
  * Avaliação vigente por placa normalizada (view aa_avaliacao_vigente), só das `placas` pedidas
- * (as do estoque atual), em lotes `.in`. Tolerante: sem a 060 (ou sem acesso) devolve vazio e
- * `disponivel: false` — tudo cai para NBS, com selo, sem quebrar a tela.
+ * (as do estoque atual), em lotes `.in`. Nunca lança: sem a 060, sem acesso, erro ou mais de
+ * `tempoLimiteMs` → `{ vazio, disponivel: false }` e tudo cai para NBS.
  */
-export async function carregarAAVigente(placas: readonly string[]): Promise<{ porPlaca: Map<string, AvaliacaoAA>; disponivel: boolean }> {
+export function carregarAAVigente(placas: readonly string[], tempoLimiteMs = TEMPO_LIMITE_AA_MS): Promise<AAVigente> {
+  const ctrl = new AbortController();
+  const reserva: AAVigente = { porPlaca: new Map(), disponivel: false };
+  return comTempoLimite(buscarAAVigente(placas, ctrl.signal), tempoLimiteMs, reserva, () => ctrl.abort());
+}
+
+async function buscarAAVigente(placas: readonly string[], signal: AbortSignal): Promise<AAVigente> {
   const porPlaca = new Map<string, AvaliacaoAA>();
   const unicas = [...new Set(placas.map((p) => normalizarPlaca(p)).filter((p): p is string => !!p))];
-  try {
-    for (let i = 0; i < unicas.length; i += LOTE_PLACAS) {
-      const lote = unicas.slice(i, i + LOTE_PLACAS);
-      const { data, error } = await getSupabase().from("aa_avaliacao_vigente").select(COLS_AA).in("placa_norm", lote);
-      if (error) throw error;
-      for (const r of (data ?? []) as Record<string, unknown>[]) porPlaca.set(String(r.placa_norm), linhaAA(r));
-    }
-    if (unicas.length === 0) {
-      // Sem placas: só confere se a view existe (para o selo "AA indisponível").
-      const { error } = await getSupabase().from("aa_avaliacao_vigente").select("placa_norm").limit(1);
-      if (error) throw error;
-    }
-    return { porPlaca, disponivel: true };
-  } catch {
-    return { porPlaca: new Map(), disponivel: false };
+  for (let i = 0; i < unicas.length; i += LOTE_PLACAS) {
+    const lote = unicas.slice(i, i + LOTE_PLACAS);
+    const { data, error } = await getSupabase().from("aa_avaliacao_vigente").select(COLS_AA).in("placa_norm", lote).abortSignal(signal);
+    if (error) throw error;
+    for (const r of (data ?? []) as Record<string, unknown>[]) porPlaca.set(String(r.placa_norm), linhaAA(r));
   }
+  if (unicas.length === 0) {
+    // Sem placas: só confere se a view existe (para o aviso "AA indisponível").
+    const { error } = await getSupabase().from("aa_avaliacao_vigente").select("placa_norm").limit(1).abortSignal(signal);
+    if (error) throw error;
+  }
+  return { porPlaca, disponivel: true };
 }
 
 export async function ultimoImportAA(): Promise<{ criado_em: string; arquivo_nome: string | null } | null> {
