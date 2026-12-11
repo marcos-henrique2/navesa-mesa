@@ -67,13 +67,14 @@ export function Avatar({ iniciais, titulo, className }: { iniciais: string; titu
   );
 }
 
-export function Selo({ children, tom = "neutro", titulo }: { children: ReactNode; tom?: "neutro" | "azul" | "verde" | "ambar" | "roxo"; titulo?: string }) {
+export function Selo({ children, tom = "neutro", titulo }: { children: ReactNode; tom?: "neutro" | "azul" | "verde" | "ambar" | "roxo" | "ciano"; titulo?: string }) {
   const cores = {
     neutro: "bg-[var(--bg-muted)] text-[var(--text-muted)]",
     azul: "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
     verde: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
     ambar: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
     roxo: "bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
+    ciano: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300",
   } as const;
   return (
     <span title={titulo} className={cn("inline-flex items-center rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide", cores[tom])}>
