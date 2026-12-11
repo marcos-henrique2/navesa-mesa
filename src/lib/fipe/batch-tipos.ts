@@ -42,6 +42,8 @@ export type BatchFipeItem = {
   fipeReferencia: string | null;
   /** Código numérico da referência (`335`) — é o que reproduz a consulta na API. */
   fipeReferenciaCod: number | null;
+  /** `atualizado_em` da linha (ISO). Opcional: só quem lê do banco/grava override preenche. */
+  atualizadoEm?: string | null;
 };
 
 export type BatchFipeError = {
@@ -101,6 +103,65 @@ export const FIPE_SCORE_MIN = 0.6;
 export const SCORE_REVOGADO = 0;
 
 /**
+ * Score atribuído a um preço escolhido por um humano: versão escolhida na tabela FIPE
+ * (`FipeReviewDrawer`) ou valor digitado na grade do relatório.
+ *
+ * 1.5 fica FORA da faixa que `findModelos` produz (no máximo 1.1) — é o que
+ * permite ao sync reconhecer o override e não revalidá-lo, sobrescrevê-lo nem
+ * rebaixá-lo (ver `revalidarConfirmadosFipe`, `filtrarVeiculosPendentesFipe`,
+ * `decidirRebaixamentosFipe`). Até 12/2026 o valor era 1, que o matcher também
+ * produz; linhas antigas com 1 são tratadas como automáticas (conferido: as 33
+ * em estoque com score 1 coincidiam com a escolha do matcher da época).
+ * Cabe em `fipe_batch.score numeric(4,3)`.
+ */
+export const SCORE_MANUAL = 1.5;
+
+/** `true` quando o preço foi definido por um humano (drawer ou valor digitado). */
+export function ehFipeManual(item: Pick<BatchFipeItem, "score"> | null | undefined): boolean {
+  return item?.score != null && item.score >= SCORE_MANUAL;
+}
+
+/**
+ * `true` quando o preço foi DIGITADO à mão (grade do relatório), sem versão da tabela FIPE:
+ * override manual sem referência. Existe para carro que não está na FIPE (Audi Q7 55 TFSI,
+ * Troller T4 XLT, Haval H6 PHEV) ou que o matcher não resolve.
+ */
+export function ehFipeDigitada(item: Pick<BatchFipeItem, "score" | "fipeReferencia"> | null | undefined): boolean {
+  return ehFipeManual(item) && !item?.fipeReferencia;
+}
+
+/** Prefixo do rótulo gravado em `fipe_modelo_nome` de um valor digitado (autoria sem DDL). */
+export const PREFIXO_FIPE_DIGITADA = "Digitado por ";
+
+/**
+ * Item do batch para um valor FIPE DIGITADO na grade: score manual, sem versão/referência da
+ * tabela, plausibilidade atestada pela pessoa. `autor` vai no rótulo do modelo
+ * ("Digitado por Fulano"), que é o que Estoque/drawer/cérebro mostram no lugar do modelo FIPE.
+ */
+export function itemFipeDigitada(chassi: string, preco: number, autor: string | null, agora: Date): BatchFipeItem {
+  if (!Number.isFinite(preco) || preco <= 0) throw new Error("FIPE digitada precisa ser um valor maior que zero.");
+  const nome = autor?.trim();
+  return {
+    chassi,
+    // Centavo exato: o mesmo arredondamento da célula preenchível (`lerEntrada`).
+    precoFipe: Math.round(preco * 100) / 100,
+    match: {
+      marcaCod: "",
+      marcaNome: "",
+      modeloCod: 0,
+      modeloNome: nome ? `${PREFIXO_FIPE_DIGITADA}${nome}` : "Digitado à mão",
+      anoCod: "",
+      anoNome: "",
+    },
+    score: SCORE_MANUAL,
+    plausibilidadeVerificada: true,
+    fipeReferencia: null,
+    fipeReferenciaCod: null,
+    atualizadoEm: agora.toISOString(),
+  };
+}
+
+/**
  * `true` só quando as TRÊS provas existem: o nome do modelo casou bem (score),
  * o preço foi confrontado com o custo do carro (plausibilidade verificada) e
  * sabemos de QUAL tabela FIPE o número veio (referência).
@@ -114,9 +175,16 @@ export const SCORE_REVOGADO = 0;
  * "Está certo" e "está desatualizado" são indistinguíveis sem ela, então o
  * número não pode alimentar precificação — cai no proxy de custo até o batch
  * rodar de novo e carimbar a tabela.
+ *
+ * Exceção: override manual (`score >= SCORE_MANUAL`) é confirmado só com preço > 0 —
+ * inclusive o valor digitado, que não tem referência nem match de modelo.
+ * Espelho em SQL: `estoque_registrar_diff` (migration 061).
  */
 export function isFipeConfirmado(item: BatchFipeItem | null | undefined): boolean {
   if (!item) return false;
+  // Override humano (versão escolhida ou valor digitado): quem atesta o preço é a pessoa.
+  // O valor digitado não tem tabela de referência — e não deve ter: não veio da FIPE.
+  if (ehFipeManual(item)) return item.precoFipe > 0;
   if (item.score == null) return false;
   if (!item.plausibilidadeVerificada) return false;
   if (!item.fipeReferencia) return false;

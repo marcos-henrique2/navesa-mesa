@@ -24,6 +24,7 @@ export function CelulaEditavel({
   onSalvar,
   onManterOMeu,
   onUsarODela,
+  catalogo = false,
 }: {
   estado: EstadoCelula;
   formato: FormatoPreenchivel;
@@ -37,6 +38,8 @@ export function CelulaEditavel({
   onSalvar: (v: ValorCelula) => void;
   onManterOMeu: () => void;
   onUsarODela: () => void;
+  /** Coluna do catálogo editável (FIPE): sem o fundo amarelo das preenchíveis. */
+  catalogo?: boolean;
 }) {
   const valorAtual: ValorCelula = estado.status !== "ocioso" && estado.meu !== undefined ? estado.meu : (estado.servidor?.valor ?? null);
   const [rascunho, setRascunho] = useState<string | null>(null);
@@ -118,7 +121,9 @@ export function CelulaEditavel({
         className={cn(
           "w-full min-w-[6.5rem] rounded border px-1.5 py-1 text-sm outline-none focus:ring-2 focus:ring-[var(--brand-700)]",
           numerico && "text-right tabular-nums",
-          "border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30",
+          catalogo
+            ? "border-transparent bg-transparent hover:border-[var(--border-soft)] focus:bg-[var(--bg-surface)]"
+            : "border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30",
           mudou && "border-blue-400 bg-blue-50 dark:bg-blue-950/40",
           temAviso && "border-orange-400 bg-orange-100 dark:bg-orange-950/50",
           (estado.status === "erro" || erroEntrada) && "border-red-500 bg-red-50 dark:bg-red-950/40",

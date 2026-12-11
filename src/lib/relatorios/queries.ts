@@ -434,6 +434,24 @@ export async function usuarioAtualId(): Promise<string | null> {
   return data.user?.id ?? null;
 }
 
+/**
+ * Nome para assinar um registro visível a todos (ex.: "Digitado por …" na FIPE): o de
+ * `perfis` (058) se houver; senão só a parte antes do @ do e-mail — o e-mail inteiro nunca.
+ * Lê a sessão local (`getSession`), sem ida ao servidor de auth.
+ */
+export async function nomeUsuarioAtual(nomes: ReadonlyMap<string, string>): Promise<string | null> {
+  const { data } = await getSupabase().auth.getSession();
+  const u = data.session?.user;
+  if (!u) return null;
+  return nomes.get(u.id) ?? nomeDoEmail(u.email);
+}
+
+/** "marcos.jesus@navesa.com.br" → "marcos.jesus"; sem e-mail → null. */
+export function nomeDoEmail(email: string | null | undefined): string | null {
+  const local = email?.split("@")[0]?.trim();
+  return local ? local : null;
+}
+
 /** Nomes por id (tabela `perfis` da 058); sem a 058, mapa vazio (a tela diz "Você"/"Outro admin"). */
 export async function carregarNomes(): Promise<Map<string, string>> {
   const { data, error } = await getSupabase().from("perfis").select("user_id,nome").limit(200);

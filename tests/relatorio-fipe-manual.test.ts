@@ -21,17 +21,18 @@ const batch = (items: BatchFipeItem[]): BatchResult => ({
 const linha = (b: BatchResult | null) =>
   montarLinha(V, { nomeLoja: () => "AEROPORTO", fipe: new Map(), fipeConfirmada: mapaFipeConfirmada(b), aaPorPlaca: new Map() });
 const fipeConf = CATALOGO_ESTOQUE.get("fipe_confirmada")!;
+const flags = (e: { confirmada: boolean; manual: boolean }) => ({ confirmada: e.confirmada, manual: e.manual });
 
 describe("FIPE manual na grade", () => {
   it("sem item no batch: célula vazia e oferece Definir FIPE", () => {
     assert.equal(fipeConf.getValor(linha(null)), null);
-    assert.deepEqual(estadoFipe(mapaEstadoFipe(null), V.chassi), { confirmada: false, manual: false });
+    assert.deepEqual(flags(estadoFipe(mapaEstadoFipe(null), V.chassi)), { confirmada: false, manual: false });
   });
 
   it("item automático não confirmado (score baixo): ainda oferece Definir FIPE, sem selo manual", () => {
     const b = batch([{ chassi: V.chassi, precoFipe: 400000, match, score: 0.4, plausibilidadeVerificada: true, fipeReferencia: "dezembro/2026", fipeReferenciaCod: 320 }]);
     assert.equal(fipeConf.getValor(linha(b)), null);
-    assert.deepEqual(estadoFipe(mapaEstadoFipe(b), V.chassi), { confirmada: false, manual: false });
+    assert.deepEqual(flags(estadoFipe(mapaEstadoFipe(b), V.chassi)), { confirmada: false, manual: false });
   });
 
   it("depois do Definir FIPE (override SCORE_MANUAL, como grava o drawer): célula mostra o preço e o selo manual", () => {
@@ -40,7 +41,7 @@ describe("FIPE manual na grade", () => {
     ]);
     assert.equal(SCORE_MANUAL, 1.5);
     assert.equal(fipeConf.getValor(linha(b)), 612345);
-    assert.deepEqual(estadoFipe(mapaEstadoFipe(b), V.chassi.toLowerCase()), { confirmada: true, manual: true });
+    assert.deepEqual(flags(estadoFipe(mapaEstadoFipe(b), V.chassi.toLowerCase())), { confirmada: true, manual: true });
   });
 
   it("FIPE automática confirmada (score 1.1): sem botão e sem selo manual", () => {
@@ -48,7 +49,7 @@ describe("FIPE manual na grade", () => {
       { chassi: V.chassi, precoFipe: 598000, match, score: 1.1, plausibilidadeVerificada: true, fipeReferencia: "dezembro/2026", fipeReferenciaCod: 320 },
     ]);
     assert.equal(fipeConf.getValor(linha(b)), 598000);
-    assert.deepEqual(estadoFipe(mapaEstadoFipe(b), V.chassi), { confirmada: true, manual: false });
+    assert.deepEqual(flags(estadoFipe(mapaEstadoFipe(b), V.chassi)), { confirmada: true, manual: false });
   });
 });
 

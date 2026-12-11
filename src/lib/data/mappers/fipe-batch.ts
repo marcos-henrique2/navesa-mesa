@@ -50,19 +50,23 @@ export function fipeBatchFromRow(r: FipeBatchRow): BatchFipeItem {
     // tabela nenhuma e não pode passar por referência válida.
     fipeReferencia: r.fipe_referencia?.trim() ? r.fipe_referencia.trim() : null,
     fipeReferenciaCod: r.fipe_referencia_cod == null ? null : Number(r.fipe_referencia_cod),
+    atualizadoEm: r.atualizado_em ?? null,
   };
 }
 
 export function fipeBatchToRow(item: BatchFipeItem, timestamp: number): FipeBatchRow {
+  // Valor digitado não tem versão na tabela FIPE: marca/modelo/ano vão NULL (não "" nem 0),
+  // e `fipe_modelo_nome` guarda o rótulo "Digitado por …" (autoria sem DDL).
+  const sem = (s: string) => (s.trim() ? s : null);
   return {
     chassi: item.chassi,
     preco_fipe: item.precoFipe,
-    fipe_marca_cod: item.match.marcaCod,
-    fipe_marca_nome: item.match.marcaNome,
-    fipe_modelo_cod: item.match.modeloCod,
-    fipe_modelo_nome: item.match.modeloNome,
-    fipe_ano_cod: item.match.anoCod,
-    fipe_ano_nome: item.match.anoNome,
+    fipe_marca_cod: sem(item.match.marcaCod),
+    fipe_marca_nome: sem(item.match.marcaNome),
+    fipe_modelo_cod: item.match.modeloCod > 0 ? item.match.modeloCod : null,
+    fipe_modelo_nome: sem(item.match.modeloNome),
+    fipe_ano_cod: sem(item.match.anoCod),
+    fipe_ano_nome: sem(item.match.anoNome),
     score: item.score,
     plausibilidade_verificada: item.plausibilidadeVerificada,
     fipe_referencia: item.fipeReferencia,

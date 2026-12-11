@@ -1,9 +1,25 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SCORE_REVOGADO, type BatchResult } from "@/lib/fipe/batch-tipos";
+import { SCORE_MANUAL, SCORE_REVOGADO, ehFipeManual, type BatchResult } from "@/lib/fipe/batch-tipos";
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
+import type { BatchFipeItem } from "@/lib/fipe/batch-tipos";
+
+/** Erro de permissão do banco (RLS / grant): o perfil não pode alterar a FIPE. */
+export class FipeSemPermissaoError extends Error {
+  constructor(detalhe: string) {
+    super(`Seu perfil não pode alterar a FIPE. (${detalhe})`);
+    this.name = "FipeSemPermissaoError";
+  }
+}
+
+/** `true` para erro de permissão do Postgres/PostgREST (42501, RLS, permission denied). */
+export function ehErroPermissao(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "42501") return true;
+  return /permission denied|row-level security/i.test(error.message ?? "");
+}
 
 /**
  * Lê todo o batch do Supabase e monta o BatchResult (mapper puro em
@@ -36,7 +52,10 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
   // Falhar alto é o certo: gravar em silêncio recria exatamente a situação que
   // a migration 022 existe pra encerrar (preço não auditável, impossível de
   // conferir contra o Auto Avaliar).
-  const semRef = itens.filter((it) => !it.fipeReferencia);
+  //
+  // Única exceção: override manual (valor digitado na grade) — quem atesta é a pessoa, e o
+  // número não veio de tabela nenhuma. Carimbar uma referência nele seria mentir a origem.
+  const semRef = itens.filter((it) => !it.fipeReferencia && !ehFipeManual(it));
   if (semRef.length > 0) {
     throw new Error(
       `saveBatchToSupabase: ${semRef.length} item(ns) sem referência FIPE (ex.: chassi ${semRef[0].chassi}). ` +
@@ -55,6 +74,7 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
   const client = sb ?? getSupabase();
   for (const grupo of chunk(rows)) {
     const { error } = await client.from("fipe_batch").upsert(grupo, { onConflict: "chassi" });
+    if (error && ehErroPermissao(error)) throw new FipeSemPermissaoError(error.message);
     if (error) throw new Error(`saveBatchToSupabase: ${error.message}`);
   }
 }
@@ -89,10 +109,60 @@ export async function rebaixarLinhasFipe(
   }
 }
 
+/**
+ * Grava o preço reconsultado de um override do drawer SÓ se a linha ainda está exatamente como
+ * o sync a leu: manual, na referência e no modelo lidos. UPDATE (nunca upsert): se alguém
+ * apagou (↺) a linha no meio da rodada, ela não ressuscita; se alguém digitou outro valor ou
+ * escolheu outra versão, o filtro não casa e nada muda. Devolve quantas linhas mudaram (0 ou 1).
+ */
+export async function atualizarManualReconsultado(
+  sb: SupabaseClient,
+  item: BatchFipeItem,
+  lido: { refCod: number; modeloCod: number },
+): Promise<number> {
+  const patch: Partial<FipeBatchRow> = fipeBatchToRow(item, Date.parse(item.atualizadoEm ?? "") || Date.now());
+  delete patch.chassi; // a chave vai no filtro, não no SET
+  const { data, error } = await sb
+    .from("fipe_batch")
+    .update(patch)
+    .eq("chassi", item.chassi)
+    .gte("score", SCORE_MANUAL)
+    .eq("fipe_referencia_cod", lido.refCod)
+    .eq("fipe_modelo_cod", lido.modeloCod)
+    .select("chassi");
+  if (error) throw new Error(`atualizarManualReconsultado: ${error.message}`);
+  return data?.length ?? 0;
+}
+
+/** Limpa o batch automático. Overrides manuais (`score >= SCORE_MANUAL`) ficam: foram decisão de alguém. */
 export async function clearBatchSupabase(): Promise<void> {
   const sb = getSupabase();
-  const { error } = await sb.from("fipe_batch").delete().neq("chassi", "__never__");
+  const { error } = await sb
+    .from("fipe_batch")
+    .delete()
+    .or(`score.is.null,score.lt.${SCORE_MANUAL}`);
   if (error) throw new Error(`clearBatchSupabase: ${error.message}`);
+}
+
+/**
+ * Apaga o override MANUAL de um carro ("voltar para o automático"). Sem linha, o sync trata o
+ * carro como nunca tentado e roda o matcher de novo na próxima rodada.
+ *
+ * O filtro `score >= SCORE_MANUAL` garante que nunca apaga uma FIPE automática (corrida com o
+ * sync, cache velho na aba). Devolve quantas linhas saíram: 0 = nada apagado (a linha já não
+ * era manual, ou a RLS filtrou o DELETE sem erro — o caller tem de avisar, não fingir sucesso).
+ */
+export async function apagarFipeManualSupabase(chassi: string, sb?: SupabaseClient): Promise<number> {
+  const client = sb ?? getSupabase();
+  const { data, error } = await client
+    .from("fipe_batch")
+    .delete()
+    .eq("chassi", chassi)
+    .gte("score", SCORE_MANUAL)
+    .select("chassi");
+  if (error && ehErroPermissao(error)) throw new FipeSemPermissaoError(error.message);
+  if (error) throw new Error(`apagarFipeManualSupabase: ${error.message}`);
+  return data?.length ?? 0;
 }
 
 export async function batchIdadeHorasSupabase(): Promise<number | null> {

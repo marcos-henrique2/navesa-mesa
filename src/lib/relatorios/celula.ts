@@ -129,6 +129,8 @@ export function lerEntrada(texto: string, formato: FormatoPreenchivel): Leitura 
       return { ok: false, erro: "Use vírgula nos centavos (150,00) e ponto só no milhar (150.000)." };
     } else s = partes.length === 2 ? s : "";
   }
+  // Dinheiro tem centavo: "1,234" ou "10,005" não é valor de moeda (arredondar esconderia o erro).
+  if (formato === "moeda" && /\.\d{3,}$/.test(s)) return { ok: false, erro: "Moeda aceita no máximo 2 casas nos centavos (ex.: 150,25)." };
   const n = Number(s);
   if (s === "" || !Number.isFinite(n)) return { ok: false, erro: "Número inválido." };
   if (n > MAX_NUM) return { ok: false, erro: "Número grande demais." };
