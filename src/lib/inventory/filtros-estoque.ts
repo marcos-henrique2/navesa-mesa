@@ -30,6 +30,8 @@ export type FiltroSimNao = "sim" | "nao";
 
 export type FiltrosEstoque = {
   loja?: number | null;
+  /** Várias lojas (relatórios salvos): `cod_empresa` em alguma da lista. Combina com `loja` (E). */
+  lojas?: readonly number[] | null;
   marcas?: readonly string[] | null;
   cores?: readonly string[] | null;
   combustiveis?: readonly string[] | null;
@@ -145,6 +147,7 @@ function naLista(valor: string | null | undefined, lista: readonly string[] | nu
 /** `true` se o veículo passa em TODOS os filtros (E lógico), com a regra da tela de Estoque. */
 export function passaFiltrosEstoque(v: VeiculoParsed, f: FiltrosEstoque, apoio: ApoioFiltrosEstoque): boolean {
   if (f.loja != null && v.cod_empresa !== f.loja) return false;
+  if (f.lojas != null && !f.lojas.includes(v.cod_empresa)) return false;
   if (f.marcas != null && !naLista(v.marca, f.marcas)) return false;
   if (f.cores != null && !naLista(v.cor_externa, f.cores)) return false;
   if (f.combustiveis != null && !naLista(v.combustivel, f.combustiveis)) return false;

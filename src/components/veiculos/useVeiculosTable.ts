@@ -9,7 +9,8 @@ import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { isFipeConfirmado, precoFipeConfiavel } from "@/lib/fipe/batch";
 import { useCautelares, type StatusCautelar } from "@/lib/inventory/cautelar";
 import { useFlagsTodas } from "@/lib/data/flags-veiculo";
-import { filtrosDaTela, passaFiltrosEstoque, type ApoioFiltrosEstoque } from "@/lib/inventory/filtros-estoque";
+import { filtrosDaTela, type ApoioFiltrosEstoque } from "@/lib/inventory/filtros-estoque";
+import { filtrarEstoque } from "@/lib/inventory/filtrar-estoque";
 import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { computarDiagnosticoLista, type DiagnosticoStatus } from "@/lib/pricing/diagnostico";
 import { calcularMedianasKm } from "@/lib/pricing/medianas";
@@ -173,14 +174,15 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
       precoFipe: (chassi) => precoFipeConfiavel(fipeBatch, chassi),
     };
 
-    return veiculos.filter((v) => {
-      if (modoPrioridade) {
-        if (!modoPrioridade.codsLoja.includes(v.cod_empresa)) return false;
-        const st = diagnosticosPrioridade?.get(v.chassi);
-        if (!st || !STATUS_ATENCAO_DIAG.has(st)) return false;
-      }
-      return passaFiltrosEstoque(v, filtros, apoio);
-    });
+    // Mesma função dos relatórios salvos (src/lib/inventory/filtrar-estoque.ts).
+    const preFiltro = modoPrioridade
+      ? (v: VeiculoParsed) => {
+          if (!modoPrioridade.codsLoja.includes(v.cod_empresa)) return false;
+          const st = diagnosticosPrioridade?.get(v.chassi);
+          return !!st && STATUS_ATENCAO_DIAG.has(st);
+        }
+      : undefined;
+    return filtrarEstoque(veiculos, filtros, apoio, preFiltro);
   }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search, modoPrioridade, diagnosticosPrioridade]);
 
   const filtered = useMemo(() => {
