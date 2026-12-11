@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BatchResult } from "@/lib/fipe/batch-tipos";
+import { SCORE_REVOGADO, type BatchResult } from "@/lib/fipe/batch-tipos";
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
 import { fipeBatchToRow, montarBatchFipe, type FipeBatchRow } from "@/lib/data/mappers/fipe-batch";
 
@@ -56,6 +56,36 @@ export async function saveBatchToSupabase(result: BatchResult, sb?: SupabaseClie
   for (const grupo of chunk(rows)) {
     const { error } = await client.from("fipe_batch").upsert(grupo, { onConflict: "chassi" });
     if (error) throw new Error(`saveBatchToSupabase: ${error.message}`);
+  }
+}
+
+/**
+ * Rebaixa linhas que estavam confirmadas e deixaram de ser sustentadas pelo
+ * matcher (ver `decidirRebaixamentosFipe`): `score = SCORE_REVOGADO` e
+ * `plausibilidade_verificada = false`, o que as tira de todo relatório
+ * (`isFipeConfirmado` e o relatório de vendas, que olha só a plausibilidade).
+ *
+ * Rebaixar em vez de apagar: a linha guarda qual modelo/preço estava sendo
+ * usado (auditoria e ponto de partida no drawer), e o `atualizado_em` de hoje
+ * faz a retentativa diária valer — sem linha, o carro seria reconsultado a
+ * cada 2h, gastando cota.
+ */
+export async function rebaixarLinhasFipe(
+  sb: SupabaseClient,
+  chassis: string[],
+  /**
+   * Carimbo de `atualizado_em`. `null` = não mexe (rebaixado sem ter sido
+   * consultado, por 429): a linha não conta como "tentada hoje" e volta na
+   * próxima rodada.
+   */
+  agora: Date | null,
+): Promise<void> {
+  const patch: Record<string, unknown> = { score: SCORE_REVOGADO, plausibilidade_verificada: false };
+  if (agora) patch.atualizado_em = agora.toISOString();
+  // Lotes pequenos: o filtro `in` vai na URL do PATCH.
+  for (const grupo of chunk(chassis, 100)) {
+    const { error } = await sb.from("fipe_batch").update(patch).in("chassi", grupo);
+    if (error) throw new Error(`rebaixarLinhasFipe: ${error.message}`);
   }
 }
 

@@ -183,7 +183,13 @@ export const CATALOGO: readonly TabelaCatalogo[] = [
       c("fipe_modelo_nome", "text", "Modelo FIPE."),
       c("fipe_ano_cod", "text", "Código do ano."),
       c("fipe_ano_nome", "text", "Ano FIPE."),
-      c("score", "numeric", "Confiança do casamento (0 a 1)."),
+      c(
+        "score",
+        "numeric",
+        "Confiança do casamento NBS→FIPE: >= 0.6 confirmado (até ~1.1); abaixo de 0.6 não confirmado; " +
+          "0 = revogado pelo sync (o matcher atual não sustenta mais o modelo); 1.5 = escolha manual no drawer. " +
+          "Só conta como FIPE válida com plausibilidade_verificada = true.",
+      ),
       c("plausibilidade_verificada", "boolean", "Passou na checagem de plausibilidade."),
       c("fipe_referencia", "text", "Mês de referência."),
       c("fipe_referencia_cod", "int", "Código da referência."),

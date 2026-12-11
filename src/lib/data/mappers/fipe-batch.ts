@@ -4,6 +4,7 @@
  */
 import {
   FIPE_SCORE_MIN,
+  SCORE_REVOGADO,
   isFipeConfirmado,
   type BatchFipeError,
   type BatchFipeItem,
@@ -83,6 +84,12 @@ function motivoNaoConfirmado(item: BatchFipeItem): Pick<BatchFipeError, "motivo"
     return {
       motivo: "score-baixo",
       detalhe: "match sem score registrado (anterior à migration 021) — reveja ou rode o batch de novo",
+    };
+  }
+  if (item.score === SCORE_REVOGADO && !item.plausibilidadeVerificada) {
+    return {
+      motivo: "score-baixo",
+      detalhe: "match revogado pelo sync: o matcher atual não confirma mais este modelo FIPE — revise ou escolha manualmente",
     };
   }
   if (item.score < FIPE_SCORE_MIN) {

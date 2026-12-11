@@ -32,7 +32,7 @@ import {
   parseFipeValor,
   formatReferenciaCurta,
 } from "@/lib/fipe/service";
-import { findMarca, findModelos, findAno } from "@/lib/fipe/matcher";
+import { findMarca, findModelos, findAno, combustivelEfetivo } from "@/lib/fipe/matcher";
 import { saveMatch, forgetMatch, forgetModelMatch, countSimilarVeiculos } from "@/lib/store/fipeMatches";
 import { upsertBatchItem, SCORE_MANUAL } from "@/lib/fipe/batch";
 import { useInventory } from "@/lib/store/inventory";
@@ -120,10 +120,12 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
       // Sem `?? anos[0]`: cair no primeiro ano da lista é exatamente como uma
       // Ranger 2024 herdava o preço de uma geração 2005-2012. Se o ano do carro
       // não existe nesse modelo FIPE, o modelo escolhido está errado.
-      const ano: FipeAno | null = findAno(veiculo.ano_modelo, veiculo.combustivel, anos);
+      // Combustível incompatível também recusa: Flex não vira "2026 Híbrido".
+      const comb = combustivelEfetivo(veiculo.modelo, veiculo.combustivel);
+      const ano: FipeAno | null = findAno(veiculo.ano_modelo, comb, anos);
       if (!ano) {
         throw new Error(
-          `Esse modelo FIPE não tem o ano ${veiculo.ano_modelo ?? "?"}. Escolha outro modelo.`,
+          `Esse modelo FIPE não tem o ano ${veiculo.ano_modelo ?? "?"} com combustível compatível. Escolha outro modelo.`,
         );
       }
       const valor = await getValor(load.ref, load.marca.codigo, escolhido.codigo, ano.codigo);
@@ -263,6 +265,13 @@ export function FipeReviewDrawer({ veiculo, open, onClose }: Props) {
               <p className="text-[11px] text-[var(--text-muted)]">
                 Tabela FIPE {formatReferenciaCurta(load.ref.mes)}
               </p>
+
+              {load.sugeridos.length === 0 && (
+                <p className="rounded-md bg-[var(--bg-muted)] p-3 text-xs text-[var(--text-muted)]">
+                  Nenhuma sugestão segura: nenhum modelo FIPE bate com a versão, o câmbio e o combustível do
+                  NBS. Busque manualmente abaixo.
+                </p>
+              )}
 
               {load.sugeridos.length > 0 && (
                 <section>
