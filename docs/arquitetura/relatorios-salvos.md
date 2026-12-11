@@ -158,7 +158,9 @@ Em `src/lib/export/colunas-estoque.ts` (catálogo do estoque). A linha (`Veiculo
 
 ## 5. Pátio Aeroporto (primeiro relatório)
 
-Criado pela migration como seed **ou** pelo Marcos na tela (Q2). Definição: filtro `patios: ["AEROPORTO"]`; colunas na ordem: Placa · Loja · Modelo · Ano/Modelo · KM · Dias parados · FIPE (confirmada) · Custo real (AA/NBS) · Valoriza (AA/NBS) · Custo total sem Forplan (AA/NBS) · **Valor mínimo** (moeda) · **Compre já** (moeda) · **Valor na Webmotors** (moeda) · **Observação** (texto). Recomendo criar pela tela depois do deploy: o seed na migration amarra uuid e rótulos no SQL e não testa o fluxo de salvar.
+Criado pelo Marcos na tela (Q2; a 060 **não** tem seed). Definição: filtro `patios: ["AEROPORTO"]`; colunas **nesta ordem** (decisão do Marcos, 11/12/2026: **Loja em 1º e Placa em 2º em todos os relatórios salvos**): **Loja · Placa** · Modelo · Ano/Modelo · KM · Dias parados · FIPE (confirmada) · Custo real sem valoriza (AA/NBS) · Valoriza (AA/NBS) · Custo total sem Forplan (AA/NBS) · **Valor mínimo** (moeda) · **Compre já** (moeda) · **Valor na Webmotors** (moeda) · **Observação** (texto).
+
+**Para o Dex (ordem de colunas):** no "Salvar como relatório" e em qualquer default de colunas de relatório salvo, `loja` vem em 1º e `placa` em 2º; as demais seguem a escolha do usuário. A ordem vive em `relatorio_salvo.definicao.colunas` (o banco não reordena nada).
 
 ## 6. RLS (antes e depois da 059)
 
