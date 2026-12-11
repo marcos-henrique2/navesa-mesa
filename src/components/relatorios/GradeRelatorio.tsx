@@ -10,6 +10,9 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Columns3,
   Download,
   EyeOff,
@@ -29,7 +32,21 @@ import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import { getColuna, type VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { calcularCustoAA } from "@/lib/aa/custo-aa";
 import { filtrarEstoque } from "@/lib/inventory/filtrar-estoque";
-import { mapaFipeAntiga, mapaFipeConfirmada, montarLinha, type ApoioLinhas } from "@/lib/relatorios/linhas";
+import { estadoFipe, mapaEstadoFipe, mapaFipeAntiga, mapaFipeConfirmada, montarLinha, type ApoioLinhas } from "@/lib/relatorios/linhas";
+import {
+  aplicarRanking,
+  ariaSort,
+  chaveOrdenacao,
+  gravarOrdenacao,
+  lerOrdenacao,
+  ordenarPor,
+  proximaOrdenacao,
+  tipoPorFormato,
+  type Ordenacao,
+  type TipoOrdem,
+  type ValorOrdem,
+} from "@/lib/relatorios/ordenacao";
+import { FipeReviewDrawer } from "@/components/veiculos/FipeReviewDrawer";
 import { calcularMembros, selosEntrada, type Saiu } from "@/lib/relatorios/membros";
 import {
   colunasPreenchiveis,
@@ -103,6 +120,12 @@ export function GradeRelatorio({ id }: { id: string }) {
   const [historico, setHistorico] = useState(false);
   const [menu, setMenu] = useState(false);
   const [mostrarSairam, setMostrarSairam] = useState(true);
+  const [fipeVeiculo, setFipeVeiculo] = useState<VeiculoParsed | null>(null);
+  // Ordenação "como no Excel", guardada por relatório no navegador.
+  const [ordenacao, setOrdenacao] = useState<Ordenacao>(() =>
+    typeof window === "undefined" ? null : lerOrdenacao(window.localStorage.getItem(chaveOrdenacao(id))),
+  );
+  const [gatilhoOrdem, setGatilhoOrdem] = useState(0);
 
   const nomeLoja = useCallback((cod: number) => nomeOuCodigo(lojas, cod), [lojas]);
   const ctx = useMemo(() => ({ meuId: d.meuId, nomes: d.nomes }), [d.meuId, d.nomes]);
@@ -114,6 +137,8 @@ export function GradeRelatorio({ id }: { id: string }) {
     () => ({ nomeLoja, fipe: mapaFipeAntiga(fipeBatch), fipeConfirmada: mapaFipeConfirmada(fipeBatch), aaPorPlaca: d.aa.porPlaca }),
     [nomeLoja, fipeBatch, d.aa.porPlaca],
   );
+
+  const estadosFipe = useMemo(() => mapaEstadoFipe(fipeBatch), [fipeBatch]);
 
   const placaGuardada = useMemo(() => {
     const m = new Map<string, string>();
@@ -198,9 +223,53 @@ export function GradeRelatorio({ id }: { id: string }) {
     });
   }, [res.membros, apoio, def, valorDe, moedas, preenchiveis, selos, mudouCelula]);
 
+  // ─── Ordenação ────────────────────────────────────────────────────────────
+  // Edição NÃO faz a linha pular: a ordem é "congelada" (ranking) no clique do cabeçalho e só
+  // é refeita quando a pessoa ordena de novo, clica em "Reordenar" ou entram/saem carros —
+  // como no Excel, que não reordena sozinho ao digitar. Enquanto isso, Enter desce para a
+  // linha de baixo da tela, que continua a mesma.
+  const colunaOrdem = useMemo(() => {
+    if (!ordenacao) return null;
+    const { coluna } = ordenacao;
+    if (coluna === "ultima") return { tipo: "data" as TipoOrdem, valor: (l: (typeof linhas)[number]) => ultimaPorCarro.get(l.m.veiculo.chassi)?.em ?? null };
+    if (coluna.startsWith("pre:")) {
+      const c = preenchiveis.find((x) => x.id === coluna.slice(4));
+      if (!c) return null;
+      return { tipo: tipoPorFormato(c.formato), valor: (l: (typeof linhas)[number]) => valorDe(l.m.veiculo.chassi, c.id) as ValorOrdem };
+    }
+    const c = colunas.find((x) => x.tipo === "catalogo" && x.key === coluna.slice(4));
+    const col = c && c.tipo === "catalogo" ? getColuna(c.key) : undefined;
+    if (!col) return null;
+    return { tipo: tipoPorFormato(col.formato), valor: (l: (typeof linhas)[number]) => col.getValor(l.linha) as ValorOrdem };
+  }, [ordenacao, preenchiveis, colunas, ultimaPorCarro, valorDe]);
+
+  const ordemViva = useMemo(
+    () => (ordenacao && colunaOrdem ? ordenarPor(linhas, colunaOrdem.valor, colunaOrdem.tipo, ordenacao.dir).map((l) => l.m.veiculo.chassi) : null),
+    [linhas, ordenacao, colunaOrdem],
+  );
+  const chaveMembros = useMemo(() => linhas.map((l) => l.m.veiculo.chassi).join(","), [linhas]);
+  const chaveCongelar = `${ordenacao ? `${ordenacao.coluna}:${ordenacao.dir}` : "-"}|${gatilhoOrdem}|${chaveMembros}|${colunaOrdem ? 1 : 0}`;
+  const [congelado, setCongelado] = useState<{ chave: string; ranking: Map<string, number> } | null>(null);
+  if (ordemViva && congelado?.chave !== chaveCongelar) {
+    // Ajuste de estado durante o render (padrão do React para estado derivado com memória).
+    setCongelado({ chave: chaveCongelar, ranking: new Map(ordemViva.map((c, i) => [c, i])) });
+  }
+  const ranking = ordemViva && congelado?.chave === chaveCongelar ? congelado.ranking : null;
+  const ordenadas = useMemo(() => aplicarRanking(linhas, (l) => l.m.veiculo.chassi, ranking), [linhas, ranking]);
+  const ordemDesatualizada = !!(ordemViva && ranking && ordemViva.some((c, i) => ranking.get(c) !== i));
+
+  function ordenarPorColuna(coluna: string) {
+    const nova = proximaOrdenacao(ordenacao, coluna);
+    setOrdenacao(nova);
+    setGatilhoOrdem((g) => g + 1);
+    const raw = gravarOrdenacao(nova);
+    if (raw) window.localStorage.setItem(chaveOrdenacao(id), raw);
+    else window.localStorage.removeItem(chaveOrdenacao(id));
+  }
+
   const termo = busca.trim().toLowerCase();
   const placaBusca = normalizarPlaca(busca);
-  const naTela = linhas.filter((l) => {
+  const naTela = ordenadas.filter((l) => {
     if (termo) {
       const v = l.m.veiculo;
       const ok = (placaBusca && normalizarPlaca(v.placa).includes(placaBusca)) || (v.modelo ?? "").toLowerCase().includes(termo) || v.chassi.toLowerCase().includes(termo);
@@ -250,7 +319,8 @@ export function GradeRelatorio({ id }: { id: string }) {
   function exportar(soTela: boolean, comValores = true) {
     if (!def || !d.rel) return null;
     const relDef = construirDefSalvo(d.rel.nome, def, filtro ? filtroSalvoComoExtras(filtro, nomeLoja) : []);
-    const rows = (soTela ? naTela : linhas).map((l) => l.linha);
+    // Exporta na ordem da tela (ordenação atual), com ou sem o filtro/busca da tela.
+    const rows = (soTela ? naTela : ordenadas).map((l) => l.linha);
     const montado = montarSalvo(relDef, rows, (ch, col) => r.valorDe(ch, col), { valoresPreenchiveis: comValores });
     return { relDef, montado, total: rows.length };
   }
@@ -454,6 +524,14 @@ export function GradeRelatorio({ id }: { id: string }) {
         <span className="ml-auto text-xs text-[var(--text-muted)]">
           {naTela.length === linhas.length ? `${linhas.length} carros` : `${naTela.length} de ${linhas.length} carros`} ·{" "}
           {pendentes > 0 ? `${pendentes} salvando/pendentes` : "Tudo salvo"} · Enter salva e desce · Esc desfaz
+          {ordemDesatualizada && (
+            <>
+              {" · "}
+              <button type="button" className="font-medium text-[var(--brand-700)] underline" onClick={() => setGatilhoOrdem((g) => g + 1)} title="Valores mudaram desde a ordenação; as linhas não pulam enquanto você digita">
+                Reordenar
+              </button>
+            </>
+          )}
         </span>
       </div>
 
@@ -464,21 +542,28 @@ export function GradeRelatorio({ id }: { id: string }) {
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-20 bg-[var(--bg-muted)] text-left text-xs text-[var(--text-muted)]">
               <tr>
-                {colunas.map((c) => (
-                  <th
-                    key={c.tipo === "catalogo" ? c.key : c.id}
-                    className={cn(
-                      "whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-2 font-semibold",
-                      numerico(c) && "text-right",
-                      c.tipo === "preenchivel" && "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
-                      c.tipo === "catalogo" && c.key === "placa" && "sticky left-0 z-10 bg-[var(--bg-muted)]",
-                    )}
-                    title={c.tipo === "preenchivel" ? `Preenchível (${c.formato}) · salva ao sair da célula` : undefined}
-                  >
-                    {rotuloColuna(c)}
+                {colunas.map((c) => {
+                  const tk = c.tipo === "catalogo" ? `col:${c.key}` : `pre:${c.id}`;
+                  return (
+                    <th
+                      key={tk}
+                      aria-sort={ariaSort(ordenacao, tk)}
+                      className={cn(
+                        "whitespace-nowrap border-b border-[var(--border-soft)] p-0 font-semibold",
+                        c.tipo === "preenchivel" && "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200",
+                        c.tipo === "catalogo" && c.key === "placa" && "sticky left-0 z-10 bg-[var(--bg-muted)]",
+                      )}
+                      title={c.tipo === "preenchivel" ? `Preenchível (${c.formato}) · salva ao sair da célula` : undefined}
+                    >
+                      <BotaoOrdenar rotulo={rotuloColuna(c)} ordenacao={ordenacao} coluna={tk} direita={numerico(c)} onClick={() => ordenarPorColuna(tk)} />
+                    </th>
+                  );
+                })}
+                {mostrarUltima && (
+                  <th aria-sort={ariaSort(ordenacao, "ultima")} className="whitespace-nowrap border-b border-[var(--border-soft)] p-0">
+                    <BotaoOrdenar rotulo="Última alteração" ordenacao={ordenacao} coluna="ultima" onClick={() => ordenarPorColuna("ultima")} />
                   </th>
-                ))}
-                {mostrarUltima && <th className="whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-2">Última alteração</th>}
+                )}
                 <th className="border-b border-[var(--border-soft)] px-2 py-2" aria-label="Ações" />
               </tr>
             </thead>
@@ -501,6 +586,28 @@ export function GradeRelatorio({ id }: { id: string }) {
                                 {selo === "voltou" && <Selo tom="verde">voltou</Selo>}
                                 {l.m.origem === "manual" && <Selo tom="roxo" titulo={`Adicionado à mão por ${nomeAutor(d.manuais.get(v.chassi)?.atualizado_por, ctx)}`}>manual</Selo>}
                                 {l.custoNbs && <Selo tom="ambar" titulo="Sem avaliação AA confiável: custo e valoriza vêm do NBS">custo NBS</Selo>}
+                              </div>
+                            </td>
+                          );
+                        }
+                        if (c.key === "fipe" || c.key === "fipe_confirmada") {
+                          const ef = estadoFipe(estadosFipe, v.chassi);
+                          const texto = textoCatalogo(c, l.linha);
+                          return (
+                            <td key={c.key} className="whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-1 text-right tabular-nums">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {ef.manual && <Selo tom="roxo" titulo="FIPE definida à mão (vale para o site todo; o sync não revalida)">manual</Selo>}
+                                {!ef.confirmada && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setFipeVeiculo(v)}
+                                    className="rounded border border-[var(--brand-700)] px-1.5 py-px text-[11px] font-medium text-[var(--brand-700)] hover:bg-[var(--bg-muted)]"
+                                    title="Escolher marca/modelo/ano na tabela FIPE (vale para o site todo)"
+                                  >
+                                    Definir FIPE
+                                  </button>
+                                )}
+                                <span>{texto}</span>
                               </div>
                             </td>
                           );
@@ -730,6 +837,7 @@ export function GradeRelatorio({ id }: { id: string }) {
           </p>
         </Dialogo>
       )}
+      {fipeVeiculo && <FipeReviewDrawer veiculo={fipeVeiculo} open onClose={() => setFipeVeiculo(null)} />}
       {historico && (
         <PainelHistorico
           eventosValor={d.eventosValor}
@@ -741,5 +849,33 @@ export function GradeRelatorio({ id }: { id: string }) {
         />
       )}
     </div>
+  );
+}
+
+function BotaoOrdenar({
+  rotulo,
+  ordenacao,
+  coluna,
+  direita,
+  onClick,
+}: {
+  rotulo: string;
+  ordenacao: Ordenacao;
+  coluna: string;
+  direita?: boolean;
+  onClick: () => void;
+}) {
+  const ativa = ordenacao?.coluna === coluna ? ordenacao.dir : null;
+  const Icone = ativa === "asc" ? ArrowUp : ativa === "desc" ? ArrowDown : ArrowUpDown;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={ativa === "asc" ? "Crescente · clique para decrescente" : ativa === "desc" ? "Decrescente · clique para voltar à ordem padrão" : "Ordenar crescente"}
+      className={cn("flex w-full items-center gap-1 px-2 py-2 hover:bg-black/5 dark:hover:bg-white/5", direita && "justify-end")}
+    >
+      {rotulo}
+      <Icone className={cn("h-3 w-3 shrink-0", ativa ? "opacity-100" : "opacity-30")} aria-hidden="true" />
+    </button>
   );
 }

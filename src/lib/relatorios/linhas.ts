@@ -7,6 +7,7 @@ import { normalizarIdentificador, normalizarPlaca } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
+import { SCORE_MANUAL } from "@/lib/fipe/confianca";
 
 /** chassi normalizado → preço FIPE, só itens `isFipeConfirmado`. */
 export function mapaFipeConfirmada(batch: BatchResult | null | undefined): Map<string, number> {
@@ -43,4 +44,28 @@ export function montarLinha(v: VeiculoParsed, a: ApoioLinhas): VeiculoExportavel
     fipe_confirmada: a.fipeConfirmada.get(ch) ?? null,
     aa: a.aaPorPlaca.get(normalizarPlaca(v.placa)) ?? null,
   };
+}
+
+/** Como a célula FIPE da grade se mostra para um carro. */
+export type EstadoFipeCelula = {
+  /** Há FIPE confirmada (isFipeConfirmado). Sem ela, a célula oferece "Definir FIPE". */
+  confirmada: boolean;
+  /** Override humano do FipeReviewDrawer (score >= SCORE_MANUAL = 1,5): selo "manual". */
+  manual: boolean;
+};
+
+/** chassi normalizado → estado da célula FIPE (itens do batch; carro sem item = sem FIPE). */
+export function mapaEstadoFipe(batch: BatchResult | null | undefined): Map<string, EstadoFipeCelula> {
+  const m = new Map<string, EstadoFipeCelula>();
+  for (const item of Object.values(batch?.items ?? {})) {
+    m.set(normalizarIdentificador(item.chassi), {
+      confirmada: isFipeConfirmado(item),
+      manual: item.score != null && item.score >= SCORE_MANUAL,
+    });
+  }
+  return m;
+}
+
+export function estadoFipe(mapa: ReadonlyMap<string, EstadoFipeCelula>, chassi: string): EstadoFipeCelula {
+  return mapa.get(normalizarIdentificador(chassi)) ?? { confirmada: false, manual: false };
 }
