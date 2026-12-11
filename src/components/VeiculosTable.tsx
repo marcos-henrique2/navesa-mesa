@@ -19,6 +19,7 @@ import { filtrosDaTela, rotuloPeriodoEntrada } from "@/lib/inventory/filtros-est
 import { descreverFiltros } from "@/lib/mesa/filtros";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { calcularCustoReal } from "@/lib/export/custo-real";
+import { mapaFipeConfirmada } from "@/lib/relatorios/linhas";
 import { ResumoPorDimensao } from "./ResumoPorDimensao";
 import { FipeBatchRunner } from "./FipeBatchRunner";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -111,6 +112,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     }
     return mapa;
   }, [fipeBatch]);
+  // Coluna `fipe_confirmada`: critério estrito (`isFipeConfirmado`), sem mudar a `fipe` acima.
+  const fipeConfirmadaPorChassi = useMemo(() => mapaFipeConfirmada(fipeBatch), [fipeBatch]);
 
   const columns = useMemo<ColumnDef<VeiculoParsed>[]>(() => [
     {
@@ -528,6 +531,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           ...v,
           empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
           fipe: fipePorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
+          fipe_confirmada: fipeConfirmadaPorChassi.get(normalizarIdentificador(v.chassi)) ?? null,
         }))}
         filtroLoja={
           filtroLoja === "all"

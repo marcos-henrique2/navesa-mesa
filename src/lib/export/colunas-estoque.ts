@@ -19,6 +19,7 @@
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { ColunaAgregacao, ColunaDef } from "@/lib/export/relatorio/tipos";
 import { calcularCustoReal } from "@/lib/export/custo-real";
+import { calcularCustoAA, type AvaliacaoAA } from "@/lib/aa/custo-aa";
 
 /**
  * Veículo enriquecido com o nome da loja já resolvido (como o gerencial usa) e,
@@ -33,6 +34,13 @@ import { calcularCustoReal } from "@/lib/export/custo-real";
 export type VeiculoExportavel = VeiculoParsed & {
   empresa_nome?: string | null;
   fipe?: number | null;
+  /**
+   * FIPE só quando `isFipeConfirmado` (score ≥ 0,6, plausibilidade, referência, preço > 0).
+   * Coluna nova `fipe_confirmada`; a `fipe` antiga continua com o critério de sempre.
+   */
+  fipe_confirmada?: number | null;
+  /** Avaliação vigente do Auto Avaliar por placa (view `aa_avaliacao_vigente`), se houver. */
+  aa?: AvaliacaoAA | null;
 };
 
 /**
@@ -72,7 +80,12 @@ export type ColunaKey =
   | "custo_comissoes"
   | "custo_adm"
   | "custo_despesas_gerais"
-  | "custo_detalhado_total";
+  | "custo_detalhado_total"
+  | "fipe_confirmada"
+  | "custo_real_aa"
+  | "valoriza_aa"
+  | "custo_total_sem_forplan_aa"
+  | "fonte_custo";
 
 /**
  * Agrupamento visual das colunas no modal (metadado — NÃO afeta a ordem de
@@ -177,10 +190,17 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   // garantir que os dois relatórios nunca divirjam. Sem indicador de confiança.
   { key: "custo_real", label: "Custo Real (Entrada − Valoriza)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => calcularCustoReal(v.valor_aquisicao, v.valoriza) },
   { key: "custo_total", label: "Custo total", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => v.custo_total },
+  // Colunas AA/NBS (relatórios salvos, doc relatorios-salvos §3): fonte única = avaliação
+  // confiável do Auto Avaliar; sem ela, NBS. Cálculo em centavos (src/lib/aa/custo-aa.ts).
+  { key: "custo_real_aa", label: "Custo real sem valoriza (AA/NBS)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => calcularCustoAA(v).custoReal },
+  { key: "valoriza_aa", label: "Valoriza (AA/NBS)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => calcularCustoAA(v).valoriza },
+  { key: "custo_total_sem_forplan_aa", label: "Custo total sem Forplan (AA/NBS)", formato: "moeda", agregacao: "soma", grupo: "custos", getValor: (v) => calcularCustoAA(v).custoTotalSemForplan },
+  { key: "fonte_custo", label: "Fonte do custo", formato: "texto", agregacao: "nenhuma", grupo: "custos", getValor: (v) => calcularCustoAA(v).fonte },
   // fipe: só vem preenchido quando quem monta a lista de veículos resolveu o
   // batch FIPE (ver VeiculoExportavel.fipe) — o catálogo só lê o campo, não
   // busca o preço. `null` quando não há FIPE confirmado pra esse chassi.
   { key: "fipe", label: "FIPE", formato: "moeda", agregacao: "soma", grupo: "venda_margem", getValor: (v) => v.fipe ?? null },
+  { key: "fipe_confirmada", label: "FIPE (confirmada)", formato: "moeda", agregacao: "soma", grupo: "venda_margem", getValor: (v) => v.fipe_confirmada ?? null },
   { key: "preco_venda", label: "Preço de venda", formato: "moeda", agregacao: "soma", grupo: "venda_margem", getValor: (v) => v.preco_venda },
   {
     key: "margem",
