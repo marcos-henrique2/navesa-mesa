@@ -318,6 +318,26 @@ describe("parser do relatorio_avaliacoes (AA)", () => {
     assert.equal(r.ok, false);
   });
 
+  it("aceita o cabeçalho novo do AA (ID Avaliação / Data de Avaliação / Placa da Avaliação)", () => {
+    const cab: unknown[] = Array(53).fill(null);
+    cab[0] = "ID Avaliação"; cab[3] = "Data de Avaliação"; cab[13] = "Status"; cab[16] = "Placa da Avaliação";
+    cab[20] = "Valor avaliado"; cab[36] = "Valor Top Dealer";
+    const lin: unknown[] = Array(53).fill(null);
+    lin[0] = "116927258"; lin[3] = "10/12/2026 11:32:51"; lin[13] = "AVALIADO"; lin[16] = "RCJ5E39";
+    lin[20] = 170000; lin[36] = 0;
+    const ws = XLSX.utils.aoa_to_sheet([cab, lin]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Worksheet");
+    const r = lerAvaliacoesAA(XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    assert.ok(r.ok, r.ok ? "" : r.erro);
+    if (!r.ok) return;
+    assert.deepEqual(r.avisos, []);
+    assert.deepEqual(r.linhas[0], {
+      aa_id: 116927258, data_avaliacao: "2026-12-10T11:32:51-03:00", status: "AVALIADO", placa: "RCJ5E39",
+      valor_avaliado: 170000, valor_top_dealer: 0,
+    });
+  });
+
   it("serial do Excel vira data de Brasília", () => {
     assert.equal(dataAAParaIso(46366.5), "2026-12-10T12:00:00-03:00");
   });

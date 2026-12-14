@@ -28,11 +28,21 @@ export type ResultadoParserAA =
 
 type Campo = keyof LinhaAA;
 
+// O export atual do AA (dez/2026) usa "ID Avaliação", "Data de Avaliação" e "Placa da Avaliação";
+// o antigo usava "ID", "Data" e "Placa". Os dois são aceitos.
+const ehCabId = (h: string) => h === "id" || h === "id avaliacao" || h === "id da avaliacao";
+const ehCabPlaca = (h: string) => h === "placa" || h === "placa da avaliacao";
+
 const COLUNAS: { campo: Campo; idx: number; nome: string; casa: (h: string) => boolean }[] = [
-  { campo: "aa_id", idx: 0, nome: "ID", casa: (h) => h === "id" },
-  { campo: "data_avaliacao", idx: 3, nome: "Data", casa: (h) => h === "data" || h === "data avaliacao" || h === "data da avaliacao" },
+  { campo: "aa_id", idx: 0, nome: "ID", casa: ehCabId },
+  {
+    campo: "data_avaliacao",
+    idx: 3,
+    nome: "Data",
+    casa: (h) => h === "data" || h === "data avaliacao" || h === "data da avaliacao" || h === "data de avaliacao",
+  },
   { campo: "status", idx: 13, nome: "Status", casa: (h) => h === "status" },
-  { campo: "placa", idx: 16, nome: "Placa", casa: (h) => h === "placa" },
+  { campo: "placa", idx: 16, nome: "Placa", casa: ehCabPlaca },
   { campo: "valor_avaliado", idx: 20, nome: "Valor avaliado", casa: (h) => h === "valor avaliado" },
   { campo: "valor_top_dealer", idx: 36, nome: "Valor Top Dealer", casa: (h) => h.includes("top dealer") },
 ];
@@ -88,7 +98,7 @@ export function lerAvaliacoesAA(arquivo: ArrayBuffer | Uint8Array): ResultadoPar
     return { ok: false, erro: "Não consegui ler o arquivo. É o relatorio_avaliacoes do Auto Avaliar?" };
   }
 
-  const iCab = matriz.findIndex((r) => normH(r?.[0]) === "id" && r.some((c) => normH(c) === "placa"));
+  const iCab = matriz.findIndex((r) => ehCabId(normH(r?.[0])) && r.some((c) => ehCabPlaca(normH(c))));
   if (iCab < 0) return { ok: false, erro: 'Não achei o cabeçalho (coluna "ID" na 1ª coluna e "Placa"). É o relatorio_avaliacoes do Auto Avaliar?' };
   const cab = matriz[iCab].map(normH);
 
