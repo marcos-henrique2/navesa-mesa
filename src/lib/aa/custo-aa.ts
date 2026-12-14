@@ -3,9 +3,12 @@
  *   Custo real sem valoriza (AA/NBS) · Valoriza (AA/NBS) · Custo total sem Forplan (AA/NBS) · Fonte do custo.
  *
  * Fonte única: a avaliação vigente CONFIÁVEL do Auto Avaliar (view `aa_avaliacao_vigente`,
- * status UTILIZADO > REPASSE > AGUARDANDO MESA). Com ela: custo real = "Valor avaliado",
- * valoriza = "Valor Top Dealer". Sem ela: NBS (custo real = aquisição − valoriza NBS;
- * valoriza = valoriza NBS, TIPO 11).
+ * status UTILIZADO > REPASSE > AGUARDANDO MESA) com "Valor avaliado" > 0. Com ela:
+ *   custo real = "Valor avaliado";
+ *   valoriza   = aquisição NBS − "Valor avaliado" (nunca negativa: avaliado acima da entrada → 0),
+ *                de modo que custo real + valoriza = entrada. Sem aquisição: "Valor Top Dealer".
+ *   (O "Valor Top Dealer" vem vazio em muitos carros, mas a diferença bate com o valoriza NBS.)
+ * Sem ela: NBS (custo real = aquisição − valoriza NBS; valoriza = valoriza NBS, TIPO 11).
  *
  * Despesas do carro (sempre do NBS) = custo_total − (aquisição − valoriza NBS).
  * Custo total sem Forplan = custo real + despesas − Forplan.
@@ -48,9 +51,12 @@ export function emCentavos(v: number | null | undefined): number | null {
 
 const reais = (c: number | null): number | null => (c == null ? null : c / 100);
 
-/** A avaliação AA só vale se confiável e com "Valor avaliado". */
+/**
+ * A avaliação AA só vale se confiável e com "Valor avaliado" > 0. Avaliado 0 (o AA grava 0
+ * quando o campo veio vazio) daria custo real R$ 0; nesse caso o carro cai no NBS.
+ */
 export function avaliacaoUsavel(aa: AvaliacaoAA | null | undefined): aa is AvaliacaoAA {
-  return !!aa && aa.confiavel && aa.valor_avaliado != null && Number.isFinite(aa.valor_avaliado);
+  return !!aa && aa.confiavel && aa.valor_avaliado != null && Number.isFinite(aa.valor_avaliado) && aa.valor_avaliado > 0;
 }
 
 export function calcularCustoAA(e: EntradaCustoAA): CustoAA {
@@ -65,7 +71,8 @@ export function calcularCustoAA(e: EntradaCustoAA): CustoAA {
   if (avaliacaoUsavel(e.aa)) {
     fonte = "AA";
     custoReal = emCentavos(e.aa.valor_avaliado);
-    valoriza = emCentavos(e.aa.valor_top_dealer) ?? 0;
+    // Bônus = entrada − avaliado (só a coluna de valoriza; custo real e despesas não mudam).
+    valoriza = aquis != null && custoReal != null ? Math.max(0, aquis - custoReal) : (emCentavos(e.aa.valor_top_dealer) ?? 0);
   } else {
     fonte = "NBS";
     custoReal = aquis != null ? aquis - valNbs : null;

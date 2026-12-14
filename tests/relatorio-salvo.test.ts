@@ -351,6 +351,15 @@ describe("parser do relatorio_avaliacoes (AA)", () => {
     assert.deepEqual(r, { lidas: 1, distintas: 1, placasDoRelatorio: 1, nbsParaAA: 1 });
   });
 
+  it("resumo: avaliação confiável com valor avaliado 0 continua no NBS (não conta como NBS → AA)", () => {
+    const r = resumirImportAA(
+      [{ aa_id: 1, data_avaliacao: null, status: "UTILIZADO", placa: "PMK6A00", valor_avaliado: 0, valor_top_dealer: 0 }],
+      ["PMK6A00"],
+      new Map(),
+    );
+    assert.deepEqual(r, { lidas: 1, distintas: 1, placasDoRelatorio: 1, nbsParaAA: 0 });
+  });
+
   it("sha256 hex de 64", async () => {
     assert.match(await sha256Hex(new TextEncoder().encode("abc")), /^ba7816bf[0-9a-f]{56}$/);
   });
