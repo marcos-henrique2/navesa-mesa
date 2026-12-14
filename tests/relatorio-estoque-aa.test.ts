@@ -25,7 +25,7 @@ const AA: AvaliacaoAA = {
   status: "UTILIZADO",
   data_avaliacao: "2026-12-01T10:00:00-03:00",
   valor_avaliado: 180000,
-  valor_top_dealer: 12000,
+  valor_top_dealer: 9999,
   confiavel: true,
 };
 
@@ -59,7 +59,7 @@ describe("export do Estoque com AA (H1)", () => {
     const dado = rows[3]!;
     assert.equal(dado[0], "RBN-2B89");
     assert.equal(dado[1], 180000); // custo real = valor avaliado do AA
-    assert.equal(dado[2], 12000); // valoriza = top dealer do AA
+    assert.equal(dado[2], 12000); // valoriza = aquisição − avaliado (192000 − 180000), não o Top Dealer (9999)
     // despesas = 466735,78 − 192000 = 274735,78; sem Forplan = 180000 + 274735,78 − 236715,94
     assert.equal(dado[3], 218019.84);
     assert.equal(dado[4], "AA");

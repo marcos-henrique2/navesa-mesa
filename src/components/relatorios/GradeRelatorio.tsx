@@ -602,7 +602,7 @@ export function GradeRelatorio({ id }: { id: string }) {
                                 {selo === "novo" && <Selo tom="azul">novo</Selo>}
                                 {selo === "voltou" && <Selo tom="verde">voltou</Selo>}
                                 {l.m.origem === "manual" && <Selo tom="roxo" titulo={`Adicionado à mão por ${nomeAutor(d.manuais.get(v.chassi)?.atualizado_por, ctx)}`}>manual</Selo>}
-                                {l.custoNbs && <Selo tom="ambar" titulo="Sem avaliação AA confiável: custo e valoriza vêm do NBS">custo NBS</Selo>}
+                                {l.custoNbs && <Selo tom="ambar" titulo="Sem avaliação AA confiável com valor: custo e valoriza vêm do NBS">custo NBS</Selo>}
                               </div>
                             </td>
                           );

@@ -111,8 +111,8 @@ Em `src/lib/export/colunas-estoque.ts` (catálogo do estoque). A linha (`Veiculo
 
 | Key | Rótulo | Regra |
 |---|---|---|
-| `custo_real_aa` | Custo real (AA/NBS) | AA: `valor_avaliado`; senão `calcularCustoReal(valor_aquisicao, valoriza)` |
-| `valoriza_aa` | Valoriza (AA/NBS) | AA: `valor_top_dealer`; senão `valoriza` (TIPO 11) |
+| `custo_real_aa` | Custo real (AA/NBS) | AA (só com `valor_avaliado` > 0): `valor_avaliado`; senão `calcularCustoReal(valor_aquisicao, valoriza)` |
+| `valoriza_aa` | Valoriza (AA/NBS) | AA: `max(0, valor_aquisicao − valor_avaliado)` (sem aquisição: `valor_top_dealer`); senão `valoriza` (TIPO 11) |
 | `custo_total_sem_forplan_aa` | Custo total sem Forplan (AA/NBS) | `custo_real_aa + (custo_total − (valor_aquisicao − valoriza_nbs)) − custo_forplan` |
 | `fonte_custo` | Fonte do custo | `AA` / `NBS` (no XLSX vira coluna; na grade, selo) |
 
