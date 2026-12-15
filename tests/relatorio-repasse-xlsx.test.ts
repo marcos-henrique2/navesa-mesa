@@ -66,6 +66,7 @@ function buildRepasse(over: Partial<Repasse> = {}): Repasse {
     valor_subir: null,
     observacoes: null,
     criado_em: "2026-05-01T12:00:00Z",
+    sumido_em: null,
     atualizado_em: "2026-05-01T12:00:00Z",
     ...over,
   };

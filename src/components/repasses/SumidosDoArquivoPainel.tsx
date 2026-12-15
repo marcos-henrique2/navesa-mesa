@@ -18,9 +18,15 @@
  * ⚠️ ORDEM DAS AÇÕES É REGRA DE NEGÓCIO, não estética. "Marcar como vendido" vem
  * PRIMEIRO e é a ação primária porque `custo_real = valor_compra_repasse +
  * Σ repasse_gastos`, e o KPI "Margem real" do /repasses hoje é parcial por falta
- * exatamente desses dados. Remover um carro que VENDEU joga fora o dado que
- * fecharia a métrica. Remover é a saída pra carro que saiu de anúncio SEM ter
- * vendido.
+ * exatamente desses dados.
+ *
+ * ⛔ ESTE PAINEL NUNCA APAGA REPASSE. Regra do Marcos (15/12/2026, GLOSSARY.md
+ * "Sumido", ADR 0001): Sumido só fica sinalizado para conferência. Até então
+ * havia um "Remover" em lote aqui que fazia DELETE em `repasses` e levava
+ * gastos, documentos, fotos e interessados por CASCADE — foi assim que a PRD2189
+ * sumiu do banco em agosto/2026. A segunda ação agora é "Sinalizar como Sumido"
+ * (`repasses.sumido_em`, migration 062), e a conferência acontece no /repasses.
+ * `tests/sumido-nunca-apagado.test.ts` trava isso.
  *
  * ⚠️ Este painel NÃO conclui nada. Sumir do relatório costuma significar venda,
  * mas também acontece com anúncio pausado, transferência de loja e download
@@ -41,9 +47,9 @@
  * │    `'marcado'` cuja placa sumiu do arquivo não é tocado por ela — mas ainda  │
  * │    entra em `STATUS_ATIVOS_NO_ANUNCIO` aqui e aparece em `sumiram`.          │
  * │ 2. A RECONCILIAÇÃO AUTOMÁTICA NUNCA DELETA. Ela só marca `vendido` (cruzou   │
- * │    com `vendas`) ou `marcado` (não cruzou) — nunca remove o repasse. Pra     │
- * │    carro que saiu do anúncio SEM vender (ex.: devolução de consignado),      │
- * │    "Remover" aqui continua sendo a única forma de tirá-lo da lista.          │
+ * │    com `vendas`) ou `marcado` (não cruzou) — nunca remove o repasse. Este    │
+ * │    painel também não: pra carro que saiu do anúncio SEM vender, ele só       │
+ * │    sinaliza como Sumido; a decisão sai depois, na conferência do /repasses.  │
  * │ 3. `'marcado'` genérico ≠ venda registrada. Quando a reconciliação           │
  * │    automática marca `'marcado'` por falta de cruzamento com `vendas`         │
  * │    (venda ainda não importada do NBS), o carro aparece de novo aqui — ainda  │
@@ -64,11 +70,10 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
+  Flag,
   PackageX,
   RotateCcw,
-  Trash2,
   Undo2,
-  X,
 } from "lucide-react";
 import {
   diffPresencaNoArquivo,
@@ -77,14 +82,14 @@ import {
   type RepasseRefPresenca,
 } from "@/lib/repasses/presenca-arquivo-auto-avaliar";
 import {
-  deleteRepasses,
   listGastosPorRepasse,
   listRepassesParaPresencaArquivo,
   marcarComoVendido,
+  sinalizarSumidos,
   type MarcarVendidoInput,
 } from "@/lib/repasses/queries";
 import { calcularCustoReal } from "@/lib/repasses/margem-repasse";
-import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
+import { foiSinalizadoSumido } from "@/lib/repasses/sumido";
 import { STATUS_LABEL } from "@/lib/repasses/types";
 import { MarcarVendidoModal } from "./MarcarVendidoModal";
 import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
@@ -112,15 +117,10 @@ export type SumidosDoArquivoPainelProps = {
    */
   recarregarToken?: number;
   /**
-   * Avisa o pai que ESTE painel já gravou no banco (venda registrada ou repasse
-   * removido). Existe porque o rodapé da conferência promete "nada é gravado até
-   * você clicar" e oferece "Descartar": sem esse sinal, o Marcos remove 6 carros,
-   * se arrepende, clica Descartar e acredita ter desfeito — mas o DELETE já
-   * levou junto `repasse_gastos` e `repasse_interessados` por CASCADE.
-   *
-   * `lead_interesses` é a exceção: FK ON DELETE SET NULL. Os interesses NÃO são
-   * apagados — viram órfãos (`repasse_id NULL`) e continuam visíveis em
-   * /leads/[id] pelo `modelo_snapshot`. Ver migration 033.
+   * Avisa o pai que ESTE painel já gravou no banco (venda registrada ou carro
+   * sinalizado como Sumido). Existe porque o rodapé da conferência promete "nada
+   * é gravado até você clicar" e oferece "Descartar": sem esse sinal, o Marcos
+   * clica Descartar e acredita ter desfeito o que este painel já gravou.
    */
   onGravou: (quantidade: number) => void;
 };
@@ -130,14 +130,11 @@ export function SumidosDoArquivoPainel({
   recarregarToken = 0,
   onGravou,
 }: SumidosDoArquivoPainelProps) {
-  const { removerLocalmente: removerChassiEmRepasse } = useChassisEmRepasse();
-
   const [repasses, setRepasses] = useState<RepasseRefPresenca[] | null>(null);
   const [gastos, setGastos] = useState<Map<number, number[]> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
-  const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
-  const [removendo, setRemovendo] = useState(false);
+  const [sinalizando, setSinalizando] = useState(false);
   // Fila do "marcar como vendido": um MarcarVendidoModal por carro, em sequência.
   const [fila, setFila] = useState<RepasseRefPresenca[] | null>(null);
   const [posFila, setPosFila] = useState(0);
@@ -261,23 +258,44 @@ export function SumidosDoArquivoPainel({
     }
   }
 
-  // ─── Remoção em lote ───────────────────────────────────────────────────────
+  // ─── Sinalizar como Sumido (nunca apaga) ───────────────────────────────────
 
-  async function removerSelecionados() {
-    if (removendo || selecionadosArr.length === 0) return;
-    setRemovendo(true);
-    const alvos = selecionadosArr;
+  async function sinalizarSelecionados() {
+    if (sinalizando || selecionadosArr.length === 0) return;
+    setSinalizando(true);
+    const ids = new Set(selecionadosArr.map((r) => r.id));
     try {
-      const n = await deleteRepasses(alvos.map((r) => r.id));
-      onGravou(n);
-      for (const r of alvos) if (r.chassi !== "") removerChassiEmRepasse(r.chassi);
-      descartar(alvos.map((r) => r.id));
-      setConfirmandoRemocao(false);
-      showSuccessToast(`${n} carro${n === 1 ? "" : "s"} removido${n === 1 ? "" : "s"} da lista de repasses.`);
+      const { sinalizados, jaEstavam, falharam } = await sinalizarSumidos([...ids]);
+      const n = sinalizados.length;
+      if (n > 0) onGravou(n);
+      // Continua na lista: o carro não saiu de lugar nenhum, só ganhou o sinal.
+      // Só marca na tela quem o banco confirmou (gravado agora ou já sinalizado).
+      const confirmados = new Set([...sinalizados, ...jaEstavam]);
+      const agora = new Date().toISOString();
+      setRepasses((prev) =>
+        prev == null
+          ? prev
+          : prev.map((r) =>
+              confirmados.has(r.id) && r.sumido_em == null ? { ...r, sumido_em: agora } : r,
+            ),
+      );
+      setSelecionados(new Set(falharam));
+      if (n > 0) {
+        showSuccessToast(
+          `${n} carro${n === 1 ? "" : "s"} sinalizado${n === 1 ? "" : "s"} como Sumido. Confira em /repasses.`,
+        );
+      } else if (falharam.length === 0) {
+        showInfoToast("Esses carros já estavam sinalizados como Sumido.");
+      }
+      if (falharam.length > 0) {
+        showErrorToast(
+          `${falharam.length} carro${falharam.length === 1 ? " não foi sinalizado" : "s não foram sinalizados"} (sem permissão ou o repasse não existe mais). Continua${falharam.length === 1 ? "" : "m"} selecionado${falharam.length === 1 ? "" : "s"}.`,
+        );
+      }
     } catch (e) {
-      showErrorToast(e instanceof Error ? e.message : "Falha ao remover.");
+      showErrorToast(e instanceof Error ? e.message : "Falha ao sinalizar como Sumido.");
     } finally {
-      setRemovendo(false);
+      setSinalizando(false);
     }
   }
 
@@ -381,6 +399,7 @@ export function SumidosDoArquivoPainel({
                   <th className="py-1.5 pr-2 font-semibold">Placa</th>
                   <th className="py-1.5 pr-2 font-semibold">Modelo</th>
                   <th className="py-1.5 pr-2 font-semibold">Status</th>
+                  <th className="py-1.5 pr-2 font-semibold">Sumido</th>
                   <th className="py-1.5 pr-2 text-right font-semibold">Custo real</th>
                 </tr>
               </thead>
@@ -413,6 +432,15 @@ export function SumidosDoArquivoPainel({
                       <td className="py-1.5 pr-2 text-[var(--text-muted)]">
                         {ROTULO_STATUS[r.status] ?? r.status}
                       </td>
+                      <td className="py-1.5 pr-2 text-[var(--text-muted)]">
+                        {foiSinalizadoSumido(r) ? (
+                          <span className="inline-flex items-center gap-1 text-orange-700 dark:text-orange-400">
+                            <Flag className="h-3 w-3" /> Sinalizado
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td
                         className="py-1.5 pr-2 text-right tabular-nums text-[var(--text-body)]"
                         title={
@@ -439,7 +467,7 @@ export function SumidosDoArquivoPainel({
             <button
               type="button"
               onClick={iniciarFila}
-              disabled={selecionadosArr.length === 0 || removendo}
+              disabled={selecionadosArr.length === 0 || sinalizando}
               title="Registra valor e data de venda de cada um, um por vez."
               className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
@@ -448,12 +476,13 @@ export function SumidosDoArquivoPainel({
             </button>
             <button
               type="button"
-              onClick={() => setConfirmandoRemocao(true)}
-              disabled={selecionadosArr.length === 0 || removendo}
-              title="Só pra carro que saiu do anúncio SEM ter vendido. Apaga o repasse."
-              className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 hover:bg-red-100 disabled:opacity-50 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+              onClick={() => void sinalizarSelecionados()}
+              disabled={selecionadosArr.length === 0 || sinalizando}
+              title="Para carro que saiu do arquivo sem registro de venda. Não apaga nada: só sinaliza para conferência em /repasses."
+              className="inline-flex items-center gap-1 rounded-md border border-orange-300 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-800 hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300"
             >
-              <Trash2 className="h-3 w-3" /> Remover ({formatInt(selecionadosArr.length)})
+              {sinalizando ? <Loader2 className="h-3 w-3 animate-spin" /> : <Flag className="h-3 w-3" />}{" "}
+              Sinalizar como Sumido ({formatInt(selecionadosArr.length)})
             </button>
             {selecionados.size > 0 && (
               <button
@@ -468,9 +497,10 @@ export function SumidosDoArquivoPainel({
 
           <p className="mt-2 text-[11px] text-[var(--text-muted)]">
             Prefira <strong>marcar como vendido</strong> quando o carro saiu porque vendeu: é o que
-            fecha a margem real (custo de compra + gastos do repasse contra o valor de venda).{" "}
-            <strong>Remover apaga o repasse</strong> e joga esse dado fora — use só pra carro que
-            saiu do anúncio sem ter vendido.
+            fecha a margem real (custo de compra + gastos do repasse contra o valor de venda). Se
+            não há registro de venda, <strong>sinalize como Sumido</strong>: o carro continua no
+            sistema, com gastos e interessados, e aparece em /repasses para conferência. Nada aqui
+            apaga repasse.
           </p>
         </>
       )}
@@ -498,16 +528,6 @@ export function SumidosDoArquivoPainel({
           rotuloCancelar={posFila + 1 >= fila.length ? "Pular e fechar" : "Pular este"}
           onClose={() => avancar(registradas)}
           onConfirm={(input) => confirmarVenda(atual, input)}
-        />
-      )}
-
-      {confirmandoRemocao && (
-        <ConfirmarRemocaoModal
-          itens={selecionadosArr}
-          custoDe={custoDe}
-          removendo={removendo}
-          onCancelar={() => setConfirmandoRemocao(false)}
-          onConfirmar={() => void removerSelecionados()}
         />
       )}
     </section>
@@ -554,141 +574,6 @@ function Reapareceram({ itens }: { itens: ReadonlyArray<RepasseRefPresenca> }) {
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-/**
- * Confirmação da remoção em lote. Irreversível: o repasse é APAGADO, junto com o
- * `valor_compra_repasse` que alimenta a margem real.
- *
- * Por isso não é um `confirm()` genérico — o modal LISTA placa e modelo de cada
- * carro e exige um aceite marcado à mão. A afirmação do aceite é a que importa
- * ("nenhum destes vendeu"), não a contagem.
- */
-function ConfirmarRemocaoModal({
-  itens,
-  custoDe,
-  removendo,
-  onCancelar,
-  onConfirmar,
-}: {
-  itens: ReadonlyArray<RepasseRefPresenca>;
-  custoDe: (r: RepasseRefPresenca) => number | null;
-  removendo: boolean;
-  onCancelar: () => void;
-  onConfirmar: () => void;
-}) {
-  const [aceito, setAceito] = useState(false);
-  const total = itens.length;
-
-  // O R$ que vai ser jogado fora é o argumento mais forte contra o clique errado.
-  // `parcial` quando algum carro não tem custo: soma incompleta não pode se
-  // apresentar como total — subestimar o estrago é o erro perigoso aqui.
-  const custos = itens.map(custoDe);
-  const custoTotal = custos.reduce<number>((s, c) => s + (c ?? 0), 0);
-  const semCusto = custos.filter((c) => c == null).length;
-
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Confirmar remoção dos carros que saíram do anúncio"
-    >
-      <div className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl">
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <h2 className="text-lg font-bold text-[var(--text-strong)]">
-            Remover {formatInt(total)} carro{total === 1 ? "" : "s"} da lista de repasses?
-          </h2>
-          {!removendo && (
-            <button
-              type="button"
-              onClick={onCancelar}
-              className="shrink-0 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
-              aria-label="Fechar"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            Isso <strong>apaga o repasse</strong> e não tem desfazer. Se algum destes carros
-            vendeu, o valor de compra e os gastos vão junto — e a margem real deixa de fechar. Nesse
-            caso, feche aqui e use <strong>Marcar como vendido</strong>.
-          </span>
-        </div>
-
-        <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto rounded-md border border-[var(--border-soft)] bg-[var(--bg-muted)] p-2 text-xs">
-          {itens.map((r) => {
-            const custo = custoDe(r);
-            return (
-              <li key={r.id} className="flex items-baseline gap-x-2">
-                <span className="shrink-0 font-mono font-semibold text-[var(--text-strong)]">
-                  {r.placa}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">
-                  {r.modelo || "—"}
-                </span>
-                <span className="shrink-0 tabular-nums text-[var(--text-body)]">
-                  {custo == null ? "—" : formatBRL(custo)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-
-        <p className="mt-2 rounded-md border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200">
-          Vai embora com {total === 1 ? "ele" : "eles"}:{" "}
-          <strong className="tabular-nums">{formatBRL(custoTotal)}</strong> de custo real
-          registrado (compra + gastos)
-          {semCusto > 0 && (
-            <>
-              {" "}
-              — e {formatInt(semCusto)} {semCusto === 1 ? "carro" : "carros"} sem custo conhecido,
-              então o total real é <strong>maior</strong> que isso
-            </>
-          )}
-          .
-        </p>
-
-        <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-[var(--text-body)]">
-          <input
-            type="checkbox"
-            checked={aceito}
-            onChange={(e) => setAceito(e.target.checked)}
-            disabled={removendo}
-            className="mt-0.5 h-3.5 w-3.5 accent-red-600"
-          />
-          <span>
-            Confirmo que {total === 1 ? "este carro saiu" : `estes ${formatInt(total)} carros saíram`}{" "}
-            do anúncio <strong>sem ter vendido</strong>.
-          </span>
-        </label>
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancelar}
-            disabled={removendo}
-            className="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-4 py-2 text-sm text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirmar}
-            disabled={!aceito || removendo}
-            className="inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-          >
-            {removendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-            {removendo ? "Removendo…" : `Remover ${formatInt(total)}`}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

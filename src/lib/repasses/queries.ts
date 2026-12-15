@@ -95,6 +95,8 @@ export type RepasseRow = {
   cautelar_status_manual: string | null;
   valor_subir: number | string | null;
   observacoes: string | null;
+  /** Coluna da migration 062 — pode vir ausente até a migration ser aplicada. */
+  sumido_em?: string | null;
   criado_em: string;
   atualizado_em: string;
 };
@@ -118,6 +120,7 @@ type RepassePresencaRow = {
   valor_compra_repasse: number | string | null;
   valor_minimo: number | string | null;
   valor_compre_por: number | string | null;
+  sumido_em: string | null;
 };
 
 function isRepasseStatus(v: unknown): v is Repasse["status"] {
@@ -194,6 +197,7 @@ export function rowToRepasse(row: RepasseRow): Repasse {
     cautelar_status_manual: cautelar,
     valor_subir: valorSubir != null && Number.isFinite(valorSubir) ? valorSubir : null,
     observacoes: row.observacoes,
+    sumido_em: row.sumido_em ?? null,
     criado_em: row.criado_em,
     atualizado_em: row.atualizado_em,
   };
@@ -244,7 +248,9 @@ export async function listRepassesParaPresencaArquivo(): Promise<RepasseRefPrese
   const sb = getSupabase();
   const { data, error } = await sb
     .from("repasses")
-    .select("id, chassi, placa, modelo, status, valor_compra_repasse, valor_minimo, valor_compre_por")
+    .select(
+      "id, chassi, placa, modelo, status, valor_compra_repasse, valor_minimo, valor_compre_por, sumido_em",
+    )
     .in("status", ["marcado", "subido", "vendido"]);
   if (error) throw new Error(`Falha ao listar repasses pra conferir presença: ${error.message}`);
   return ((data ?? []) as ReadonlyArray<RepassePresencaRow>).map((row) => ({
@@ -256,6 +262,7 @@ export async function listRepassesParaPresencaArquivo(): Promise<RepasseRefPrese
     valor_compra_repasse: normalizarNumeric(row.valor_compra_repasse),
     valor_minimo: normalizarNumeric(row.valor_minimo),
     valor_compre_por: normalizarNumeric(row.valor_compre_por),
+    sumido_em: row.sumido_em,
   }));
 }
 
@@ -602,16 +609,95 @@ export async function deleteRepasse(id: number): Promise<void> {
   if (error) throw new Error(`Falha ao excluir repasse: ${error.message}`);
 }
 
-export async function deleteRepasses(ids: ReadonlyArray<number>): Promise<number> {
-  if (ids.length === 0) return 0;
+/**
+ * Remoção em lote. NUNCA apaga Sumido (`sumido_em` preenchido): a regra do
+ * Marcos (GLOSSARY.md, ADR 0001) é que Sumido só fica sinalizado para
+ * conferência. O filtro mora aqui, além da trava da tela, pra que nenhum
+ * chamador futuro consiga apagar Sumido em lote. Retorna os ids que saíram de
+ * fato (Sumido, RLS ou id inexistente ficam de fora).
+ */
+export async function deleteRepasses(ids: ReadonlyArray<number>): Promise<number[]> {
+  if (ids.length === 0) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("repasses")
     .delete()
     .in("id", [...ids])
+    .is("sumido_em", null)
     .select("id");
   if (error) throw new Error(`Falha ao excluir repasses: ${error.message}`);
-  return (data ?? []).length;
+  return ((data ?? []) as Array<{ id: number }>).map((r) => r.id);
+}
+
+export interface ResultadoSinalizarSumidos {
+  /** Ganharam `sumido_em` agora. */
+  sinalizados: number[];
+  /** Já tinham `sumido_em` (mantêm a data original). */
+  jaEstavam: number[];
+  /** Não foram gravados nem já estavam sinalizados (RLS ou id inexistente). */
+  falharam: number[];
+}
+
+/**
+ * Sinaliza repasses como Sumido (`sumido_em = agora`). Quem já estava
+ * sinalizado mantém a data original. Não muda status nem apaga nada: é só o
+ * sinal para conferência.
+ *
+ * O UPDATE bloqueado por RLS não dá erro, só devolve zero linhas. Por isso os
+ * ids que não voltaram são conferidos: só conta como "já estava" quem tem
+ * `sumido_em` preenchido no banco. Se nada foi gravado e nada já estava, lança.
+ */
+export async function sinalizarSumidos(
+  ids: ReadonlyArray<number>,
+): Promise<ResultadoSinalizarSumidos> {
+  if (ids.length === 0) return { sinalizados: [], jaEstavam: [], falharam: [] };
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from("repasses")
+    .update({ sumido_em: new Date().toISOString() })
+    .in("id", [...ids])
+    .is("sumido_em", null)
+    .select("id");
+  if (error) throw new Error(`Falha ao sinalizar Sumido: ${error.message}`);
+  const sinalizados = ((data ?? []) as Array<{ id: number }>).map((r) => r.id);
+  const gravados = new Set(sinalizados);
+  const faltam = ids.filter((id) => !gravados.has(id));
+  let jaEstavam: number[] = [];
+  if (faltam.length > 0) {
+    const { data: atuais, error: errLeitura } = await sb
+      .from("repasses")
+      .select("id, sumido_em")
+      .in("id", faltam);
+    if (errLeitura) throw new Error(`Falha ao conferir Sumidos: ${errLeitura.message}`);
+    jaEstavam = ((atuais ?? []) as Array<{ id: number; sumido_em: string | null }>)
+      .filter((r) => r.sumido_em != null)
+      .map((r) => r.id);
+  }
+  const jaSet = new Set(jaEstavam);
+  const falharam = faltam.filter((id) => !jaSet.has(id));
+  if (sinalizados.length === 0 && jaEstavam.length === 0) {
+    throw new Error(
+      "Nenhum carro foi sinalizado como Sumido (sem permissão ou o repasse não existe mais).",
+    );
+  }
+  return { sinalizados, jaEstavam, falharam };
+}
+
+/**
+ * "Conferido": tira o sinal de Sumido de um repasse. O UPDATE bloqueado por
+ * RLS não dá erro, só devolve zero linhas: retorno vazio é tratado como erro.
+ */
+export async function limparSinalSumido(id: number): Promise<void> {
+  const sb = getSupabase();
+  const { data, error } = await sb
+    .from("repasses")
+    .update({ sumido_em: null })
+    .eq("id", id)
+    .select("id");
+  if (error) throw new Error(`Falha ao marcar Sumido como conferido: ${error.message}`);
+  if (!data || data.length === 0) {
+    throw new Error("Não foi possível marcar como conferido (sem permissão ou o repasse não existe mais).");
+  }
 }
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────

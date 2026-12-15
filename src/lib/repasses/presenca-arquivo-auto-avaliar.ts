@@ -52,6 +52,8 @@ export type RepasseRefPresenca = {
   valor_compra_repasse: number | null;
   valor_minimo: number | null;
   valor_compre_por: number | null;
+  /** Sinal de Sumido (migration 062). Ausente/null = não sinalizado. */
+  sumido_em?: string | null;
 };
 
 /** Status que significam "o carro deveria estar anunciado agora". */
