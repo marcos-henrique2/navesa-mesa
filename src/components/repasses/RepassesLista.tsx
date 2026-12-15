@@ -64,20 +64,13 @@ import {
   foiSinalizadoSumido,
   separarLoteParaRemocao,
 } from "@/lib/repasses/sumido";
-import { calcularMargemVenda, classificarMargemVenda } from "@/lib/repasses/margem-venda";
-import {
-  COR_MARGEM_LABEL,
-  calcularCustoReal,
-  calcularMargemValor,
-  type CorMargem,
-} from "@/lib/repasses/margem-repasse";
+import { calcularMargemVenda } from "@/lib/repasses/margem-venda";
 import type {
   CautelarStatus,
   DocStatus,
   IpvaResponsavel,
   IpvaStatus,
   Repasse,
-  RepasseStatus,
 } from "@/lib/repasses/types";
 import {
   CAUTELAR_LABEL,
@@ -88,23 +81,19 @@ import {
   IPVA_RESPONSAVEL_LABEL,
   IPVA_RESPONSAVEL_VALUES,
   IPVA_VALUES,
-  STATUS_LABEL,
 } from "@/lib/repasses/types";
 import { gerarRelatorioRepasseProfissional } from "@/lib/export/relatorio-repasse-xlsx";
 import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { estaReservado } from "@/lib/inventory/reservado";
-import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
-import { parseValorBR } from "@/lib/utils/parse-br";
+import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { placaCasa } from "@/lib/utils/placa";
 import {
-  calcularValorPraSubir,
   resumirMargemReal,
   type ResumoMargemReal,
 } from "@/lib/repasses/kpis";
-import { calcularBonus } from "@/lib/repasses/bonus";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { MarcarRepasseModal } from "./MarcarRepasseModal";
 import { MarcarVendidoModal } from "./MarcarVendidoModal";
@@ -264,7 +253,6 @@ export function RepassesLista() {
     for (const r of marcados) {
       if (r.preco_atual != null) capitalTravado += r.preco_atual;
     }
-    const valorPraSubir = calcularValorPraSubir(repasses);
 
     // Desfecho da venda.
     const vendidos = repasses.filter((r) => r.status === "vendido");
@@ -289,7 +277,6 @@ export function RepassesLista() {
       marcados: marcados.length,
       subidos,
       capitalTravado,
-      valorPraSubir,
       vendidos: vendidos.length,
       naoVendidos,
       somaVendido,
@@ -643,13 +630,6 @@ export function RepassesLista() {
           tone="info"
         />
         <Kpi
-          icon={<Wallet className="h-4 w-4" />}
-          label="Valor pra subir"
-          value={formatBRLCents(kpis.valorPraSubir.total)}
-          hint={`${kpis.valorPraSubir.comValor} de ${kpis.valorPraSubir.totalSubidos} com valor`}
-          tone="info"
-        />
-        <Kpi
           icon={<CheckCircle2 className="h-4 w-4" />}
           label="Vendidos"
           value={String(kpis.vendidos)}
@@ -906,7 +886,6 @@ export function RepassesLista() {
           onPatchCampos={handlePatchCampos}
           onGerarAnuncio={setAnuncioRepasse}
           interessadosPorRepasse={interessadosPorRepasse}
-          gastosPorRepasse={gastosPorRepasse}
           processando={processando}
         />
       )}
@@ -980,7 +959,6 @@ function TabelaRepasses({
   onPatchCampos,
   onGerarAnuncio,
   interessadosPorRepasse,
-  gastosPorRepasse,
   processando,
   diasPatioPorChassi,
   reservadoPorChassi,
@@ -1001,8 +979,6 @@ function TabelaRepasses({
   onPatchCampos: (id: number, patch: RepasseCamposManuaisPatch) => void | Promise<void>;
   onGerarAnuncio: (repasse: Repasse) => void;
   interessadosPorRepasse: Map<number, number>;
-  /** null = a query de gastos falhou → margens indisponíveis (ver `gastosDo`). */
-  gastosPorRepasse: Map<number, number[]> | null;
   processando: boolean;
 }) {
   const todosSelecionados =
@@ -1044,16 +1020,7 @@ function TabelaRepasses({
             <Th>IPVA</Th>
             <Th>Doc</Th>
             <Th>Cautelar</Th>
-            <Th className="text-right">Valor pra subir</Th>
-            <Th className="text-right">Bônus</Th>
-            {/* Sinais de mercado do Auto Avaliar (arquivo Veículos em Oferta) —
-                deliberadamente longe das colunas de custo: são coisas diferentes. */}
-            <Th className="text-right">Maior oferta</Th>
-            <Th className="text-right">Anúncios</Th>
             <Th>Observação</Th>
-            <Th>Status</Th>
-            <Th className="text-right">Resultado</Th>
-            <Th>Data marcado</Th>
             <Th className="sticky right-0 z-20 bg-[var(--bg-muted)]" />
           </tr>
         </thead>
@@ -1095,6 +1062,7 @@ function TabelaRepasses({
                         Reservado
                       </span>
                     )}
+                    {aguardandoConferencia(r) && <SumidoBadge sumidoEm={r.sumido_em} />}
                   </div>
                   {r.marca && <div className="text-[10px] text-[var(--text-subtle)]">{r.marca}</div>}
                 </Td>
@@ -1151,49 +1119,6 @@ function TabelaRepasses({
                   />
                 </Td>
 
-                {/* Valor pra subir (o lance que vai dar) */}
-                <Td className="text-right">
-                  <ValorInput
-                    value={r.valor_subir}
-                    onCommit={(v) => void onPatchCampos(r.id, { valor_subir: v })}
-                    ariaLabel={`Valor pra subir de ${r.placa}`}
-                  />
-                </Td>
-
-                {/* Bônus (derivado: Custo − Valor pra subir; só quando > 0) */}
-                <Td className="text-right tabular-nums">
-                  {(() => {
-                    const bonus = calcularBonus(r);
-                    return bonus != null ? (
-                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                        {formatBRL(bonus)}
-                      </span>
-                    ) : (
-                      <span className="text-[var(--text-subtle)]">—</span>
-                    );
-                  })()}
-                </Td>
-
-                {/* Maior oferta recebida no Auto Avaliar, lida contra o custo real */}
-                <Td className="text-right">
-                  <MaiorOfertaCell repasse={r} gastos={gastosDo(gastosPorRepasse, r.id)} />
-                </Td>
-
-                {/* Qtde de anúncios ativos — contexto competitivo, não valor.
-                    0 é medição real ("sem anúncio ativo"); null é "não medido". */}
-                <Td className="text-right tabular-nums text-xs">
-                  {r.qtde_anuncios != null ? (
-                    <span
-                      className="text-[var(--text-body)]"
-                      title="Anúncios ativos do mesmo carro no Auto Avaliar"
-                    >
-                      {formatInt(r.qtde_anuncios)}
-                    </span>
-                  ) : (
-                    <span className="text-[var(--text-subtle)]">—</span>
-                  )}
-                </Td>
-
                 {/* Observação */}
                 <Td>
                   <ObservacaoInput
@@ -1203,23 +1128,6 @@ function TabelaRepasses({
                   />
                 </Td>
 
-                <Td>
-                  <div className="flex flex-col items-start gap-1">
-                    <StatusBadge status={r.status} />
-                    {aguardandoConferencia(r) && (
-                      <SumidoBadge
-                        sumidoEm={r.sumido_em}
-                        placa={r.placa}
-                        processando={processando}
-                        onConferido={() => onConferirSumido(r.id)}
-                      />
-                    )}
-                  </div>
-                </Td>
-                <Td className="text-right">
-                  <ResultadoCell repasse={r} gastos={gastosDo(gastosPorRepasse, r.id)} />
-                </Td>
-                <Td className="text-xs text-[var(--text-muted)]">{formatDataBR(r.data_marcado)}</Td>
                 <Td className={cn("sticky right-0 z-10", stickyBg)}>
                   <div className="flex items-center gap-2">
                     <button
@@ -1293,6 +1201,18 @@ function TabelaRepasses({
                         title="Reabrir como subido"
                       >
                         <RotateCcw className="h-3 w-3" /> Reabrir
+                      </button>
+                    )}
+                    {aguardandoConferencia(r) && (
+                      <button
+                        type="button"
+                        onClick={() => onConferirSumido(r.id)}
+                        disabled={processando}
+                        className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline disabled:opacity-50"
+                        title="Conferi: o carro continua Publicado no Auto Avaliar. Tira o sinal de Sumido."
+                        aria-label={`Marcar Sumido ${r.placa} como conferido`}
+                      >
+                        <Flag className="h-3 w-3" /> Conferido
                       </button>
                     )}
                     <button
@@ -1461,60 +1381,6 @@ function CautelarSelect({
 }
 
 /**
- * Input genérico pra valor R$. Mantém estado local (string) durante edição;
- * commita no banco apenas no blur ou Enter — evita request a cada tecla.
- * Sem debounce porque o blur já cobre o caso natural de "perdi o foco".
- *
- * Usado por "Valor pra subir" (parser BR, commit no blur/Enter, Escape reverte).
- */
-function ValorInput({
-  value,
-  onCommit,
-  ariaLabel,
-}: {
-  value: number | null;
-  onCommit: (v: number | null) => void;
-  ariaLabel: string;
-}) {
-  const [draft, setDraft] = useState<string>(value != null ? String(value) : "");
-
-  // Sincroniza quando a prop muda (ex.: rollback de erro vindo do pai).
-  useEffect(() => {
-    setDraft(value != null ? String(value) : "");
-  }, [value]);
-
-  function commit() {
-    const parsed = parseValorBR(draft);
-    if (parsed === value) return; // sem mudança
-    onCommit(parsed);
-  }
-
-  return (
-    <input
-      type="text"
-      inputMode="decimal"
-      aria-label={ariaLabel}
-      placeholder="R$"
-      className={cn(
-        "w-full min-w-[140px] rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-right text-[11px] tabular-nums text-[var(--text-body)] focus:border-[var(--brand-500)] focus:outline-none",
-        value != null && "bg-emerald-50 dark:bg-emerald-950/30",
-      )}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        } else if (e.key === "Escape") {
-          setDraft(value != null ? String(value) : "");
-          e.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}
-
-/**
  * Input de observação inline. Commit no blur ou Enter (sem nova linha — texto
  * curto, livre). Truncamento natural via overflow do input (não precisa de
  * preview separado).
@@ -1589,197 +1455,20 @@ function ObservacaoInput({
   );
 }
 
-const STATUS_BADGE_COR: Record<RepasseStatus, string> = {
-  marcado: "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-  subido: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
-  vendido: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
-  nao_vendido: "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300",
-  cancelado: "bg-[var(--bg-muted)] text-[var(--text-muted)]",
-};
-
-const STATUS_BADGE_ICONE: Record<RepasseStatus, string> = {
-  marcado: "🟡",
-  subido: "🔵",
-  vendido: "🟢",
-  nao_vendido: "🔴",
-  cancelado: "⚪",
-};
-
-function StatusBadge({ status }: { status: RepasseStatus }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
-        STATUS_BADGE_COR[status],
-      )}
-    >
-      <span>{STATUS_BADGE_ICONE[status]}</span>
-      {STATUS_LABEL[status]}
-    </span>
-  );
-}
-
 /**
- * Sinal de Sumido na linha + "Conferido". Só aparece enquanto o Sumido aguarda
+ * Selo de Sumido na célula Modelo. Só aparece enquanto o Sumido aguarda
  * conferência (status de anúncio); Vendido/Não vendeu já resolvem o desfecho.
+ * O "Conferido" fica na coluna de ações da linha.
  */
-function SumidoBadge({
-  sumidoEm,
-  placa,
-  processando,
-  onConferido,
-}: {
-  sumidoEm: string | null;
-  placa: string;
-  processando: boolean;
-  onConferido: () => void;
-}) {
+function SumidoBadge({ sumidoEm }: { sumidoEm: string | null }) {
   const desde = sumidoEm ? new Date(sumidoEm).toLocaleDateString("pt-BR") : null;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
-        title="Estava Publicado no Auto Avaliar e saiu do arquivo sem registro de venda. Não foi apagado: só está sinalizado para conferência."
-      >
-        <Flag className="h-2.5 w-2.5" /> Sumido{desde ? ` desde ${desde}` : ""}
-      </span>
-      <button
-        type="button"
-        onClick={onConferido}
-        disabled={processando}
-        className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline disabled:opacity-50"
-        title="Conferi: o carro continua Publicado no Auto Avaliar. Tira o sinal de Sumido."
-        aria-label={`Marcar Sumido ${placa} como conferido`}
-      >
-        Conferido
-      </button>
+    <span
+      className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
+      title="Estava Publicado no Auto Avaliar e saiu do arquivo sem registro de venda. Não foi apagado: só está sinalizado para conferência."
+    >
+      <Flag className="h-2.5 w-2.5" /> Sumido{desde ? ` desde ${desde}` : ""}
     </span>
-  );
-}
-
-/** Cor do texto da margem por classificação canônica do semáforo. */
-const COR_MARGEM_TEXTO: Record<CorMargem, string> = {
-  verde: "text-emerald-700 dark:text-emerald-400",
-  amarelo: "text-yellow-700 dark:text-yellow-400",
-  laranja: "text-orange-700 dark:text-orange-400",
-  vermelho: "text-red-700 dark:text-red-400",
-  neutro: "text-[var(--text-muted)]",
-};
-
-/** Coluna "Resultado": vendido → valor + margem; nao_vendido → texto; senão "—". */
-function ResultadoCell({
-  repasse,
-  gastos,
-}: {
-  repasse: Repasse;
-  /** null = a query de gastos falhou → margem indisponível, nunca otimista. */
-  gastos: ReadonlyArray<number> | null;
-}) {
-  if (repasse.status === "nao_vendido") {
-    return <span className="text-xs text-red-700 dark:text-red-400">Não vendido</span>;
-  }
-  if (repasse.status === "vendido") {
-    // Margem sobre custo_real (compra de repasse + gastos) — NUNCA valor_aquisicao.
-    // Sem os gastos o custo_real fica incompleto: margem indisponível, não parcial.
-    const margem = gastos == null ? null : calcularMargemVenda(repasse, gastos);
-    const { cor } = gastos == null
-      ? ({ cor: "neutro" } as const)
-      : classificarMargemVenda(repasse, gastos);
-    return (
-      <div className="flex flex-col items-end">
-        <span className="text-xs font-medium tabular-nums text-[var(--text-strong)]">
-          {formatBRL(repasse.valor_vendido)}
-        </span>
-        {margem == null ? (
-          <span
-            className="text-[10px] text-[var(--text-muted)]"
-            title={
-              gastos == null
-                ? "Falha ao carregar os gastos do repasse — margem indisponível"
-                : "Sem valor de compra do repasse — margem indisponível"
-            }
-          >
-            margem —
-          </span>
-        ) : (
-          <span
-            className={cn("text-[10px] font-semibold tabular-nums", COR_MARGEM_TEXTO[cor])}
-            title={COR_MARGEM_LABEL[cor]}
-          >
-            {formatBRL(margem)}
-          </span>
-        )}
-      </div>
-    );
-  }
-  return <span className="text-[var(--text-subtle)]">—</span>;
-}
-
-/**
- * Coluna "Maior oferta" — o maior lance que o carro já recebeu no Auto Avaliar,
- * lido CONTRA O CUSTO REAL (Story 2.2 / AC18-AC19).
- *
- * ┌─ REGRA DE OURO ────────────────────────────────────────────────────────────┐
- * │ custo_real = valor_compra_repasse + Σ repasse_gastos, via `margem-repasse`. │
- * │ NUNCA valor_aquisicao — aquele é custo de VAREJO e acenderia vermelho falso.│
- * └─────────────────────────────────────────────────────────────────────────────┘
- *
- * O número é pintado em tom próprio (âmbar/índigo, não o verde/vermelho de
- * custo) porque é OFERTA DE MERCADO, não dinheiro que a Navesa gastou. A linha
- * de baixo é a distância até o custo — a conta que o Marcos hoje faz de cabeça.
- * Sem oferta, nenhuma comparação é exibida: não se inventa semáforo sobre
- * ausência de dado.
- */
-function MaiorOfertaCell({
-  repasse,
-  gastos,
-}: {
-  repasse: Repasse;
-  /** null = a query de gastos falhou → sem custo real confiável, sem comparação. */
-  gastos: ReadonlyArray<number> | null;
-}) {
-  const oferta = repasse.valor_maior_oferta;
-  if (oferta == null) {
-    return <span className="text-[var(--text-subtle)]">—</span>;
-  }
-
-  const custoReal = gastos == null ? null : calcularCustoReal(repasse.valor_compra_repasse, gastos);
-  const delta = calcularMargemValor(oferta, custoReal);
-
-  return (
-    <div className="flex flex-col items-end">
-      <span
-        className="text-xs font-semibold tabular-nums text-indigo-700 dark:text-indigo-300"
-        title="Maior oferta recebida no Auto Avaliar — informação de mercado, não custo"
-      >
-        {formatBRL(oferta)}
-      </span>
-      {delta == null ? (
-        <span
-          className="text-[10px] text-[var(--text-muted)]"
-          title={
-            gastos == null
-              ? "Falha ao carregar os gastos do repasse — custo real indisponível"
-              : "Sem valor de compra do repasse — custo real indisponível"
-          }
-        >
-          vs custo —
-        </span>
-      ) : (
-        <span
-          className={cn(
-            "text-[10px] font-semibold tabular-nums",
-            delta < 0
-              ? "text-red-700 dark:text-red-400"
-              : "text-emerald-700 dark:text-emerald-400",
-          )}
-          title={`Maior oferta ${formatBRLCents(oferta)} − custo real ${formatBRLCents(custoReal)} = ${formatBRLCents(delta)} (compra de repasse + gastos; nunca valor de aquisição)`}
-        >
-          {delta < 0 ? "−" : "+"}
-          {formatBRL(Math.abs(delta))} vs custo
-        </span>
-      )}
-    </div>
   );
 }
 
@@ -1830,11 +1519,4 @@ function Kpi({
       </p>
     </div>
   );
-}
-
-function formatDataBR(yyyymmdd: string | null): string {
-  if (!yyyymmdd) return "—";
-  const [y, m, d] = yyyymmdd.split("-");
-  if (!y || !m || !d) return yyyymmdd;
-  return `${d}/${m}/${y}`;
 }
