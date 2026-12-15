@@ -489,7 +489,7 @@ export function RepassesLista() {
       showErrorToast(
         `A seleção tem ${sumidos.length} Sumido${sumidos.length === 1 ? "" : "s"} (${sumidos
           .map((r) => r.placa)
-          .join(", ")}). Sumido não é removido em lote: confira um por um. Tire-os da seleção para remover os outros.`,
+          .join(", ")}). Sumido só sai pela remoção unitária (ícone da linha) ou depois de marcado como Conferido. Tire-os da seleção para remover os outros.`,
       );
       return;
     }
@@ -497,10 +497,18 @@ export function RepassesLista() {
     setProcessando(true);
     try {
       const ids = selecionadosArr.map((r) => r.id);
-      const chassisRemovidos = selecionadosArr.map((r) => r.chassi);
-      const n = await deleteRepasses(ids);
-      for (const chassi of chassisRemovidos) removerChassiEmRepasse(chassi);
-      showSuccessToast(`${n} removido${n === 1 ? "" : "s"}.`);
+      // Só tira do mapa global quem o banco apagou de fato: deleteRepasses
+      // pula Sumido (sinalizado entre a seleção e o clique) e linha barrada por RLS.
+      const apagados = new Set(await deleteRepasses(ids));
+      for (const r of selecionadosArr) if (apagados.has(r.id)) removerChassiEmRepasse(r.chassi);
+      const n = apagados.size;
+      const sobraram = ids.length - n;
+      if (n > 0) showSuccessToast(`${n} removido${n === 1 ? "" : "s"}.`);
+      if (sobraram > 0) {
+        showErrorToast(
+          `${sobraram} não ${sobraram === 1 ? "foi removido" : "foram removidos"} (Sumido ou sem permissão).`,
+        );
+      }
       await recarregar();
       setSelecionados(new Set());
     } catch (err) {
@@ -686,8 +694,11 @@ export function RepassesLista() {
               key={opt.value}
               type="button"
               onClick={() => setStatusFiltro(opt.value)}
+              // Em "Ver só os Sumidos" o status não filtra (ver `filtrados`).
+              disabled={soSumidos}
+              title={soSumidos ? "Desligue \"Ver só os Sumidos\" para filtrar por status" : undefined}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition",
+                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50",
                 statusFiltro === opt.value
                   ? "border-[var(--brand-600)] bg-[var(--brand-50)] text-[var(--brand-900)] dark:bg-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
                   : "border-[var(--border-base)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]",

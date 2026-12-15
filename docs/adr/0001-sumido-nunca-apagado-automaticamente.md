@@ -23,6 +23,7 @@ O painel "Saíram do Auto Avaliar" da conferência do arquivo (`src/components/r
 
 - Nenhum dado de gasto, documento, foto ou interessado se perde por causa do arquivo do Auto Avaliar.
 - Sumidos se acumulam até alguém conferir. Este é o custo aceito: carro sinalizado a mais é melhor do que repasse apagado.
+- Quando o carro **reaparece** no arquivo do Auto Avaliar, `sumido_em` continua preenchido até alguém clicar **Conferido**. Nada limpa o sinal sozinho. Também é custo aceito: o sinal fica a mais até a conferência humana.
 - A trava é da aplicação (tela + filtro na query), não do banco: um `DELETE` direto no SQL Editor ainda apaga. Bloquear no banco exigiria distinguir remoção unitária de lote, o que ficou fora desta decisão.
 - A reconciliação automática da migration 045 continua rebaixando `subido` → `marcado` quando a placa some e não cruza com vendas. Ela nunca apagou nada e não foi alterada; ela também não grava `sumido_em`.
 - A migration 062 precisa estar aplicada **antes** de publicar o front, que lê e filtra a coluna.

@@ -114,6 +114,29 @@ describe("fluxo de Sumidos não apaga repasse", () => {
     const exclusao = corpo.indexOf("deleteRepasses(");
     assert.ok(guarda !== -1 && exclusao !== -1 && guarda < exclusao);
   });
+
+  it("o /repasses só tira do mapa global os ids que o banco apagou e avisa quem sobrou", () => {
+    const lista = semComentariosTs(ler("src", "components", "repasses", "RepassesLista.tsx"));
+    const ini = lista.indexOf("async function handleRemoverBulk(");
+    const corpo = lista.slice(ini, lista.indexOf("\n  }\n", ini));
+    assert.match(corpo, /const apagados = new Set\(await deleteRepasses\(ids\)\)/);
+    assert.match(corpo, /if \(apagados\.has\(r\.id\)\) removerChassiEmRepasse\(r\.chassi\)/);
+    // Nenhum laço que remova do mapa todos os selecionados sem conferir.
+    assert.doesNotMatch(corpo, /for \(const chassi of/);
+    assert.match(corpo, /foram removidos/);
+    // O texto não manda "conferir um por um": Sumido vendido não tem "Conferido".
+    assert.doesNotMatch(corpo, /um por um/);
+    assert.match(corpo, /remoção unitária/);
+  });
+
+  it("o painel só marca na tela os Sumidos confirmados pelo banco", () => {
+    const ini = painel.indexOf("async function sinalizarSelecionados(");
+    const corpo = painel.slice(ini, painel.indexOf("\n  }\n", ini));
+    assert.match(corpo, /const \{ sinalizados, jaEstavam, falharam \} = await sinalizarSumidos\(/);
+    assert.match(corpo, /confirmados\.has\(r\.id\)/);
+    // "já estavam" só aparece quando nada falhou.
+    assert.match(corpo, /else if \(falharam\.length === 0\)/);
+  });
 });
 
 describe("queries de repasse", () => {
@@ -121,6 +144,26 @@ describe("queries de repasse", () => {
 
   it("deleteRepasses nunca apaga Sumido (filtra sumido_em IS NULL)", () => {
     assert.match(corpoDaFuncao(queries, "deleteRepasses"), /\.is\("sumido_em", null\)/);
+  });
+
+  it("deleteRepasses devolve os ids apagados de fato", () => {
+    const corpo = corpoDaFuncao(queries, "deleteRepasses");
+    assert.match(corpo, /Promise<number\[\]>/);
+    assert.match(corpo, /\.select\("id"\)/);
+    assert.match(corpo, /\.map\(\(r\) => r\.id\)/);
+  });
+
+  it("sinalizarSumidos confere no banco quem não voltou e lança se nada foi gravado", () => {
+    const corpo = corpoDaFuncao(queries, "sinalizarSumidos");
+    assert.match(corpo, /\.select\("id, sumido_em"\)/);
+    assert.match(corpo, /sinalizados\.length === 0 && jaEstavam\.length === 0/);
+    assert.match(corpo, /throw new Error\(\s*"Nenhum carro foi sinalizado/);
+  });
+
+  it("limparSinalSumido trata retorno vazio como erro (RLS bloqueia em silêncio)", () => {
+    const corpo = corpoDaFuncao(queries, "limparSinalSumido");
+    assert.match(corpo, /\.select\("id"\)/);
+    assert.match(corpo, /data\.length === 0/);
   });
 
   it("sinalizarSumidos só grava sumido_em: sem DELETE e sem mexer no status", () => {

@@ -265,21 +265,31 @@ export function SumidosDoArquivoPainel({
     setSinalizando(true);
     const ids = new Set(selecionadosArr.map((r) => r.id));
     try {
-      const n = await sinalizarSumidos([...ids]);
+      const { sinalizados, jaEstavam, falharam } = await sinalizarSumidos([...ids]);
+      const n = sinalizados.length;
       if (n > 0) onGravou(n);
       // Continua na lista: o carro não saiu de lugar nenhum, só ganhou o sinal.
+      // Só marca na tela quem o banco confirmou (gravado agora ou já sinalizado).
+      const confirmados = new Set([...sinalizados, ...jaEstavam]);
       const agora = new Date().toISOString();
       setRepasses((prev) =>
         prev == null
           ? prev
-          : prev.map((r) => (ids.has(r.id) && r.sumido_em == null ? { ...r, sumido_em: agora } : r)),
+          : prev.map((r) =>
+              confirmados.has(r.id) && r.sumido_em == null ? { ...r, sumido_em: agora } : r,
+            ),
       );
-      setSelecionados(new Set());
-      if (n === 0) {
-        showInfoToast("Esses carros já estavam sinalizados como Sumido.");
-      } else {
+      setSelecionados(new Set(falharam));
+      if (n > 0) {
         showSuccessToast(
           `${n} carro${n === 1 ? "" : "s"} sinalizado${n === 1 ? "" : "s"} como Sumido. Confira em /repasses.`,
+        );
+      } else if (falharam.length === 0) {
+        showInfoToast("Esses carros já estavam sinalizados como Sumido.");
+      }
+      if (falharam.length > 0) {
+        showErrorToast(
+          `${falharam.length} carro${falharam.length === 1 ? " não foi sinalizado" : "s não foram sinalizados"} (sem permissão ou o repasse não existe mais). Continua${falharam.length === 1 ? "" : "m"} selecionado${falharam.length === 1 ? "" : "s"}.`,
         );
       }
     } catch (e) {

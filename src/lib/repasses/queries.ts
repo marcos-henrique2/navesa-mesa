@@ -613,10 +613,11 @@ export async function deleteRepasse(id: number): Promise<void> {
  * Remoção em lote. NUNCA apaga Sumido (`sumido_em` preenchido): a regra do
  * Marcos (GLOSSARY.md, ADR 0001) é que Sumido só fica sinalizado para
  * conferência. O filtro mora aqui, além da trava da tela, pra que nenhum
- * chamador futuro consiga apagar Sumido em lote. Retorna quantos saíram de fato.
+ * chamador futuro consiga apagar Sumido em lote. Retorna os ids que saíram de
+ * fato (Sumido, RLS ou id inexistente ficam de fora).
  */
-export async function deleteRepasses(ids: ReadonlyArray<number>): Promise<number> {
-  if (ids.length === 0) return 0;
+export async function deleteRepasses(ids: ReadonlyArray<number>): Promise<number[]> {
+  if (ids.length === 0) return [];
   const sb = getSupabase();
   const { data, error } = await sb
     .from("repasses")
@@ -625,16 +626,31 @@ export async function deleteRepasses(ids: ReadonlyArray<number>): Promise<number
     .is("sumido_em", null)
     .select("id");
   if (error) throw new Error(`Falha ao excluir repasses: ${error.message}`);
-  return (data ?? []).length;
+  return ((data ?? []) as Array<{ id: number }>).map((r) => r.id);
+}
+
+export interface ResultadoSinalizarSumidos {
+  /** Ganharam `sumido_em` agora. */
+  sinalizados: number[];
+  /** Já tinham `sumido_em` (mantêm a data original). */
+  jaEstavam: number[];
+  /** Não foram gravados nem já estavam sinalizados (RLS ou id inexistente). */
+  falharam: number[];
 }
 
 /**
  * Sinaliza repasses como Sumido (`sumido_em = agora`). Quem já estava
  * sinalizado mantém a data original. Não muda status nem apaga nada: é só o
- * sinal para conferência. Retorna quantos foram sinalizados agora.
+ * sinal para conferência.
+ *
+ * O UPDATE bloqueado por RLS não dá erro, só devolve zero linhas. Por isso os
+ * ids que não voltaram são conferidos: só conta como "já estava" quem tem
+ * `sumido_em` preenchido no banco. Se nada foi gravado e nada já estava, lança.
  */
-export async function sinalizarSumidos(ids: ReadonlyArray<number>): Promise<number> {
-  if (ids.length === 0) return 0;
+export async function sinalizarSumidos(
+  ids: ReadonlyArray<number>,
+): Promise<ResultadoSinalizarSumidos> {
+  if (ids.length === 0) return { sinalizados: [], jaEstavam: [], falharam: [] };
   const sb = getSupabase();
   const { data, error } = await sb
     .from("repasses")
@@ -643,14 +659,45 @@ export async function sinalizarSumidos(ids: ReadonlyArray<number>): Promise<numb
     .is("sumido_em", null)
     .select("id");
   if (error) throw new Error(`Falha ao sinalizar Sumido: ${error.message}`);
-  return (data ?? []).length;
+  const sinalizados = ((data ?? []) as Array<{ id: number }>).map((r) => r.id);
+  const gravados = new Set(sinalizados);
+  const faltam = ids.filter((id) => !gravados.has(id));
+  let jaEstavam: number[] = [];
+  if (faltam.length > 0) {
+    const { data: atuais, error: errLeitura } = await sb
+      .from("repasses")
+      .select("id, sumido_em")
+      .in("id", faltam);
+    if (errLeitura) throw new Error(`Falha ao conferir Sumidos: ${errLeitura.message}`);
+    jaEstavam = ((atuais ?? []) as Array<{ id: number; sumido_em: string | null }>)
+      .filter((r) => r.sumido_em != null)
+      .map((r) => r.id);
+  }
+  const jaSet = new Set(jaEstavam);
+  const falharam = faltam.filter((id) => !jaSet.has(id));
+  if (sinalizados.length === 0 && jaEstavam.length === 0) {
+    throw new Error(
+      "Nenhum carro foi sinalizado como Sumido (sem permissão ou o repasse não existe mais).",
+    );
+  }
+  return { sinalizados, jaEstavam, falharam };
 }
 
-/** "Conferido": tira o sinal de Sumido de um repasse. */
+/**
+ * "Conferido": tira o sinal de Sumido de um repasse. O UPDATE bloqueado por
+ * RLS não dá erro, só devolve zero linhas: retorno vazio é tratado como erro.
+ */
 export async function limparSinalSumido(id: number): Promise<void> {
   const sb = getSupabase();
-  const { error } = await sb.from("repasses").update({ sumido_em: null }).eq("id", id);
+  const { data, error } = await sb
+    .from("repasses")
+    .update({ sumido_em: null })
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(`Falha ao marcar Sumido como conferido: ${error.message}`);
+  if (!data || data.length === 0) {
+    throw new Error("Não foi possível marcar como conferido (sem permissão ou o repasse não existe mais).");
+  }
 }
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────

@@ -123,7 +123,7 @@ O veículo que alguém anunciou manualmente no **Auto Avaliar**. "Já subi" é s
 _Avoid_: já subi (como termo), no ar, anunciado
 
 **Sumido**:
-O veículo que estava **Publicado no Auto Avaliar** e saiu do arquivo sem registro de venda. Um **Sumido** nunca é apagado sozinho: só fica sinalizado para conferência.
+O veículo que estava **Publicado no Auto Avaliar** e saiu do arquivo sem registro de venda. Um **Sumido** nunca é apagado sozinho nem em lote: só fica sinalizado para conferência.
 _Avoid_: removido, excluído, deletado
 
 **Mínimo**:
