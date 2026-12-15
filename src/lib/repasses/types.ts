@@ -95,6 +95,13 @@ export type Repasse = {
   valor_subir: number | null;
   observacoes: string | null;
 
+  /**
+   * Sumido (GLOSSARY.md): quando o carro foi sinalizado por ter saído do arquivo
+   * do Auto Avaliar sem registro de venda. `null` = não é Sumido. Só sinaliza
+   * para conferência — Sumido nunca é apagado em lote (migration 062, ADR 0001).
+   */
+  sumido_em: string | null; // ISO
+
   criado_em: string; // ISO
   atualizado_em: string; // ISO
 };

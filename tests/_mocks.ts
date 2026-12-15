@@ -203,6 +203,7 @@ export function repasse(over: Partial<Repasse> = {}): Repasse {
     valor_subir: null,
     observacoes: null,
     criado_em: "2026-06-01T00:00:00.000Z",
+    sumido_em: null,
     atualizado_em: "2026-06-01T00:00:00.000Z",
     ...over,
   };

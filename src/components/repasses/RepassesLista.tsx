@@ -41,10 +41,12 @@ import {
   Users,
   BarChart3,
   Calculator,
+  Flag,
 } from "lucide-react";
 import {
   deleteRepasse,
   deleteRepasses,
+  limparSinalSumido,
   listGastosPorRepasse,
   listRepasses,
   marcarComoSubido,
@@ -57,6 +59,11 @@ import {
   type RepasseCamposManuaisPatch,
 } from "@/lib/repasses/queries";
 import { contarInteressesPorRepasse } from "@/lib/leads/interesses";
+import {
+  aguardandoConferencia,
+  foiSinalizadoSumido,
+  separarLoteParaRemocao,
+} from "@/lib/repasses/sumido";
 import { calcularMargemVenda, classificarMargemVenda } from "@/lib/repasses/margem-venda";
 import {
   COR_MARGEM_LABEL,
@@ -180,6 +187,8 @@ export function RepassesLista() {
   // Busca por placa — não persiste (filtro efêmero). Normalização tolerante a
   // hífen/espaço/case fica no helper puro placaCasa.
   const [buscaPlaca, setBuscaPlaca] = useState("");
+  // "Ver só os Sumidos" — atalho da conferência; não persiste (efêmero como a busca).
+  const [soSumidos, setSoSumidos] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
   const [escolherVeiculo, setEscolherVeiculo] = useState(false);
   const [veiculoSelecionado, setVeiculoSelecionado] = useState<VeiculoParsed | null>(null);
@@ -224,7 +233,11 @@ export function RepassesLista() {
 
   const filtrados = useMemo(() => {
     return repasses.filter((r) => {
-      if (statusFiltro !== "todos" && r.status !== statusFiltro) return false;
+      // Na conferência de Sumidos o status não filtra: Sumido pode estar
+      // "subido" ou "marcado" (a reconciliação da 045 rebaixa para "marcado").
+      if (soSumidos) {
+        if (!aguardandoConferencia(r)) return false;
+      } else if (statusFiltro !== "todos" && r.status !== statusFiltro) return false;
       if (lojaFiltro !== "all" && String(r.loja_origem ?? "") !== lojaFiltro) return false;
       if (buscaPlaca.trim() !== "") {
         // Acha por placa (normaliza hífen) OU por nome do modelo (contém o termo).
@@ -237,7 +250,12 @@ export function RepassesLista() {
       if (periodoFim && ref && ref > periodoFim) return false;
       return true;
     });
-  }, [repasses, statusFiltro, lojaFiltro, periodoIni, periodoFim, buscaPlaca]);
+  }, [repasses, statusFiltro, lojaFiltro, periodoIni, periodoFim, buscaPlaca, soSumidos]);
+
+  const sumidosPendentes = useMemo(
+    () => repasses.filter(aguardandoConferencia).length,
+    [repasses],
+  );
 
   const kpis = useMemo(() => {
     const marcados = repasses.filter((r) => r.status === "marcado");
@@ -291,10 +309,12 @@ export function RepassesLista() {
     (lojaFiltro !== "all" ? 1 : 0) +
     (periodoIni ? 1 : 0) +
     (periodoFim ? 1 : 0) +
-    (buscaPlaca.trim() !== "" ? 1 : 0);
+    (buscaPlaca.trim() !== "" ? 1 : 0) +
+    (soSumidos ? 1 : 0);
 
   function limparFiltrosRepasses() {
     if (filtrosAtivos === 0) return;
+    setSoSumidos(false);
     setStatusFiltro("subido");
     setLojaFiltro("all");
     setPeriodoIni("");
@@ -431,12 +451,18 @@ export function RepassesLista() {
 
   async function handleRemover(id: number) {
     if (processando) return;
-    if (!window.confirm("Remover esse carro da lista de repasses?")) return;
+    // Captura chassi ANTES do delete pra propagar no map global de
+    // chassis em repasse (estoque atualiza sem reload).
+    const alvo = repasses.find((r) => r.id === id);
+    // Remoção unitária, com confirmação, é o único caminho que apaga um Sumido
+    // (ADR 0001). A confirmação diz o que vai junto.
+    const pergunta =
+      alvo && foiSinalizadoSumido(alvo)
+        ? `${alvo.placa} é um Sumido. Remover apaga o repasse junto com gastos, documentos, fotos e interessados, e não tem desfazer. Se ele vendeu, use "Vendido". Remover mesmo assim?`
+        : "Remover esse carro da lista de repasses?";
+    if (!window.confirm(pergunta)) return;
     setProcessando(true);
     try {
-      // Captura chassi ANTES do delete pra propagar no map global de
-      // chassis em repasse (estoque atualiza sem reload).
-      const alvo = repasses.find((r) => r.id === id);
       await deleteRepasse(id);
       if (alvo) removerChassiEmRepasse(alvo.chassi);
       setRepasses((prev) => prev.filter((r) => r.id !== id));
@@ -456,6 +482,17 @@ export function RepassesLista() {
 
   async function handleRemoverBulk() {
     if (processando || selecionadosArr.length === 0) return;
+    // Sumido nunca sai em lote (GLOSSARY.md, ADR 0001). Recusa o lote inteiro em
+    // vez de tirar em silêncio: quem selecionou precisa ver o porquê.
+    const { sumidos } = separarLoteParaRemocao(selecionadosArr);
+    if (sumidos.length > 0) {
+      showErrorToast(
+        `A seleção tem ${sumidos.length} Sumido${sumidos.length === 1 ? "" : "s"} (${sumidos
+          .map((r) => r.placa)
+          .join(", ")}). Sumido não é removido em lote: confira um por um. Tire-os da seleção para remover os outros.`,
+      );
+      return;
+    }
     if (!window.confirm(`Remover ${selecionadosArr.length} carro(s) da lista?`)) return;
     setProcessando(true);
     try {
@@ -466,6 +503,22 @@ export function RepassesLista() {
       showSuccessToast(`${n} removido${n === 1 ? "" : "s"}.`);
       await recarregar();
       setSelecionados(new Set());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showErrorToast(msg);
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  /** "Conferido": tira o sinal de Sumido. Não muda status nem apaga nada. */
+  async function handleConferirSumido(id: number) {
+    if (processando) return;
+    setProcessando(true);
+    try {
+      await limparSinalSumido(id);
+      setRepasses((prev) => prev.map((r) => (r.id === id ? { ...r, sumido_em: null } : r)));
+      showSuccessToast("Sumido conferido.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showErrorToast(msg);
@@ -782,6 +835,30 @@ export function RepassesLista() {
         </div>
       )}
 
+      {/* Conferência de Sumidos: aparece só quando há algum aguardando. */}
+      {(sumidosPendentes > 0 || soSumidos) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-orange-300 bg-orange-50 px-4 py-2 text-xs text-orange-900 dark:border-orange-900 dark:bg-orange-950/30 dark:text-orange-200">
+          <Flag className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <strong>
+              {formatInt(sumidosPendentes)} Sumido{sumidosPendentes === 1 ? "" : "s"} aguardando
+              conferência
+            </strong>{" "}
+            — estavam Publicados no Auto Avaliar e saíram do arquivo sem registro de venda. Nada foi
+            apagado: confira cada um e resolva pela linha do carro. Se ele continua anunciado,
+            clique em Conferido.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSoSumidos((v) => !v)}
+            aria-pressed={soSumidos}
+            className="inline-flex items-center gap-1 rounded-md border border-orange-400 bg-[var(--bg-surface)] px-2.5 py-1 font-medium hover:bg-orange-100 dark:hover:bg-orange-900/40"
+          >
+            {soSumidos ? "Ver todos" : "Ver só os Sumidos"}
+          </button>
+        </div>
+      )}
+
       {/* Tabela */}
       {filtrados.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
@@ -814,6 +891,7 @@ export function RepassesLista() {
           onAbrirNaoVendido={setNaoVendidoRepasse}
           onReverter={handleReverterSubido}
           onRemover={handleRemover}
+          onConferirSumido={handleConferirSumido}
           onPatchCampos={handlePatchCampos}
           onGerarAnuncio={setAnuncioRepasse}
           interessadosPorRepasse={interessadosPorRepasse}
@@ -887,6 +965,7 @@ function TabelaRepasses({
   onAbrirNaoVendido,
   onReverter,
   onRemover,
+  onConferirSumido,
   onPatchCampos,
   onGerarAnuncio,
   interessadosPorRepasse,
@@ -907,6 +986,7 @@ function TabelaRepasses({
   onAbrirNaoVendido: (repasse: Repasse) => void;
   onReverter: (id: number) => void;
   onRemover: (id: number) => void;
+  onConferirSumido: (id: number) => void;
   onPatchCampos: (id: number, patch: RepasseCamposManuaisPatch) => void | Promise<void>;
   onGerarAnuncio: (repasse: Repasse) => void;
   interessadosPorRepasse: Map<number, number>;
@@ -1113,7 +1193,17 @@ function TabelaRepasses({
                 </Td>
 
                 <Td>
-                  <StatusBadge status={r.status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <StatusBadge status={r.status} />
+                    {aguardandoConferencia(r) && (
+                      <SumidoBadge
+                        sumidoEm={r.sumido_em}
+                        placa={r.placa}
+                        processando={processando}
+                        onConferido={() => onConferirSumido(r.id)}
+                      />
+                    )}
+                  </div>
                 </Td>
                 <Td className="text-right">
                   <ResultadoCell repasse={r} gastos={gastosDo(gastosPorRepasse, r.id)} />
@@ -1514,6 +1604,44 @@ function StatusBadge({ status }: { status: RepasseStatus }) {
     >
       <span>{STATUS_BADGE_ICONE[status]}</span>
       {STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+/**
+ * Sinal de Sumido na linha + "Conferido". Só aparece enquanto o Sumido aguarda
+ * conferência (status de anúncio); Vendido/Não vendeu já resolvem o desfecho.
+ */
+function SumidoBadge({
+  sumidoEm,
+  placa,
+  processando,
+  onConferido,
+}: {
+  sumidoEm: string | null;
+  placa: string;
+  processando: boolean;
+  onConferido: () => void;
+}) {
+  const desde = sumidoEm ? new Date(sumidoEm).toLocaleDateString("pt-BR") : null;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
+        title="Estava Publicado no Auto Avaliar e saiu do arquivo sem registro de venda. Não foi apagado: só está sinalizado para conferência."
+      >
+        <Flag className="h-2.5 w-2.5" /> Sumido{desde ? ` desde ${desde}` : ""}
+      </span>
+      <button
+        type="button"
+        onClick={onConferido}
+        disabled={processando}
+        className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline disabled:opacity-50"
+        title="Conferi: o carro continua Publicado no Auto Avaliar. Tira o sinal de Sumido."
+        aria-label={`Marcar Sumido ${placa} como conferido`}
+      >
+        Conferido
+      </button>
     </span>
   );
 }
