@@ -7,12 +7,12 @@
  *
  * As colunas de comparação "Valor Auto Avaliar" + 4 diferenças foram removidas:
  * o "Custo" do NBS JÁ É o valor de referência do Auto Avaliar, então eram
- * redundantes. Depois adicionou-se a coluna "Bônus" (logo após "Valor pra subir",
- * fórmula viva Custo − Valor pra subir). As colunas "Chassi" e "Reservado" foram
- * removidas do XLSX (Reservado segue só na tela /repasses, não no Excel).
- * Depois adicionou-se o desfecho da venda: "Resultado", "Valor vendido" e
- * "Margem real" (fórmula viva = Valor vendido − Custo), antes de "Observação".
- * Total agora: 22 colunas.
+ * redundantes. As colunas "Chassi" e "Reservado" foram removidas do XLSX
+ * (Reservado segue só na tela /repasses, não no Excel). Depois adicionou-se o
+ * desfecho da venda: "Resultado", "Valor vendido" e "Margem real" (fórmula viva
+ * = Valor vendido − Custo), antes de "Observação". "Valor pra subir" e "Bônus"
+ * saíram junto com a coluna da tela (valor_subir não é mais editável).
+ * Total agora: 20 colunas.
  *
  * Layout: 1 aba "Carros pra Repasse" com:
  *   - Cabeçalho de 3 linhas (título + data + totais)
@@ -145,7 +145,7 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.doesNotMatch(linha, /R\$ 150/, "não deveria somar o subido no capital travado");
   });
 
-  it("header da tabela está na linha 4 com 22 colunas (sem Chassi/Reservado)", async () => {
+  it("header da tabela está na linha 4 com 20 colunas (sem Chassi/Reservado/Valor pra subir/Bônus)", async () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
@@ -155,21 +155,21 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.equal(ws.getCell("D4").value, "Modelo");
     assert.equal(ws.getCell("L4").value, "Preço atual");
     assert.equal(ws.getCell("M4").value, "Custo");
-    assert.equal(ws.getCell("N4").value, "Valor pra subir");
-    assert.equal(ws.getCell("O4").value, "Bônus");
-    assert.equal(ws.getCell("P4").value, "IPVA");
-    assert.equal(ws.getCell("Q4").value, "Doc");
-    assert.equal(ws.getCell("R4").value, "Cautelar");
-    assert.equal(ws.getCell("S4").value, "Resultado");
-    assert.equal(ws.getCell("T4").value, "Valor vendido");
-    assert.equal(ws.getCell("U4").value, "Margem real");
-    assert.equal(ws.getCell("V4").value, "Observação");
-    // Header não contém mais "Chassi" nem "Reservado".
+    assert.equal(ws.getCell("N4").value, "IPVA");
+    assert.equal(ws.getCell("O4").value, "Doc");
+    assert.equal(ws.getCell("P4").value, "Cautelar");
+    assert.equal(ws.getCell("Q4").value, "Resultado");
+    assert.equal(ws.getCell("R4").value, "Valor vendido");
+    assert.equal(ws.getCell("S4").value, "Margem real");
+    assert.equal(ws.getCell("T4").value, "Observação");
+    // Header não contém mais "Chassi", "Reservado", "Valor pra subir" nem "Bônus".
     const headers = ws.getRow(4).values as Array<string | undefined>;
     assert.ok(!headers.includes("Chassi"), "header não deve ter 'Chassi'");
     assert.ok(!headers.includes("Reservado"), "header não deve ter 'Reservado'");
-    // 22ª coluna (V) é a última — W deve estar vazia no header.
-    assert.equal(ws.getCell("W4").value ?? "", "");
+    assert.ok(!headers.includes("Valor pra subir"), "header não deve ter 'Valor pra subir'");
+    assert.ok(!headers.includes("Bônus"), "header não deve ter 'Bônus'");
+    // 20ª coluna (T) é a última — U deve estar vazia no header.
+    assert.equal(ws.getCell("U4").value ?? "", "");
   });
 
   it("dados começam na linha 5 com snapshot do veículo", async () => {
@@ -184,15 +184,14 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.equal(ws.getCell("M5").value, 120000); // custo (valor aquisição)
   });
 
-  it("repasse SEM campos manuais: Valor pra subir/IPVA/Doc/Cautelar/Obs ficam VAZIOS", async () => {
+  it("repasse SEM campos manuais: IPVA/Doc/Cautelar/Obs ficam VAZIOS", async () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("N5").value ?? "", ""); // Valor pra subir
-    assert.equal(ws.getCell("P5").value ?? "", ""); // IPVA
-    assert.equal(ws.getCell("Q5").value ?? "", ""); // Doc
-    assert.equal(ws.getCell("R5").value ?? "", ""); // Cautelar
-    assert.equal(ws.getCell("V5").value ?? "", ""); // Observação
+    assert.equal(ws.getCell("N5").value ?? "", ""); // IPVA
+    assert.equal(ws.getCell("O5").value ?? "", ""); // Doc
+    assert.equal(ws.getCell("P5").value ?? "", ""); // Cautelar
+    assert.equal(ws.getCell("T5").value ?? "", ""); // Observação
   });
 
   it("repasse COM campos manuais preenchidos: cells vêm com os labels pt-BR", async () => {
@@ -201,17 +200,15 @@ describe("gerarRelatorioRepasseProfissional", () => {
         ipva_status: "pago",
         documentacao_status: "ok",
         cautelar_status_manual: "conforme",
-        valor_subir: 138_500,
         observacoes: "Pneu dianteiro pra trocar",
       }),
     ]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("N5").value, 138500); // Valor pra subir (numérico)
-    assert.equal(ws.getCell("P5").value, "Pago");
-    assert.equal(ws.getCell("Q5").value, "OK");
-    assert.equal(ws.getCell("R5").value, "Conforme");
-    assert.equal(ws.getCell("V5").value, "Pneu dianteiro pra trocar");
+    assert.equal(ws.getCell("N5").value, "Pago");
+    assert.equal(ws.getCell("O5").value, "OK");
+    assert.equal(ws.getCell("P5").value, "Conforme");
+    assert.equal(ws.getCell("T5").value, "Pneu dianteiro pra trocar");
   });
 
   it("cell preenchida NÃO tem dataValidation (já tem dado)", async () => {
@@ -220,7 +217,7 @@ describe("gerarRelatorioRepasseProfissional", () => {
     ]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    const cell = ws.getCell("P5"); // IPVA preenchido
+    const cell = ws.getCell("N5"); // IPVA preenchido
     assert.equal(cell.dataValidation, undefined, "IPVA preenchido não deve ter dropdown");
   });
 
@@ -230,7 +227,7 @@ describe("gerarRelatorioRepasseProfissional", () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    const cell = ws.getCell("P5"); // IPVA vazio
+    const cell = ws.getCell("N5"); // IPVA vazio
     assert.ok(cell.dataValidation, "IPVA vazio deveria ter dataValidation");
     assert.equal(cell.dataValidation!.type, "list");
     const formula = String((cell.dataValidation!.formulae ?? [])[0] ?? "");
@@ -241,12 +238,12 @@ describe("gerarRelatorioRepasseProfissional", () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    const doc = ws.getCell("Q5");
+    const doc = ws.getCell("O5");
     assert.ok(doc.dataValidation);
     const fDoc = String((doc.dataValidation!.formulae ?? [])[0] ?? "");
     assert.match(fDoc, /^_Listas!\$B\$1:\$B\$4$/, `Doc: ${fDoc}`);
 
-    const caut = ws.getCell("R5");
+    const caut = ws.getCell("P5");
     assert.ok(caut.dataValidation);
     const fCaut = String((caut.dataValidation!.formulae ?? [])[0] ?? "");
     assert.match(fCaut, /^_Listas!\$C\$1:\$C\$3$/, `Cautelar: ${fCaut}`);
@@ -311,17 +308,6 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.match(String(custo.numFmt ?? ""), /R\$/);
   });
 
-  it("Valor pra subir preenchido vem com formato R$ BR", async () => {
-    const buf = await gerarRelatorioRepasseProfissional([
-      buildRepasse({ valor_subir: 138_500 }),
-    ]);
-    const wb = await abrir(buf);
-    const ws = wb.worksheets[0]!;
-    const vs = ws.getCell("N5");
-    assert.equal(vs.value, 138500);
-    assert.match(String(vs.numFmt ?? ""), /R\$/, "Valor pra subir preenchido precisa ter numFmt R$");
-  });
-
   it("Dias parado usa dias_patio REAL do estoque (via map por chassi)", async () => {
     // Coluna K = "Dias parado". Agora reflete o dias_patio atual do estoque
     // (quanto tempo o carro está parado no pátio), igual à tela /repasses —
@@ -350,14 +336,14 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.equal(ws.getCell("K5").value ?? "", "");
   });
 
-  it("AutoFilter cobre todas as 22 colunas (V = col 22)", async () => {
+  it("AutoFilter cobre todas as 20 colunas (T = col 20)", async () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    // Na releitura o exceljs serializa o autoFilter como string "A4:V4".
+    // Na releitura o exceljs serializa o autoFilter como string "A4:T4".
     const af = String(ws.autoFilter ?? "");
     assert.match(af, /A4/, `autoFilter deve começar em A4: ${af}`);
-    assert.match(af, /V4/, `autoFilter deve ir até V4 (22 colunas): ${af}`);
+    assert.match(af, /T4/, `autoFilter deve ir até T4 (20 colunas): ${af}`);
   });
 
   // ─── Colunas "Chassi" e "Reservado" removidas do XLSX ───────────────────────
@@ -371,51 +357,15 @@ describe("gerarRelatorioRepasseProfissional", () => {
     assert.ok(!headers.includes("Reservado"), "não deve existir coluna 'Reservado' no XLSX");
   });
 
-  // ─── Coluna "Bônus" (fórmula viva Custo − Valor pra subir) ──────────────────
-
-  it("coluna 'Bônus' existe no header (linha 4, col O)", async () => {
-    const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
-    const wb = await abrir(buf);
-    const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("O4").value, "Bônus");
-  });
-
-  it("célula Bônus (O5) tem fórmula viva robusta (ISNUMBER/AND) referenciando Custo (M) e Valor pra subir (N)", async () => {
-    const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
-    const wb = await abrir(buf);
-    const ws = wb.worksheets[0]!;
-    const cell = ws.getCell("O5");
-    const formula = String((cell.value as { formula?: string } | null)?.formula ?? "");
-    assert.ok(formula.length > 0, "Bônus deve ser uma fórmula, não valor fixo");
-    assert.match(formula, /M5/, `fórmula deve referenciar a coluna Custo (M5): ${formula}`);
-    assert.match(formula, /N5/, `fórmula deve referenciar Valor pra subir (N5): ${formula}`);
-    // Robustez: usa ISNUMBER + AND pra não dar #VALUE! com célula vazia/texto.
-    assert.match(formula, /ISNUMBER\(M5\)/, `fórmula deve checar ISNUMBER do Custo: ${formula}`);
-    assert.match(formula, /ISNUMBER\(N5\)/, `fórmula deve checar ISNUMBER do Valor: ${formula}`);
-    assert.match(formula, /^IF\(AND\(/, `fórmula deve começar com IF(AND(: ${formula}`);
-    assert.match(formula, /M5>N5/, `fórmula só mostra bônus quando Custo > Valor: ${formula}`);
-    // Fica vazio quando sem bônus.
-    assert.match(formula, /""/, `fórmula deve deixar vazio quando sem bônus: ${formula}`);
-    // Texto exato esperado.
-    assert.equal(formula, 'IF(AND(ISNUMBER(M5),ISNUMBER(N5),M5>N5),M5-N5,"")');
-  });
-
-  it("célula Bônus vem com formato R$ BR", async () => {
-    const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
-    const wb = await abrir(buf);
-    const ws = wb.worksheets[0]!;
-    assert.match(String(ws.getCell("O5").numFmt ?? ""), /R\$/);
-  });
-
   // ─── Desfecho da venda (Resultado / Valor vendido / Margem real) ────────────
 
-  it("colunas Resultado/Valor vendido/Margem real existem no header (S/T/U)", async () => {
+  it("colunas Resultado/Valor vendido/Margem real existem no header (Q/R/S)", async () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse()]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("S4").value, "Resultado");
-    assert.equal(ws.getCell("T4").value, "Valor vendido");
-    assert.equal(ws.getCell("U4").value, "Margem real");
+    assert.equal(ws.getCell("Q4").value, "Resultado");
+    assert.equal(ws.getCell("R4").value, "Valor vendido");
+    assert.equal(ws.getCell("S4").value, "Margem real");
   });
 
   it("repasse vendido: Resultado='Vendido', Valor vendido numérico, Margem fórmula viva robusta", async () => {
@@ -424,13 +374,13 @@ describe("gerarRelatorioRepasseProfissional", () => {
     ]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("S5").value, "Vendido");
-    assert.equal(ws.getCell("T5").value, 150000);
-    assert.match(String(ws.getCell("T5").numFmt ?? ""), /R\$/);
-    // Margem real = fórmula viva = Valor vendido (T) − Custo (M), robusta ISNUMBER.
-    const formula = String((ws.getCell("U5").value as { formula?: string } | null)?.formula ?? "");
-    assert.equal(formula, 'IF(AND(ISNUMBER(T5),ISNUMBER(M5)),T5-M5,"")');
-    assert.match(String(ws.getCell("U5").numFmt ?? ""), /R\$/);
+    assert.equal(ws.getCell("Q5").value, "Vendido");
+    assert.equal(ws.getCell("R5").value, 150000);
+    assert.match(String(ws.getCell("R5").numFmt ?? ""), /R\$/);
+    // Margem real = fórmula viva = Valor vendido (R) − Custo (M), robusta ISNUMBER.
+    const formula = String((ws.getCell("S5").value as { formula?: string } | null)?.formula ?? "");
+    assert.equal(formula, 'IF(AND(ISNUMBER(R5),ISNUMBER(M5)),R5-M5,"")');
+    assert.match(String(ws.getCell("S5").numFmt ?? ""), /R\$/);
   });
 
   it("repasse não vendido: Resultado='Não vendido', Valor vendido e Margem vazios", async () => {
@@ -439,17 +389,17 @@ describe("gerarRelatorioRepasseProfissional", () => {
     ]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("S5").value, "Não vendido");
-    assert.equal(ws.getCell("T5").value ?? "", "");
-    assert.equal(ws.getCell("U5").value ?? "", "");
+    assert.equal(ws.getCell("Q5").value, "Não vendido");
+    assert.equal(ws.getCell("R5").value ?? "", "");
+    assert.equal(ws.getCell("S5").value ?? "", "");
   });
 
   it("repasse sem desfecho (marcado): Resultado='—', sem valor/margem", async () => {
     const buf = await gerarRelatorioRepasseProfissional([buildRepasse({ status: "marcado" })]);
     const wb = await abrir(buf);
     const ws = wb.worksheets[0]!;
-    assert.equal(ws.getCell("S5").value, "—");
-    assert.equal(ws.getCell("T5").value ?? "", "");
-    assert.equal(ws.getCell("U5").value ?? "", "");
+    assert.equal(ws.getCell("Q5").value, "—");
+    assert.equal(ws.getCell("R5").value ?? "", "");
+    assert.equal(ws.getCell("S5").value ?? "", "");
   });
 });
