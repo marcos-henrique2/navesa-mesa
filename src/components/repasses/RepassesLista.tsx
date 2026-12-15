@@ -87,11 +87,10 @@ import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { estaReservado } from "@/lib/inventory/reservado";
-import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { placaCasa } from "@/lib/utils/placa";
 import {
-  calcularValorPraSubir,
   resumirMargemReal,
   type ResumoMargemReal,
 } from "@/lib/repasses/kpis";
@@ -254,7 +253,6 @@ export function RepassesLista() {
     for (const r of marcados) {
       if (r.preco_atual != null) capitalTravado += r.preco_atual;
     }
-    const valorPraSubir = calcularValorPraSubir(repasses);
 
     // Desfecho da venda.
     const vendidos = repasses.filter((r) => r.status === "vendido");
@@ -279,7 +277,6 @@ export function RepassesLista() {
       marcados: marcados.length,
       subidos,
       capitalTravado,
-      valorPraSubir,
       vendidos: vendidos.length,
       naoVendidos,
       somaVendido,
@@ -630,13 +627,6 @@ export function RepassesLista() {
           icon={<Wallet className="h-4 w-4" />}
           label="Capital travado (marcados)"
           value={formatBRL(kpis.capitalTravado)}
-          tone="info"
-        />
-        <Kpi
-          icon={<Wallet className="h-4 w-4" />}
-          label="Valor pra subir"
-          value={formatBRLCents(kpis.valorPraSubir.total)}
-          hint={`${kpis.valorPraSubir.comValor} de ${kpis.valorPraSubir.totalSubidos} com valor`}
           tone="info"
         />
         <Kpi
