@@ -7,37 +7,46 @@ import {
   ROTA_CHAT_IA,
   ROTA_CHAT_LAN,
   atalhosPalette,
-  grupoAtivo,
   linkAtivo,
   menuSecundario,
-  type GrupoMenu,
+  type LinkMenu,
 } from "@/lib/navigation/menu";
 
-const grupo = (id: string) => MENU_PRINCIPAL.find((i): i is GrupoMenu => i.tipo === "grupo" && i.id === id)!;
+const link = (href: string) => MENU_PRINCIPAL.find((i): i is LinkMenu => i.tipo === "link" && i.href === href)!;
 
 describe("menu lateral enxuto", () => {
-  it("ordem e rótulos do menu principal", () => {
+  it("ordem e rótulos do menu principal — tudo solto, sem grupo com seta", () => {
     assert.deepEqual(
       MENU_PRINCIPAL.map((i) => i.label),
-      ["Visão geral", "Estoque", "Relatórios", "Vendas", "Repasses", "Leads"],
+      [
+        "Visão geral",
+        "Estoque",
+        "Relatórios",
+        "Vendas Matriz",
+        "Vendas (todas as lojas)",
+        "Repasses",
+        "Mesa de precificação",
+        "Conferência Auto Avaliar",
+        "Leads",
+      ],
     );
-    assert.deepEqual(grupo("vendas").filhos.map((f) => f.href), ["/vendas-usados-matriz", "/vendas"]);
+    assert.ok(MENU_PRINCIPAL.every((i) => i.tipo === "link"));
   });
 
   it("/vendas não acende em /vendas-usados-matriz (e vice-versa)", () => {
-    const [matriz, todas] = grupo("vendas").filhos;
+    const matriz = link("/vendas-usados-matriz");
+    const todas = link("/vendas");
     assert.equal(linkAtivo(todas, "/vendas-usados-matriz"), false);
     assert.equal(linkAtivo(matriz, "/vendas"), false);
     assert.equal(linkAtivo(todas, "/vendas/9BFZH55L0P8000001"), true);
     assert.equal(linkAtivo(matriz, "/vendas-usados-matriz"), true);
   });
 
-  it("grupo fica ativo (e abre por padrão) quando um filho está ativo", () => {
-    assert.equal(grupoAtivo(grupo("repasses"), "/repasses/anuncio"), true);
-    assert.equal(grupoAtivo(grupo("repasses"), "/conferencia-auto-avaliar"), true);
-    assert.equal(grupoAtivo(grupo("repasses"), "/mesa/14/publicar"), true);
-    assert.deepEqual(grupo("repasses").filhos.map((f) => f.href), ["/repasses", "/mesa", "/conferencia-auto-avaliar"]);
-    assert.equal(grupoAtivo(grupo("repasses"), "/veiculos"), false);
+  it("subpáginas acendem o item certo", () => {
+    assert.equal(linkAtivo(link("/repasses"), "/repasses/anuncio"), true);
+    assert.equal(linkAtivo(link("/mesa"), "/mesa/14/publicar"), true);
+    assert.equal(linkAtivo(link("/conferencia-auto-avaliar"), "/conferencia-auto-avaliar"), true);
+    assert.equal(linkAtivo(link("/repasses"), "/veiculos"), false);
   });
 
   it("Visão geral só acende em /", () => {
@@ -98,10 +107,10 @@ describe("atalhos do Ctrl+K", () => {
     assert.equal(a.some((x) => x.rota === "/chat"), false);
   });
 
-  it("filho leva o nome do grupo no rótulo (busca por 'vendas' acha os dois)", () => {
+  it("Ctrl+K: busca por 'vendas' acha os dois painéis de vendas", () => {
     const labels = atalhosPalette(false).map((a) => a.label);
-    assert.ok(labels.includes("Vendas · Painel Matriz"));
-    assert.ok(labels.includes("Vendas · Todas as lojas"));
+    assert.ok(labels.includes("Vendas Matriz"));
+    assert.ok(labels.includes("Vendas (todas as lojas)"));
     assert.ok(labels.includes("Repasses"));
   });
 
