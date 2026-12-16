@@ -28,3 +28,16 @@ export function decidirAcaoSessao(
   if (estado.usuarioCarregado !== userId || estado.loadingState === "error") return "carregar";
   return "nada";
 }
+
+/**
+ * SIGNED_OUT sem ser pelo botão "Sair" (sessão expirada/revogada): o store é limpo e
+ * volta a "loading" — sem isso o DataGate ficaria no skeleton pra sempre. Manda pro
+ * login preservando a rota atual. No /login não redireciona (null).
+ * Pelo botão "Sair" também cai aqui; o `next` só leva de volta à tela onde estava.
+ */
+export function urlLoginAposSaida(pathname: string, search: string): string | null {
+  if (pathname === "/login" || pathname.startsWith("/login/")) return null;
+  const atual = pathname + search;
+  if (!atual.startsWith("/") || atual.startsWith("//")) return "/login";
+  return `/login?next=${encodeURIComponent(atual)}`;
+}

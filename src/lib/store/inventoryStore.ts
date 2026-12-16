@@ -39,6 +39,25 @@ const MSG_SEM_SESSAO = "Sessão não estabelecida. Recarregue a página.";
  */
 let geracaoCarga = 0;
 
+/** Estado dos dados de uma sessão zerado (logout ou troca de usuário). */
+const DADOS_VAZIOS = {
+  meta: null,
+  veiculos: [],
+  warnings: [],
+  vendedores: {},
+  vendasMeta: null,
+  vendas: [],
+  vendasWarnings: [],
+  custosMeta: null,
+  custosPorPlaca: {},
+  custosWarnings: [],
+  custosEstoqueMeta: null,
+  custosEstoqueWarnings: [],
+  isHydrated: false,
+  loadingState: "loading",
+  loadError: null,
+} satisfies Partial<InventoryStoreState>;
+
 export type InventoryStoreState = {
   meta: SnapshotMeta | null;
   veiculos: VeiculoParsed[];
@@ -125,6 +144,13 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
     const acao = decidirAcaoSessao(evento, usuario?.id ?? null, get());
     if (evento !== "SIGNED_OUT" && usuario) set({ usuario });
     if (acao === "carregar" && usuario) {
+      const anterior = get().usuarioCarregado;
+      if (anterior !== null && anterior !== usuario.id) {
+        // Troca de usuário na mesma aba: zera os dados de A ANTES da carga de B —
+        // nada de A fica visível pra B (nem na CommandPalette, fora do DataGate).
+        geracaoCarga++;
+        set({ ...DADOS_VAZIOS });
+      }
       // Marca já (síncrono): um 2º SIGNED_IN logo em seguida não dispara outra carga.
       set({ usuarioCarregado: usuario.id });
       void get().load();
@@ -132,25 +158,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
       set({ usuario: null, usuarioCarregado: null, loadError: MSG_SEM_SESSAO, loadingState: "error" });
     } else if (acao === "limpar") {
       geracaoCarga++;
-      set({
-        usuario: null,
-        usuarioCarregado: null,
-        meta: null,
-        veiculos: [],
-        warnings: [],
-        vendedores: {},
-        vendasMeta: null,
-        vendas: [],
-        vendasWarnings: [],
-        custosMeta: null,
-        custosPorPlaca: {},
-        custosWarnings: [],
-        custosEstoqueMeta: null,
-        custosEstoqueWarnings: [],
-        isHydrated: false,
-        loadingState: "loading",
-        loadError: null,
-      });
+      set({ ...DADOS_VAZIOS, usuario: null, usuarioCarregado: null });
     }
   },
 

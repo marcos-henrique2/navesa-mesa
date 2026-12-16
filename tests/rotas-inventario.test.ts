@@ -5,6 +5,10 @@
  * passar a usar o store numa rota liberada, o teste quebra (a tela renderizaria
  * antes da carga e mostraria número errado).
  *
+ * Cada rota parte da page.tsx E dos `layout.tsx`/`template.tsx` dos segmentos acima
+ * dela (eles renderizam dentro do DataGate). Exceção: o `src/app/layout.tsx` raiz,
+ * que monta o `InventoryProvider` e o AppShell (fora/acima do DataGate).
+ *
  * `AppShell` e `CommandPalette` ficam fora do percurso: as pages importam só o
  * `PageHeader` do AppShell, e a palette vive fora do DataGate.
  */
@@ -40,9 +44,24 @@ function dependencias(arquivo: string): string[] {
   return out;
 }
 
-function alcancaStore(inicio: string): boolean {
+const LAYOUT_RAIZ = join(APP, "layout.tsx");
+
+/** page.tsx + layout.tsx/template.tsx de cada segmento entre a page e src/app. */
+function entradasDaRota(page: string): string[] {
+  const out = [page];
+  for (let dir = dirname(page); ; dir = dirname(dir)) {
+    for (const nome of ["layout.tsx", "template.tsx"]) {
+      const f = join(dir, nome);
+      if (f !== LAYOUT_RAIZ && existsSync(f)) out.push(f);
+    }
+    if (dir === APP || relative(APP, dir).startsWith("..")) break;
+  }
+  return out;
+}
+
+function alcancaStore(inicio: string[]): boolean {
   const vistos = new Set<string>();
-  const pilha = [inicio];
+  const pilha = [...inicio];
   while (pilha.length) {
     const f = pilha.pop()!;
     if (vistos.has(f)) continue;
@@ -59,9 +78,14 @@ function pages(dir: string): string[] {
   );
 }
 
-/** src/app/leads/[id]/page.tsx → /leads/x (segmento dinâmico vira valor de exemplo). */
+/**
+ * src/app/leads/[id]/page.tsx → /leads/x (segmento dinâmico vira valor de exemplo).
+ * Grupos de rota `(nome)` não aparecem na URL: saem do caminho.
+ */
 function rotaDe(page: string): string {
-  const rel = relative(APP, dirname(page)).split(/[\\/]/).filter(Boolean);
+  const rel = relative(APP, dirname(page))
+    .split(/[\\/]/)
+    .filter((s) => s && !/^\(.*\)$/.test(s));
   return "/" + rel.map((s) => (s.startsWith("[") ? "x" : s)).join("/");
 }
 
@@ -70,10 +94,22 @@ describe("rotaUsaInventario × grafo de imports", () => {
 
   it("acha as pages", () => assert.ok(todas.length > 20));
 
+  it("rotaDe ignora grupos de rota e troca segmento dinâmico", () => {
+    assert.equal(rotaDe(join(APP, "(painel)", "vendas", "page.tsx")), "/vendas");
+    assert.equal(rotaDe(join(APP, "leads", "[id]", "page.tsx")), "/leads/x");
+    assert.equal(rotaDe(join(APP, "page.tsx")), "/");
+  });
+
+  it("entradasDaRota inclui layout/template dos segmentos, menos o layout raiz", () => {
+    const entradas = entradasDaRota(join(APP, "mesa", "page.tsx"));
+    assert.ok(entradas.includes(join(APP, "mesa", "page.tsx")));
+    assert.ok(!entradas.includes(LAYOUT_RAIZ));
+  });
+
   for (const page of todas) {
     const rota = rotaDe(page);
     it(`${rota}: liberada só se não importa o store`, () => {
-      if (!rotaUsaInventario(rota)) assert.equal(alcancaStore(page), false, `${rota} está liberada mas importa o store`);
+      if (!rotaUsaInventario(rota)) assert.equal(alcancaStore(entradasDaRota(page)), false, `${rota} está liberada mas importa o store`);
     });
   }
 

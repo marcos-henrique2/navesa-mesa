@@ -14,7 +14,19 @@ import { selectAll, mapComLimite } from "@/lib/data/supabase";
 
 type Linha = { id: number; valor: number };
 
-function clienteFalso(opts: { total: number; maxRows?: number; atrasoMs?: number; crescerApos?: number; falharOffset?: number }) {
+function clienteFalso(opts: {
+  total: number;
+  maxRows?: number;
+  atrasoMs?: number;
+  crescerApos?: number;
+  falharOffset?: number;
+  /** Resposta sem Content-Range (count nulo), mesmo pedindo count=exact. */
+  semContagem?: boolean;
+  /** Apaga N linhas do fim logo depois da contagem. */
+  encolherApos?: number;
+  /** Insere N linhas no INÍCIO da ordenação logo depois da contagem (desloca os offsets). */
+  inserirNoInicioApos?: number;
+}) {
   const linhas: Linha[] = Array.from({ length: opts.total }, (_, i) => ({ id: i + 1, valor: Math.round((i * 1234.56) % 99999) / 100 }));
   const chamadas: URL[] = [];
   let emVoo = 0;
@@ -35,9 +47,11 @@ function clienteFalso(opts: { total: number; maxRows?: number; atrasoMs?: number
       const headers = new Headers({ "Content-Type": "application/json" });
       const prefer = new Headers(init?.headers).get("Prefer") ?? "";
       if (prefer.includes("count=exact")) {
-        headers.set("Content-Range", `${offset}-${offset + pagina.length - 1}/${linhas.length}`);
+        if (!opts.semContagem) headers.set("Content-Range", `${offset}-${offset + pagina.length - 1}/${linhas.length}`);
         // Simula o sync gravando linhas novas logo depois da contagem.
         if (opts.crescerApos) for (let i = 0; i < opts.crescerApos; i++) linhas.push({ id: linhas.length + 1, valor: 1 });
+        if (opts.encolherApos) linhas.splice(linhas.length - opts.encolherApos, opts.encolherApos);
+        if (opts.inserirNoInicioApos) for (let i = 0; i < opts.inserirNoInicioApos; i++) linhas.unshift({ id: -(i + 1), valor: 2 });
       }
       return new Response(JSON.stringify(pagina), { status: 200, headers });
     } finally {
@@ -94,6 +108,48 @@ describe("selectAll paralelo", () => {
     const { sb, chamadas } = clienteFalso({ total: 10 });
     await selectAll<Linha>(sb, "vendas", { orderBy: "data_venda", desempate: "id" });
     assert.equal(chamadas[0].searchParams.get("order"), "data_venda.asc,id.asc");
+  });
+
+  it("sem contagem (count nulo): cai no critério antigo e lê tudo sequencialmente", async () => {
+    for (const total of [0, 999, 1000, 2500]) {
+      const { sb, chamadas } = clienteFalso({ total, semContagem: true });
+      const rows = await selectAll<Linha>(sb, "vendas", { orderBy: "id" });
+      assert.deepEqual(rows.map((r) => r.id), Array.from({ length: total }, (_, i) => i + 1), `total ${total}`);
+      assert.equal(chamadas.length, Math.floor(total / 1000) + 1, `total ${total}`);
+    }
+  });
+
+  it("max-rows do servidor menor que a página: continua do offset real até o total", async () => {
+    const { sb } = clienteFalso({ total: 4321, maxRows: 500, atrasoMs: 1 });
+    const rows = await selectAll<Linha>(sb, "vendas", { orderBy: "id" });
+    assert.deepEqual(rows.map((r) => r.id), Array.from({ length: 4321 }, (_, i) => i + 1));
+  });
+
+  it("linhas apagadas depois da contagem: lança erro claro (não devolve carga truncada)", async () => {
+    const { sb } = clienteFalso({ total: 3500, encolherApos: 200 });
+    await assert.rejects(
+      selectAll<Linha>(sb, "vendas", { orderBy: "id" }),
+      /Carga incompleta de vendas: 3300 de 3500 linhas lidas/,
+    );
+  });
+
+  it("linha repetida entre páginas (offsets deslocados): deduplica pela chave e avisa", async (t) => {
+    const aviso = t.mock.method(console, "warn", () => {});
+    const { sb } = clienteFalso({ total: 3000, inserirNoInicioApos: 1 });
+    // A linha nova entra antes do que já foi lido (fica de fora): a id 1000 volta na página seguinte e é descartada.
+    const rows = await selectAll<Linha>(sb, "vendas", { orderBy: "id" });
+    const ids = rows.map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length, "sem ids repetidos");
+    assert.deepEqual(ids, Array.from({ length: 3000 }, (_, i) => i + 1));
+    assert.equal(aviso.mock.callCount(), 1);
+    assert.match(String(aviso.mock.calls[0].arguments[0]), /vendas: 1 linha\(s\) repetida\(s\) por "id"/);
+  });
+
+  it("chave de dedup: padrão é o desempate; pode ser passada explicitamente", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const { sb } = clienteFalso({ total: 1500, inserirNoInicioApos: 1 });
+    const rows = await selectAll<Linha>(sb, "vendas", { orderBy: "valor", desempate: "id" });
+    assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
   });
 
   it("erro em qualquer página propaga (não devolve lista parcial)", async () => {
