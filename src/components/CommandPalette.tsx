@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Search, Car, ShoppingCart } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { atalhosPalette } from "@/lib/navigation/menu";
+import { marcarNavegacaoSeca } from "@/lib/ui/indicador";
 import { ICONE_MENU } from "./icones-menu";
 
 type ResultItem =
@@ -126,6 +127,8 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
     const r = resultados[idx];
     if (!r) return;
     setOpen(false);
+    // Pelo Ctrl+K a pílula do menu pula para o item novo, sem deslizar (regra do protótipo).
+    if (!(r.tipo === "atalho" && r.externo)) marcarNavegacaoSeca();
     if (r.tipo === "veiculo") {
       router.push(`/veiculos/${r.chassi}`);
     } else if (r.tipo === "venda") {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useIndicadorDeslizante } from "@/lib/hooks/useIndicadorDeslizante";
 
 export type TabItem<T extends string> = { id: T; rotulo: string; contador?: ReactNode };
 
@@ -10,6 +11,7 @@ export type TabItem<T extends string> = { id: T; rotulo: string; contador?: Reac
  * às pontas. Só o painel ATIVO existe no DOM — `aria-controls` aponta só pra ele.
  * Rolagem horizontal no celular (sem barra visível) com a aba ativa centralizada.
  * `onChange(id, viaTeclado)` — quem usa decide se foca o painel (só ao trocar por teclado).
+ * A barrinha da aba ativa desliza entre as abas (200 ms; seca na montagem e no resize).
  */
 export function Tabs<T extends string>({
   itens,
@@ -27,6 +29,11 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   const refs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const { grupoRef, indicadorRef } = useIndicadorDeslizante<HTMLDivElement>({
+    chave: ativa,
+    seletorAtivo: '[role="tab"][aria-selected="true"]',
+    forma: "barra",
+  });
 
   useEffect(() => {
     refs.current.get(ativa)?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -49,10 +56,11 @@ export function Tabs<T extends string>({
 
   return (
     <div
+      ref={grupoRef}
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      className={cn("flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}
+      className={cn("relative flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}
     >
       {itens.map((t) => {
         const sel = t.id === ativa;
@@ -71,19 +79,20 @@ export function Tabs<T extends string>({
             tabIndex={sel ? 0 : -1}
             onClick={() => onChange(t.id, false)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-700)]",
-              sel
-                ? "border-[var(--brand-700)] text-[var(--brand-700)] dark:border-[var(--brand-400)] dark:text-[var(--brand-300)]"
-                : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-body)]",
+              "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acc",
+              // Antes do JS posicionar a barrinha, a aba ativa usa a própria borda de baixo.
+              sel ? "border-b-acc text-[var(--text-strong)] [[data-indicador-pronto]>&]:border-b-transparent" :"text-[var(--text-muted)] hover:text-[var(--text-strong)]",
             )}
           >
             {t.rotulo}
             {t.contador != null && (
-              <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--text-body)]">{t.contador}</span>
+              <span className="rounded-full border border-line2 bg-surf2 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--text-strong)]">{t.contador}</span>
             )}
           </button>
         );
       })}
+      {/* Depois das abas: fica por cima da borda transparente delas. top-auto/bottom-0 = rente embaixo. */}
+      <span ref={indicadorRef} aria-hidden="true" className="indicador-deslizante top-auto bottom-0 h-0.5 rounded-full bg-acc opacity-0" />
     </div>
   );
 }

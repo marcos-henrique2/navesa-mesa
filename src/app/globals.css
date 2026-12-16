@@ -86,6 +86,9 @@
   --lj1: #1F5BB5; --lj2: #0A94A5; --lj3: #A07EE8; --cst: #8B96A6;
   --o-pro: #1E7A4C; --o-out: #C98A1E; --o-nao: #8994A3;
   --popsh: 0 12px 32px -12px rgba(19, 25, 34, 0.28);
+  /* Indicador deslizante do segmentado/chips, hover e seleção de linha de tabela */
+  --segind: #131922; --segtx: #FFFFFF;
+  --hov: #F7F9FB; --selrow: #F0F4FA;
 
   /* Gráficos: séries categóricas (lojas primeiro) + sinal */
   --chart-1: var(--lj1);
@@ -165,6 +168,8 @@
   --lj1: #2A63C4; --lj2: #1FA0B2; --lj3: #A07EE8; --cst: #56647A;
   --o-pro: #3FB57D; --o-out: #E0A040; --o-nao: #7F8B9C;
   --popsh: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+  --segind: #2D62AA; --segtx: #FFFFFF;
+  --hov: rgba(255, 255, 255, 0.025); --selrow: rgba(143, 180, 236, 0.08);
 }
 }
 
@@ -215,6 +220,10 @@
   --color-o-pro: var(--o-pro);
   --color-o-out: var(--o-out);
   --color-o-nao: var(--o-nao);
+  --color-segind: var(--segind);
+  --color-segtx: var(--segtx);
+  --color-hov: var(--hov);
+  --color-selrow: var(--selrow);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -275,6 +284,28 @@ body {
   color: var(--text-body);
 }
 
+/* Indicador deslizante (useIndicadorDeslizante): pílula do menu, segmentado, chips e a
+   barrinha das abas. 200 ms com a curva --io, como no protótipo. `data-seco` = posiciona
+   sem animar (montagem, resize, Ctrl+K). Sem movimento para quem pediu menos movimento.
+   Em @layer components para que utilitários (top-auto, bottom-0…) possam sobrescrever. */
+@layer components {
+  .indicador-deslizante {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    transition:
+      transform 200ms var(--io),
+      width 200ms var(--io),
+      height 200ms var(--io),
+      opacity 120ms var(--ease);
+  }
+  .indicador-deslizante[data-seco] { transition: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .indicador-deslizante { transition: none; }
+  }
+}
+
 /* Scrollbar suave */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -324,6 +355,15 @@ body {
   /* Texto sempre escuro no papel */
   h1, h2, h3, h4, p, span, td, th, li, div {
     color: black !important;
+  }
+
+  /* Segmentado/chips/abas: o papel não imprime o fundo do indicador, então a opção
+     marcada (texto branco na tela) vira texto escuro sublinhado. */
+  .indicador-deslizante { display: none !important; }
+  [role="radio"][aria-checked="true"],
+  [role="tab"][aria-selected="true"] {
+    color: black !important;
+    text-decoration: underline;
   }
 
   /* Tabelas amigáveis pra papel */

@@ -27,6 +27,15 @@ export function proximoTema(tema: Tema): Tema {
   return tema === "dark" ? "light" : tema === "light" ? "system" : "dark";
 }
 
+/**
+ * Evento `storage` (outra aba mudou o localStorage): devolve o tema a aplicar nesta aba, ou
+ * `null` se o evento não é do tema. `chave === null` = `localStorage.clear()` → volta ao padrão.
+ */
+export function temaDoEventoStorage(chave: string | null, novoValor: string | null): Tema | null {
+  if (chave !== null && chave !== TEMA_KEY) return null;
+  return normalizarTema(novoValor);
+}
+
 export const ROTULO_TEMA: Record<Tema, string> = {
   dark: "Escuro",
   light: "Claro",

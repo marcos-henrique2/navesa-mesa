@@ -9,6 +9,7 @@ import {
   TEMA_PADRAO,
   normalizarTema,
   proximoTema,
+  temaDoEventoStorage,
   temaEhEscuro,
   type Tema,
 } from "@/lib/tema";
@@ -54,6 +55,17 @@ function subscrever(cb: () => void): () => void {
 export function ThemeToggle() {
   const tema = useSyncExternalStore<Tema>(subscrever, lerTema, () => TEMA_PADRAO);
 
+  // Outra aba trocou o tema: o ícone já re-renderiza (subscrever), mas a classe .dark desta
+  // aba também precisa mudar.
+  useEffect(() => {
+    const onStorage = (ev: StorageEvent) => {
+      const novo = temaDoEventoStorage(ev.key, ev.newValue);
+      if (novo) aplicarTema(novo);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   // Re-aplica DOM quando tema=system e o SO muda
   useEffect(() => {
     if (tema !== "system") return;
@@ -87,7 +99,7 @@ export function ThemeToggle() {
       // localStorage. O suppressHydrationWarning previne warning do React
       // quando o ícone difere entre SSR e client.
       suppressHydrationWarning
-      className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]"
+      className="inline-grid size-9 place-items-center rounded-[9px] text-[var(--text-muted)] transition-colors duration-[120ms] ease-out hover:bg-surf2 hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
     >
       {tema === "system" && <Monitor className="h-4 w-4" />}
       {tema === "light" && <Sun className="h-4 w-4" />}

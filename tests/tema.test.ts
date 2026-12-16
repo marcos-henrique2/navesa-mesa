@@ -6,6 +6,7 @@ import {
   TEMA_PADRAO,
   normalizarTema,
   proximoTema,
+  temaDoEventoStorage,
   temaEhEscuro,
 } from "@/lib/tema";
 
@@ -89,5 +90,26 @@ describe("THEME_INIT_SCRIPT", () => {
 
   it("localStorage indisponível mantém o escuro do SSR", () => {
     assert.equal(rodar({ salvo: null, sistemaEscuro: false, lancar: true }), true);
+  });
+});
+
+describe("tema trocado em outra aba (evento storage)", () => {
+  it("aplica o tema novo quando a chave é a do tema", () => {
+    assert.equal(temaDoEventoStorage(TEMA_KEY, "light"), "light");
+    assert.equal(temaDoEventoStorage(TEMA_KEY, "system"), "system");
+    assert.equal(temaDoEventoStorage(TEMA_KEY, "dark"), "dark");
+  });
+
+  it("chave removida ou valor inválido volta ao padrão (escuro)", () => {
+    assert.equal(temaDoEventoStorage(TEMA_KEY, null), "dark");
+    assert.equal(temaDoEventoStorage(TEMA_KEY, "azul"), "dark");
+  });
+
+  it("localStorage.clear() (chave null) volta ao padrão", () => {
+    assert.equal(temaDoEventoStorage(null, null), "dark");
+  });
+
+  it("outra chave do localStorage não mexe no tema", () => {
+    assert.equal(temaDoEventoStorage("navesa-mesa:sidebar-collapsed", "true"), null);
   });
 });
