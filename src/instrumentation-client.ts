@@ -1,6 +1,10 @@
 /**
  * Sentry — config do navegador (cliente).
  *
+ * `instrumentation-client.ts` é a convenção do Next 16 (roda antes do app ficar
+ * interativo). Substitui o antigo `sentry.client.config.ts`, que o Turbopack
+ * não carrega.
+ *
  * Captura erros JS que acontecem na UI: bugs em componentes, falhas de fetch,
  * erros não tratados em event handlers, etc.
  *
@@ -55,3 +59,6 @@ if (dsn) {
     ],
   });
 }
+
+// Instrumenta as navegações do App Router (transações de navegação no Sentry).
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

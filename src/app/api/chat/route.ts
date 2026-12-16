@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
 import { getRateLimiter } from "@/lib/ratelimit";
 import { createClient } from "@/lib/supabase/server";
 import { responderComProviders, type RequestBody } from "@/lib/chat/providers";
@@ -128,7 +129,8 @@ export async function POST(req: Request) {
       },
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return json(500, { error: msg });
+    // Detalhe técnico vai pro Sentry; o navegador recebe só a mensagem genérica.
+    Sentry.captureException(err);
+    return json(500, { error: "Não foi possível responder agora. Tente de novo em instantes." });
   }
 }

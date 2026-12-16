@@ -56,8 +56,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Exclui assets estáticos e otimização de imagem. Inclui APIs (exceto /api/auth).
+  // Exclui assets estáticos, otimização de imagem e o túnel do Sentry (/monitoring,
+  // `tunnelRoute` em next.config.ts). Inclui APIs (exceto /api/auth).
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|ttf|otf|eot|pdf|txt|json|webmanifest|xml)$).*)",
+    "/((?!_next/static|_next/image|monitoring|favicon.ico|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff|woff2|ttf|otf|eot|pdf|txt|json|webmanifest|xml)$).*)",
   ],
 };
