@@ -15,16 +15,22 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, X, Loader2, Repeat, Car } from "lucide-react";
+import { Search, X, Loader2 } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { listRepasses } from "@/lib/repasses/queries";
 import type { Repasse } from "@/lib/repasses/types";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { criarInteresseOferta, type LeadInteresse } from "@/lib/leads/interesses";
-import { cn, formatBRL, formatInt } from "@/lib/utils";
+import { formatBRL, formatInt } from "@/lib/utils";
+import { SegmentedToggle, type SegmentedOpcao } from "@/components/ui/SegmentedToggle";
 import { showErrorToast } from "@/components/ui/Toast";
 
 type Fonte = "repasse" | "estoque";
+
+const FONTES: readonly SegmentedOpcao<Fonte>[] = [
+  { valor: "repasse", label: "Repasses ativos" },
+  { valor: "estoque", label: "Estoque" },
+];
 
 /** Monta o modelo_snapshot a partir do modelo + ano. Ex.: "S10 LTZ 2016". */
 function montarModeloSnapshot(modelo: string, ano: number | null): string {
@@ -151,22 +157,22 @@ export function OferecerCarroModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20 transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Oferecer carro pro lead"
     >
       <div
-        className="w-full max-w-2xl rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-xl"
+        className="w-full max-w-2xl rounded-superficie border border-line bg-[var(--bg-surface)] shadow-xl transition-[opacity,translate,scale] duration-200 ease-out starting:translate-y-1.5 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-soft)] p-4">
+        <div className="flex items-center justify-between border-b border-line p-4">
           <h2 className="text-lg font-bold text-[var(--text-strong)]">Oferecer carro</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-muted)]"
+            className="rounded-controle p-1.5 text-[var(--text-muted)] hover:bg-surf2 hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-acc"
             aria-label="Fechar"
           >
             <X className="h-4 w-4" />
@@ -174,36 +180,13 @@ export function OferecerCarroModal({
         </div>
 
         {/* Seletor de fonte */}
-        <div className="flex gap-1.5 px-4 pt-4">
-          <button
-            type="button"
-            onClick={() => setFonte("repasse")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition",
-              fonte === "repasse"
-                ? "border-[var(--brand-600)] bg-[var(--brand-50)] text-[var(--brand-900)] dark:bg-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
-                : "border-[var(--border-base)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]",
-            )}
-          >
-            <Repeat className="h-3.5 w-3.5" /> Repasses ativos
-          </button>
-          <button
-            type="button"
-            onClick={() => setFonte("estoque")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition",
-              fonte === "estoque"
-                ? "border-[var(--brand-600)] bg-[var(--brand-50)] text-[var(--brand-900)] dark:bg-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
-                : "border-[var(--border-base)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]",
-            )}
-          >
-            <Car className="h-3.5 w-3.5" /> Estoque
-          </button>
+        <div className="px-4 pt-4">
+          <SegmentedToggle opcoes={FONTES} valor={fonte} onChange={setFonte} ariaLabel="Origem do carro" />
         </div>
 
         <div className="p-4">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-subtle)]" />
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               autoFocus
               type="text"
@@ -214,12 +197,13 @@ export function OferecerCarroModal({
                   ? "Buscar por placa, modelo…"
                   : "Buscar por placa, chassi, modelo…"
               }
-              className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
+              aria-label="Buscar carro"
+              className="min-h-10 w-full rounded-controle border border-line2 bg-[var(--bg-surface)] pl-9 pr-3 text-corpo text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
             />
           </div>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto border-t border-[var(--border-soft)]">
+        <div className="max-h-[55vh] overflow-y-auto border-t border-line">
           {fonte === "repasse" ? (
             carregandoRepasses ? (
               <p className="flex items-center justify-center gap-2 p-8 text-sm text-[var(--text-muted)]">
@@ -232,7 +216,7 @@ export function OferecerCarroModal({
                   : "Nenhum repasse encontrado."}
               </p>
             ) : (
-              <ul className="divide-y divide-[var(--border-soft)]">
+              <ul className="divide-y divide-line">
                 {repassesFiltrados.map((r) => {
                   const ano = r.ano_modelo ?? r.ano_fabricacao ?? null;
                   return (
@@ -241,7 +225,7 @@ export function OferecerCarroModal({
                         type="button"
                         disabled={salvando}
                         onClick={() => void ofertarRepasse(r)}
-                        className="block w-full px-4 py-3 text-left transition hover:bg-[var(--bg-muted)] disabled:opacity-50"
+                        className="block w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-surf2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acc disabled:opacity-50"
                       >
                         <div className="flex items-baseline justify-between gap-3">
                           <div className="min-w-0">
@@ -249,7 +233,7 @@ export function OferecerCarroModal({
                               {r.modelo}
                               {ano != null ? ` ${ano}` : ""}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                            <p className="mt-0.5 text-rotulo text-[var(--text-muted)]">
                               <span className="font-mono">{r.placa}</span>
                               {r.km != null && ` · ${formatInt(r.km)} km`}
                             </p>
@@ -271,14 +255,14 @@ export function OferecerCarroModal({
               {veiculos.length === 0 ? "Nenhum veículo no estoque." : "Nenhum veículo encontrado."}
             </p>
           ) : (
-            <ul className="divide-y divide-[var(--border-soft)]">
+            <ul className="divide-y divide-line">
               {veiculosFiltrados.map((v) => (
                 <li key={v.chassi}>
                   <button
                     type="button"
                     disabled={salvando}
                     onClick={() => void ofertarVeiculo(v)}
-                    className="block w-full px-4 py-3 text-left transition hover:bg-[var(--bg-muted)] disabled:opacity-50"
+                    className="block w-full px-4 py-3 text-left transition-colors duration-150 hover:bg-surf2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acc disabled:opacity-50"
                   >
                     <div className="flex items-baseline justify-between gap-3">
                       <div className="min-w-0">
@@ -286,7 +270,7 @@ export function OferecerCarroModal({
                           {v.modelo}
                           {v.ano_modelo ? ` ${v.ano_modelo}` : ""}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        <p className="mt-0.5 text-rotulo text-[var(--text-muted)]">
                           <span className="font-mono">{v.placa}</span>
                           {v.km != null && ` · ${formatInt(v.km)} km`}
                           {v.cor_externa && ` · ${v.cor_externa}`}

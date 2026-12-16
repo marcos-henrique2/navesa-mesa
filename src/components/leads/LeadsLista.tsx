@@ -3,19 +3,19 @@
 /**
  * Lista central de Leads (CRM).
  *
- * Cada lead é um contato único com N carros de interesse. Filtros por status,
- * busca livre (nome/email/telefone) e "tem WhatsApp". KPIs do funil no topo.
- * Status do relacionamento editável inline (patch otimista). Ordena por mais
- * recente ou por nº de interesses.
+ * Cada lead é um contato único com N carros de interesse. Funil no topo (clicar numa etapa
+ * filtra a lista), filtros por status (chips com indicador deslizante), busca livre
+ * (nome/email/telefone) e "tem WhatsApp". Status do relacionamento editável inline (patch
+ * otimista). Ordena por mais recente ou por nº de interesses.
  *
- * Padrão visual e de inline edit replicado do RepassesLista / InteressadosCRM.
+ * 3 estados de carga: carregando (esqueleto), erro (persistente, com "Tentar de novo"; nunca
+ * vira lista vazia) e vazio. Linhas da tabela nunca animam.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SelectHTMLAttributes } from "react";
 import Link from "next/link";
-import { Filter, FilterX, Loader2, Search, Users } from "lucide-react";
+import { ChevronDown, Filter, FilterX, Search, Users } from "lucide-react";
 import {
-  contarComStatusRelacionamento,
   listLeads,
   updateLead,
   STATUS_RELACIONAMENTO_LABEL,
@@ -24,50 +24,72 @@ import {
   type LeadPatch,
   type StatusRelacionamento,
 } from "@/lib/leads/leads";
+import { alternarFiltroEtapa, montarFunilLeads, ROTULO_FUNIL } from "@/lib/leads/funil";
 import { cn } from "@/lib/utils";
-import { showErrorToast } from "@/components/ui/Toast";
+import { estadoDaLista, mensagemDeErro } from "@/lib/ui/estado-lista";
+import { usePrimeiraVisita } from "@/lib/hooks/useNumeroRolando";
+import { Botao, botaoClasses } from "@/components/ui/Botao";
+import { FiltroRapido, type OpcaoFiltroRapido } from "@/components/ui/FiltroRapido";
+import { Tabela, Td, Th } from "@/components/ui/Tabela";
+import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+import { FunilLeads } from "./FunilLeads";
 
 type StatusFiltro = StatusRelacionamento | "todos";
 type Ordenacao = "recente" | "interesses";
 
-const STATUS_FILTROS: ReadonlyArray<{ value: StatusFiltro; label: string }> = [
-  { value: "todos", label: "Todos" },
-  ...STATUS_RELACIONAMENTO_VALUES.map((v) => ({
-    value: v,
-    label: STATUS_RELACIONAMENTO_LABEL[v],
-  })),
+const STATUS_FILTROS: ReadonlyArray<OpcaoFiltroRapido<StatusFiltro>> = [
+  { valor: "todos", label: "Todos" },
+  ...STATUS_RELACIONAMENTO_VALUES.map((v) => ({ valor: v, label: ROTULO_FUNIL[v] })),
 ];
+
+/** Entrada da tela só na 1ª visita da sessão: funil (0 ms) e o resto (120 ms), ≤ 340 ms. */
+const ENTRADA = "transition-[opacity,translate] duration-[220ms] ease-out motion-reduce:transition-none";
 
 export function LeadsLista() {
   const [leads, setLeads] = useState<LeadComInteresses[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const vivo = useRef(true);
+  const primeiraVisita = usePrimeiraVisita("leads");
 
   const [statusFiltro, setStatusFiltro] = useState<StatusFiltro>("todos");
   const [busca, setBusca] = useState("");
   const [soComWhatsapp, setSoComWhatsapp] = useState(false);
   const [ordenacao, setOrdenacao] = useState<Ordenacao>("recente");
 
-  useEffect(() => {
-    let vivo = true;
-    (async () => {
-      try {
-        const lista = await listLeads();
-        if (!vivo) return;
+  // A carga é assíncrona: o estado só muda no retorno, e nunca depois de desmontar (`vivo`).
+  const carregar = useCallback(() => {
+    listLeads().then(
+      (lista) => {
+        if (!vivo.current) return;
         setLeads(lista);
-      } catch (e) {
-        if (!vivo) return;
-        setErro(e instanceof Error ? e.message : String(e));
-      } finally {
-        if (vivo) setCarregando(false);
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
+        setErro(null);
+        setCarregando(false);
+      },
+      (e: unknown) => {
+        if (!vivo.current) return;
+        setErro(mensagemDeErro(e));
+        setCarregando(false);
+      },
+    );
   }, []);
 
-  const kpis = useMemo(() => contarComStatusRelacionamento(leads), [leads]);
+  useEffect(() => {
+    vivo.current = true;
+    carregar();
+    return () => {
+      vivo.current = false;
+    };
+  }, [carregar]);
+
+  /** Erro de carga: volta ao esqueleto e busca de novo, sem recarregar a página. */
+  function tentarDeNovo() {
+    setErro(null);
+    setCarregando(true);
+    carregar();
+  }
+
+  const funil = useMemo(() => montarFunilLeads(leads), [leads]);
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -101,10 +123,17 @@ export function LeadsLista() {
     setSoComWhatsapp(false);
   }
 
+  // Troca de status otimista. Duas trocas seguidas no mesmo lead: só a resposta da ÚLTIMA vale
+  // (uma resposta atrasada da 1ª não sobrescreve a 2ª, nem o erro dela desfaz a 2ª).
+  const ultimaTroca = useRef(new Map<number, number>());
+
   const handlePatch = useCallback(
     async (id: number, patch: LeadPatch) => {
       const anterior = leads.find((l) => l.id === id);
       if (!anterior) return;
+      const seq = (ultimaTroca.current.get(id) ?? 0) + 1;
+      ultimaTroca.current.set(id, seq);
+      const valeAinda = () => ultimaTroca.current.get(id) === seq;
       setLeads((prev) =>
         prev.map((l) =>
           l.id === id
@@ -119,236 +148,321 @@ export function LeadsLista() {
       );
       try {
         const atualizado = await updateLead(id, patch);
+        if (!valeAinda()) return;
         setLeads((prev) =>
           prev.map((l) => (l.id === id ? { ...l, ...atualizado } : l)),
         );
+        showSuccessToast(`${anterior.nome}: ${STATUS_RELACIONAMENTO_LABEL[atualizado.status_relacionamento]}`);
       } catch (e) {
-        setLeads((prev) => prev.map((l) => (l.id === id ? anterior : l)));
-        showErrorToast(`Erro ao salvar: ${e instanceof Error ? e.message : String(e)}`);
+        if (valeAinda()) {
+          setLeads((prev) =>
+            prev.map((l) => (l.id === id ? { ...l, status_relacionamento: anterior.status_relacionamento } : l)),
+          );
+        }
+        showErrorToast(`Erro ao salvar: ${mensagemDeErro(e)}`);
       }
     },
     [leads],
   );
 
-  if (carregando) {
+  // Regra do PR 0: erro tem precedência sobre vazio (falha de carga nunca vira "Nenhum lead").
+  const estado = estadoDaLista({
+    carregando,
+    erro,
+    total: leads.length,
+    totalFiltrado: filtrados.length,
+    temDadosAnteriores: false,
+  });
+
+  if (estado === "carregando") return <LeadsCarregando />;
+
+  if (estado === "erro" || estado === "erro-com-dados") {
     return (
-      <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando leads…
+      <div
+        role="alert"
+        className="grid justify-items-center gap-2.5 rounded-superficie border border-line bg-[var(--bg-surface)] px-6 py-14 text-center"
+      >
+        <h2 className="text-lg font-bold text-neg">Erro: não foi possível carregar os leads</h2>
+        <p className="max-w-[50ch] text-[var(--text-muted)]">Os leads continuam salvos; nada foi apagado.</p>
+        <p className="max-w-[60ch] text-apoio text-[var(--text-muted)]">Detalhe: {erro}</p>
+        <Botao variante="primario" className="mt-1.5" onClick={tentarDeNovo}>
+          Tentar de novo
+        </Botao>
       </div>
     );
   }
 
-  if (erro) {
-    return <p className="text-sm text-red-700 dark:text-red-400">Erro: {erro}</p>;
+  if (estado === "vazio") {
+    return (
+      <div className="grid justify-items-center gap-2.5 rounded-superficie border border-line bg-[var(--bg-surface)] px-6 py-14 text-center">
+        <Users aria-hidden="true" className="size-[34px] text-[var(--text-muted)]" />
+        <h2 className="text-lg font-bold text-[var(--text-strong)]">Nenhum lead ainda</h2>
+        <p className="max-w-[50ch] text-[var(--text-muted)]">
+          Nenhum lead ainda. Importe interessados de um repasse pra começar.
+        </p>
+        <Link href="/repasses" className={cn(botaoClasses({ variante: "primario" }), "mt-1.5")}>
+          Abrir Repasses
+        </Link>
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-5">
-      {/* KPIs do funil */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <KpiFunil label="Novos" value={kpis.novo} tone="info" />
-        <KpiFunil label="Contatados" value={kpis.contatado} tone="neutro" />
-        <KpiFunil label="Responderam" value={kpis.respondeu} tone="info" />
-        <KpiFunil label="Negociando" value={kpis.negociando} tone="warn" />
-        <KpiFunil label="Fecharam" value={kpis.fechou} tone="good" />
-        <KpiFunil label="Perdidos" value={kpis.perdido} tone="bad" />
+    <div>
+      <div className={cn(ENTRADA, primeiraVisita && "starting:translate-y-1.5 starting:opacity-0")}>
+        <FunilLeads
+          funil={funil}
+          filtro={statusFiltro}
+          onEtapa={(st) => setStatusFiltro((atual) => alternarFiltroEtapa(atual, st))}
+        />
       </div>
 
-      {/* Filtros */}
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4">
-        <div className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-          <Filter className="h-3 w-3" /> Filtros:
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_FILTROS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setStatusFiltro(opt.value)}
-              className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition",
-                statusFiltro === opt.value
-                  ? "border-[var(--brand-600)] bg-[var(--brand-50)] text-[var(--brand-900)] dark:bg-[var(--brand-900)]/30 dark:text-[var(--brand-100)]"
-                  : "border-[var(--border-base)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-muted)]",
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        <label className="relative inline-flex items-center">
-          <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar nome, e-mail, telefone…"
-            aria-label="Buscar lead"
-            className="w-56 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-1 pl-7 pr-2 text-xs focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </label>
-
-        <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-body)]">
-          <input
-            type="checkbox"
-            checked={soComWhatsapp}
-            onChange={(e) => setSoComWhatsapp(e.target.checked)}
-          />
-          Só com WhatsApp
-        </label>
-
-        <label className="inline-flex items-center gap-1.5 text-xs">
-          <span className="text-[var(--text-muted)]">Ordenar:</span>
-          <select
-            value={ordenacao}
-            onChange={(e) => setOrdenacao(e.target.value as Ordenacao)}
-            className="rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1 text-xs"
-          >
-            <option value="recente">Mais recentes</option>
-            <option value="interesses">Mais carros de interesse</option>
-          </select>
-        </label>
-
-        <button
-          type="button"
-          onClick={limparFiltros}
-          disabled={filtrosAtivos === 0}
-          className={cn(
-            "ml-auto inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition",
-            filtrosAtivos > 0
-              ? "border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-              : "cursor-not-allowed border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-subtle)] opacity-60",
-          )}
-          aria-label="Limpar todos os filtros"
+      <div className={cn("mt-4", ENTRADA, "delay-[120ms]", primeiraVisita && "starting:opacity-0")}>
+        {/* Filtros */}
+        <section
+          aria-label="Filtros dos leads"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-superficie border border-line bg-[var(--bg-surface)] px-4 py-3.5"
         >
-          <FilterX className="h-3 w-3" />
-          Limpar filtros
-          {filtrosAtivos > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
-              {filtrosAtivos}
-            </span>
-          )}
-        </button>
-      </div>
+          <span className="inline-flex items-center gap-1.5 text-apoio font-semibold text-[var(--text-muted)]">
+            <Filter aria-hidden="true" className="size-3.5" /> Filtros:
+          </span>
 
-      {/* Tabela */}
-      {filtrados.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[var(--border-base)] p-12 text-center">
-          <Users className="mx-auto h-8 w-8 text-[var(--text-subtle)]" />
-          <p className="mt-2 text-sm text-[var(--text-muted)]">
-            {leads.length === 0
-              ? "Nenhum lead ainda. Importe interessados de um repasse pra começar."
-              : "Nenhum lead com esses filtros."}
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-[var(--border-soft)]">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              <tr>
-                <Th>Nome</Th>
-                <Th>Cidade/UF</Th>
-                <Th>WhatsApp</Th>
-                <Th className="text-right">Carros</Th>
-                <Th>Relacionamento</Th>
-                <Th>Último contato</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtrados.map((l) => (
-                <tr
-                  key={l.id}
-                  className="border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--bg-muted)]"
-                >
-                  <Td>
-                    <Link
-                      href={`/leads/${l.id}`}
-                      className="font-medium text-[var(--text-strong)] hover:text-[var(--brand-700)] hover:underline"
-                    >
-                      {l.nome}
-                    </Link>
-                    {l.email && (
-                      <div className="text-[11px] text-[var(--text-muted)]">{l.email}</div>
-                    )}
-                  </Td>
-                  <Td className="text-xs text-[var(--text-muted)]">{l.cidade_uf ?? "—"}</Td>
-                  <Td className="font-mono text-xs">
-                    {l.telefone_whatsapp ?? (
-                      <span className="text-amber-700 dark:text-amber-400">—</span>
-                    )}
-                  </Td>
-                  <Td className="text-right tabular-nums">{l.qtd_interesses}</Td>
-                  <Td>
-                    <StatusSelect
-                      value={l.status_relacionamento}
-                      onChange={(v) => void handlePatch(l.id, { status_relacionamento: v })}
-                      nome={l.nome}
-                    />
-                  </Td>
-                  <Td className="text-xs text-[var(--text-muted)]">
-                    {formatDataBR(l.atualizado_em)}
-                  </Td>
+          <FiltroRapido
+            opcoes={STATUS_FILTROS}
+            valor={statusFiltro}
+            onChange={setStatusFiltro}
+            ariaLabel="Relacionamento"
+          />
+
+          <label className="relative min-w-0 flex-[1_1_220px] sm:max-w-[280px]">
+            <span className="sr-only">Buscar lead</span>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="search"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar nome, e-mail, telefone…"
+              autoComplete="off"
+              className="min-h-9 w-full rounded-controle border border-line2 bg-[var(--bg-surface)] pl-9 pr-3 text-corpo text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            />
+          </label>
+
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-[13.5px] text-[var(--text-strong)]">
+            <input
+              type="checkbox"
+              checked={soComWhatsapp}
+              onChange={(e) => setSoComWhatsapp(e.target.checked)}
+              className="m-0 size-[17px] accent-accfill"
+            />
+            Só com WhatsApp
+          </label>
+
+          <label className="inline-flex items-center gap-2 text-apoio text-[var(--text-muted)]">
+            Ordenar:
+            <SelectBase
+              value={ordenacao}
+              onChange={(e) => setOrdenacao(e.target.value as Ordenacao)}
+            >
+              <option value="recente">Mais recentes</option>
+              <option value="interesses">Mais carros de interesse</option>
+            </SelectBase>
+          </label>
+
+          <Botao
+            tamanho="sm"
+            onClick={limparFiltros}
+            disabled={filtrosAtivos === 0}
+            aria-label="Limpar todos os filtros"
+            title={
+              filtrosAtivos > 0
+                ? `Limpar ${filtrosAtivos} filtro${filtrosAtivos > 1 ? "s" : ""} ativo${filtrosAtivos > 1 ? "s" : ""}`
+                : "Nenhum filtro ativo"
+            }
+            className={cn(
+              "ml-auto",
+              filtrosAtivos > 0 &&
+                "border-[color-mix(in_srgb,var(--neg)_45%,transparent)] bg-negbg text-neg hover:not-disabled:bg-[color-mix(in_srgb,var(--neg)_20%,transparent)]",
+            )}
+          >
+            <FilterX aria-hidden="true" />
+            Limpar filtros
+            {filtrosAtivos > 0 && (
+              <span className="min-w-5 rounded-[9px] bg-neg px-1.5 text-center text-[11.5px] font-extrabold leading-[18px] text-[var(--bg-surface)]">
+                {filtrosAtivos}
+              </span>
+            )}
+          </Botao>
+        </section>
+
+        <p className="mb-2.5 mt-3.5 flex flex-wrap items-center gap-1.5 text-corpo text-[var(--text-strong)]" aria-live="polite">
+          {filtrosAtivos > 0 ? (
+            <>
+              Mostrando <b>{filtrados.length.toLocaleString("pt-BR")}</b> de{" "}
+              <b>{leads.length.toLocaleString("pt-BR")}</b> leads
+              <button
+                type="button"
+                onClick={limparFiltros}
+                className="min-h-7 px-1 font-semibold text-acc underline underline-offset-[3px]"
+              >
+                Limpar filtros
+              </button>
+            </>
+          ) : (
+            <>
+              <b>{leads.length.toLocaleString("pt-BR")}</b> leads no total
+            </>
+          )}
+        </p>
+
+        {/* Tabela */}
+        <div className="overflow-hidden rounded-superficie border border-line bg-[var(--bg-surface)]">
+          {estado === "vazio-filtro" ? (
+            <div className="grid justify-items-center gap-2.5 px-6 py-14 text-center">
+              <Users aria-hidden="true" className="size-[30px] text-[var(--text-muted)]" />
+              <p className="text-[var(--text-muted)]">Nenhum lead com esses filtros.</p>
+              <Botao className="mt-1.5" onClick={limparFiltros}>
+                Limpar filtros
+              </Botao>
+            </div>
+          ) : (
+            <Tabela rotulo="Leads" className={TABELA_LEADS}>
+              <thead>
+                <tr>
+                  <Th>Nome</Th>
+                  <Th>Cidade/UF</Th>
+                  <Th>WhatsApp</Th>
+                  <Th alinhar="direita">Carros</Th>
+                  <Th>Relacionamento</Th>
+                  <Th>Último contato</Th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filtrados.map((l) => (
+                  <tr key={l.id} className="hover:[&_td]:bg-hov">
+                    <Td className="min-w-0">
+                      <Link
+                        href={`/leads/${l.id}`}
+                        className="font-semibold text-[var(--text-strong)] no-underline hover:text-acc hover:underline hover:underline-offset-[3px]"
+                      >
+                        {l.nome}
+                      </Link>
+                      {l.email && (
+                        <span className="block truncate text-[12.5px] text-[var(--text-muted)]">{l.email}</span>
+                      )}
+                    </Td>
+                    <Td className="text-apoio text-[var(--text-muted)]">{l.cidade_uf ?? "—"}</Td>
+                    <Td className="whitespace-nowrap! font-mono text-apoio max-md:text-[var(--text-muted)]">
+                      {l.telefone_whatsapp ?? (
+                        <span className="font-bold text-warn" title="Sem WhatsApp">
+                          —
+                        </span>
+                      )}
+                    </Td>
+                    <Td
+                      alinhar="direita"
+                      className="font-semibold"
+                      title={`${l.qtd_interesses} carro${l.qtd_interesses === 1 ? "" : "s"} de interesse`}
+                    >
+                      {l.qtd_interesses}
+                    </Td>
+                    <Td className="max-md:col-span-full">
+                      <StatusSelect
+                        value={l.status_relacionamento}
+                        onChange={(v) => void handlePatch(l.id, { status_relacionamento: v })}
+                        nome={l.nome}
+                      />
+                    </Td>
+                    <Td className="text-apoio text-[var(--text-muted)]">{formatDataBR(l.atualizado_em)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Tabela>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
+
+/**
+ * Tabela dos Leads (`.lt` do protótipo): linhas de 56 px com quebra de texto; a partir de
+ * 768 px, layout fixo com as larguras do protótipo (27/16/17/9/17/14%) para "Relacionamento"
+ * e "Último contato" não serem cortados. Abaixo disso, cada lead vira um cartão de 2 colunas.
+ */
+// O cartão é só de tela: no papel (A4 com margem ≈ 680 px, abaixo de 768) continua tabela com
+// cabeçalho, como antes da repaginada.
+const TABELA_LEADS = cn(
+  "[&_td]:h-14 [&_td]:whitespace-normal",
+  "md:table-fixed md:[&_th:nth-child(1)]:w-[27%] md:[&_th:nth-child(2)]:w-[16%] md:[&_th:nth-child(3)]:w-[17%]",
+  "md:[&_th:nth-child(4)]:w-[9%] md:[&_th:nth-child(5)]:w-[17%] md:[&_th:nth-child(6)]:w-[14%]",
+  "max-md:not-print:block max-md:not-print:[&_thead]:hidden max-md:not-print:[&_tbody]:block",
+  "max-md:not-print:[&_tr]:grid max-md:not-print:[&_tr]:grid-cols-[minmax(0,1fr)_auto] max-md:not-print:[&_tr]:gap-x-3 max-md:not-print:[&_tr]:gap-y-1.5",
+  "max-md:not-print:[&_tr]:border-b max-md:not-print:[&_tr]:border-line max-md:not-print:[&_tr]:px-3.5 max-md:not-print:[&_tr]:py-3 max-md:not-print:[&_tbody_tr:last-child]:border-b-0",
+  "max-md:not-print:[&_td]:block max-md:not-print:[&_td]:h-auto max-md:not-print:[&_td]:border-0 max-md:not-print:[&_td]:p-0!",
+);
 
 // ─── Subcomponentes ───────────────────────────────────────────────────────────
 
-function KpiFunil({
-  label,
-  value,
-  tone = "neutro",
-}: {
-  label: string;
-  value: number;
-  tone?: "neutro" | "good" | "warn" | "bad" | "info";
-}) {
-  const toneClass =
-    tone === "good"
-      ? "text-emerald-700 dark:text-emerald-400"
-      : tone === "warn"
-        ? "text-amber-700 dark:text-amber-400"
-        : tone === "bad"
-          ? "text-red-700 dark:text-red-400"
-          : tone === "info"
-            ? "text-blue-700 dark:text-blue-400"
-            : "text-[var(--text-body)]";
+function LeadsCarregando() {
   return (
-    <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        {label}
-      </p>
-      <p className={cn("mt-1 text-xl font-bold tabular-nums", toneClass)}>{value}</p>
+    <div aria-busy="true">
+      <p role="status" className="mb-3 text-[var(--text-muted)]">Carregando leads…</p>
+      <div aria-hidden="true" className="mb-4 flex rounded-superficie border border-line bg-[var(--bg-surface)] p-1.5">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="grid flex-[1_0_112px] gap-2 px-3.5 py-3">
+            <Esqueleto className="w-[70px]" />
+            <Esqueleto className="h-[22px] w-10" />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+        {Array.from({ length: 7 }, (_, i) => (
+          <div
+            key={i}
+            className="grid h-14 grid-cols-[1.6fr_1fr_1fr_.5fr_1fr_1fr] items-center gap-5 border-b border-line px-4 last:border-b-0"
+          >
+            <Esqueleto />
+            <Esqueleto className="w-[70%]" />
+            <Esqueleto className="w-[80%]" />
+            <Esqueleto className="w-[30%]" />
+            <Esqueleto className="w-[70%]" />
+            <Esqueleto className="w-[60%]" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-const SELECT_BASE =
-  "w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--text-body)] focus:border-[var(--brand-500)] focus:outline-none";
+function Esqueleto({ className }: { className?: string }) {
+  return (
+    <span className={cn("block h-3 rounded-md bg-line animate-pulse motion-reduce:animate-none", className)} />
+  );
+}
 
-function corStatus(s: StatusRelacionamento): string {
-  switch (s) {
-    case "novo":
-      return "bg-blue-50 dark:bg-blue-950/30";
-    case "contatado":
-      return "bg-[var(--bg-muted)]";
-    case "respondeu":
-      return "bg-blue-50 dark:bg-blue-950/30";
-    case "negociando":
-      return "bg-amber-50 dark:bg-amber-950/30";
-    case "fechou":
-      return "bg-emerald-50 dark:bg-emerald-950/30";
-    case "perdido":
-      return "bg-red-50 dark:bg-red-950/30";
-  }
+/** Select no estilo `.sel.sm` do protótipo (seta própria, sem a do sistema). */
+function SelectBase({
+  className,
+  children,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={cn("relative inline-flex", className)}>
+      <select
+        {...props}
+        className="min-h-[34px] w-full appearance-none rounded-controle border border-line2 bg-[var(--bg-surface)] pl-3 pr-8 text-apoio font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+      >
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-muted)]"
+      />
+    </span>
+  );
 }
 
 function StatusSelect({
@@ -361,9 +475,9 @@ function StatusSelect({
   nome: string;
 }) {
   return (
-    <select
+    <SelectBase
       aria-label={`Relacionamento de ${nome}`}
-      className={cn(SELECT_BASE, "min-w-[130px]", corStatus(value))}
+      className="w-full max-w-[150px] max-md:max-w-none"
       value={value}
       onChange={(e) => onChange(e.target.value as StatusRelacionamento)}
     >
@@ -372,16 +486,8 @@ function StatusSelect({
           {STATUS_RELACIONAMENTO_LABEL[v]}
         </option>
       ))}
-    </select>
+    </SelectBase>
   );
-}
-
-function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <th className={cn("px-3 py-2 text-left", className)}>{children}</th>;
-}
-
-function Td({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <td className={cn("px-3 py-2", className)}>{children}</td>;
 }
 
 /** ISO timestamp → DD/MM/YYYY. */

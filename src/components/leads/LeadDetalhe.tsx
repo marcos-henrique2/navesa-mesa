@@ -59,6 +59,8 @@ import {
 } from "@/lib/leads/contato";
 import { gerarMensagemLead } from "@/lib/repasses/gerar-mensagem-lead";
 import { cn } from "@/lib/utils";
+import { Botao, botaoClasses } from "@/components/ui/Botao";
+import { StatusChip } from "@/components/ui/StatusChip";
 import { formatarDataBR, hojeLocal } from "@/lib/utils/data-local";
 import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
 import { MensagemLeadModal } from "@/components/repasses/MensagemLeadModal";
@@ -318,7 +320,11 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
   }
 
   if (erro || !lead) {
-    return <p className="text-sm text-red-700 dark:text-red-400">Erro: {erro ?? "lead ausente"}</p>;
+    return (
+      <p role="alert" className="text-corpo text-neg">
+        Erro: {erro ?? "lead ausente"}
+      </p>
+    );
   }
 
   return (
@@ -326,29 +332,29 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
       {/* Voltar */}
       <Link
         href="/leads"
-        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
+        className={botaoClasses({ tamanho: "sm" })}
       >
-        <ArrowLeft className="h-3.5 w-3.5" /> Leads
+        <ArrowLeft aria-hidden="true" /> Leads
       </Link>
 
       {/* Bloco de contato */}
-      <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
+      <div className="rounded-superficie border border-line bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-[var(--text-strong)]">{lead.nome}</h2>
-            <div className="mt-1 space-y-0.5 text-sm text-[var(--text-muted)]">
+            <div className="mt-1 space-y-0.5 text-corpo text-[var(--text-muted)]">
               <p>{lead.cidade_uf ?? "—"}</p>
-              <p className="font-mono text-xs">
+              <p className="font-mono text-apoio">
                 {lead.telefone_whatsapp ?? (
-                  <span className="text-amber-700 dark:text-amber-400">sem WhatsApp</span>
+                  <span className="font-bold text-warn">sem WhatsApp</span>
                 )}
               </p>
-              <p className="text-xs">{lead.email ?? "—"}</p>
+              <p className="text-apoio">{lead.email ?? "—"}</p>
             </div>
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <label className="text-rotulo font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Relacionamento
             </label>
             <RelacionamentoSelect
@@ -360,7 +366,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
 
         {/* Observação */}
         <div className="mt-4">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <label className="text-rotulo font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
             Observação
           </label>
           <ObservacaoInput
@@ -372,24 +378,20 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
 
       {/* Carros de interesse */}
       <div className="flex items-center justify-between">
-        <h3 className="text-base font-bold text-[var(--text-strong)]">
+        <h3 className="text-secao font-bold text-[var(--text-strong)]">
           Carros de interesse{" "}
-          <span className="text-sm font-normal text-[var(--text-muted)]">
+          <span className="text-apoio font-normal text-[var(--text-muted)]">
             ({interesses.length})
           </span>
         </h3>
-        <button
-          type="button"
-          onClick={() => setOferecerOpen(true)}
-          className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-sm font-medium text-white hover:bg-[var(--brand-800)]"
-        >
-          <PlusCircle className="h-4 w-4" /> Oferecer carro
-        </button>
+        <Botao variante="primario" tamanho="sm" onClick={() => setOferecerOpen(true)}>
+          <PlusCircle aria-hidden="true" /> Oferecer carro
+        </Botao>
       </div>
 
       {interesses.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[var(--border-base)] p-10 text-center">
-          <p className="text-sm text-[var(--text-muted)]">
+        <div className="rounded-superficie border border-dashed border-line2 p-10 text-center">
+          <p className="text-corpo text-[var(--text-muted)]">
             Nenhum carro de interesse ainda. Clique em “Oferecer carro” pra apresentar um.
           </p>
         </div>
@@ -398,7 +400,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
           {interesses.map((i) => (
             <li
               key={i.id}
-              className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4"
+              className="rounded-superficie border border-line bg-[var(--bg-surface)] p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -408,7 +410,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
                     {ehInteresseOrfao(i) && <BadgeCarroRemovido />}
                   </div>
                   <p className="mt-1.5 font-medium text-[var(--text-strong)]">{i.modelo_snapshot}</p>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  <p className="mt-0.5 text-rotulo text-[var(--text-muted)]">
                     <RefCarro interesse={i} />
                     {i.origem === "visualizou" && ` · ${i.qtd_visualizacoes} visualização(ões)`}
                   </p>
@@ -429,18 +431,24 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
                           ? "Abrir WhatsApp com mensagem pronta"
                           : "Sem celular pra WhatsApp"
                       }
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                      className={cn(
+                        botaoClasses({ tamanho: "xs" }),
+                        "border-[color-mix(in_srgb,var(--pos)_45%,transparent)] bg-posbg text-pos hover:not-disabled:bg-[color-mix(in_srgb,var(--pos)_22%,transparent)]",
+                      )}
                     >
-                      <MessageCircle className="h-3 w-3" /> WhatsApp
+                      <MessageCircle aria-hidden="true" /> WhatsApp
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleRemover(i.id)}
                       title="Remover interesse"
                       aria-label={`Remover ${i.modelo_snapshot}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-red-50 px-1.5 py-0.5 text-[11px] font-medium text-red-800 hover:bg-red-100 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                      className={cn(
+                        botaoClasses({ tamanho: "xs" }),
+                        "border-[color-mix(in_srgb,var(--neg)_45%,transparent)] bg-negbg text-neg hover:not-disabled:bg-[color-mix(in_srgb,var(--neg)_20%,transparent)]",
+                      )}
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -476,15 +484,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
 // ─── Subcomponentes ───────────────────────────────────────────────────────────
 
 function OrigemBadge({ origem }: { origem: Origem }) {
-  const cor =
-    origem === "oferta"
-      ? "bg-violet-100 text-violet-800 dark:bg-violet-950/40 dark:text-violet-300"
-      : "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300";
-  return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", cor)}>
-      {ORIGEM_BADGE[origem]}
-    </span>
-  );
+  return <StatusChip tom={origem === "oferta" ? "info" : "neutro"}>{ORIGEM_BADGE[origem]}</StatusChip>;
 }
 
 /**
@@ -495,11 +495,8 @@ function OrigemBadge({ origem }: { origem: Origem }) {
  */
 function BadgeCarroRemovido() {
   return (
-    <span
-      className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-      title={motivoAcaoIndisponivel({ tipo_carro: "repasse", repasse_id: null, chassi: null }) ?? ""}
-    >
-      {LABEL_CARRO_REMOVIDO}
+    <span title={motivoAcaoIndisponivel({ tipo_carro: "repasse", repasse_id: null, chassi: null }) ?? ""}>
+      <StatusChip tom="aviso">{LABEL_CARRO_REMOVIDO}</StatusChip>
     </span>
   );
 }
@@ -514,7 +511,7 @@ function RefCarro({ interesse }: { interesse: LeadInteresse }) {
   switch (ref.tipo) {
     case "repasse":
       return (
-        <Link href={`/repasses/${ref.repasseId}/interessados`} className="hover:underline">
+        <Link href={`/repasses/${ref.repasseId}/interessados`} className="text-acc hover:underline">
           Repasse #{ref.repasseId}
         </Link>
       );
@@ -523,7 +520,7 @@ function RefCarro({ interesse }: { interesse: LeadInteresse }) {
     case "removido":
       return (
         <span
-          className="italic text-amber-700 dark:text-amber-400"
+          className="italic text-warn"
           title={motivoAcaoIndisponivel(interesse) ?? ""}
         >
           Repasse removido — sem página pra abrir
@@ -535,32 +532,12 @@ function RefCarro({ interesse }: { interesse: LeadInteresse }) {
 }
 
 function TipoBadge({ tipo }: { tipo: TipoCarro }) {
-  return (
-    <span className="inline-flex items-center rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
-      {TIPO_CARRO_LABEL[tipo]}
-    </span>
-  );
+  return <StatusChip tom="neutro">{TIPO_CARRO_LABEL[tipo]}</StatusChip>;
 }
 
+/** Select no estilo `.sel.sm` do protótipo: neutro (a situação está no texto, não na cor). */
 const SELECT_BASE =
-  "w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] text-[var(--text-body)] focus:border-[var(--brand-500)] focus:outline-none";
-
-function corStatus(s: StatusFollowup): string {
-  switch (s) {
-    case "novo":
-      return "bg-blue-50 dark:bg-blue-950/30";
-    case "contatado":
-      return "bg-[var(--bg-muted)]";
-    case "respondeu":
-      return "bg-blue-50 dark:bg-blue-950/30";
-    case "negociando":
-      return "bg-amber-50 dark:bg-amber-950/30";
-    case "fechou":
-      return "bg-emerald-50 dark:bg-emerald-950/30";
-    case "perdido":
-      return "bg-red-50 dark:bg-red-950/30";
-  }
-}
+  "min-h-[34px] w-full rounded-controle border border-line2 bg-[var(--bg-surface)] px-2.5 text-apoio font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc";
 
 function StatusFollowupSelect({
   value,
@@ -572,7 +549,7 @@ function StatusFollowupSelect({
   return (
     <select
       aria-label="Status do follow-up"
-      className={cn(SELECT_BASE, "min-w-[120px]", corStatus(value))}
+      className={cn(SELECT_BASE, "min-w-[120px]")}
       value={value}
       onChange={(e) => onChange(e.target.value as StatusFollowup)}
     >
@@ -595,7 +572,7 @@ function RelacionamentoSelect({
   return (
     <select
       aria-label="Status do relacionamento"
-      className={cn(SELECT_BASE, "min-w-[140px]", corStatus(value))}
+      className={cn(SELECT_BASE, "min-w-[140px]")}
       value={value}
       onChange={(e) => onChange(e.target.value as StatusRelacionamento)}
     >
@@ -633,7 +610,7 @@ function ObservacaoInput({
       type="text"
       aria-label="Observação do lead"
       placeholder="Anotação livre sobre o lead…"
-      className="mt-1 w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-body)] focus:border-[var(--brand-500)] focus:outline-none"
+      className="mt-1 min-h-9 w-full rounded-controle border border-line2 bg-[var(--bg-surface)] px-3 text-corpo text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
