@@ -134,7 +134,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
   const temFiltro = filtrosAtivos > 0;
 
   return (
-    <div className="space-y-3 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4">
+    <div className="space-y-3 rounded-superficie border border-line bg-[var(--bg-surface)] p-4">
       {/* Essenciais: sempre visíveis */}
       <div className="flex flex-wrap items-center gap-3">
         <Select

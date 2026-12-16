@@ -31,6 +31,8 @@ export function Kpi({
   ativo,
   onClick,
   dica,
+  semAnelProprio = false,
+  controla,
   className,
 }: {
   rotulo: ReactNode;
@@ -46,6 +48,10 @@ export function Kpi({
   onClick?: () => void;
   /** Explicação do número (title do card). */
   dica?: string;
+  /** O destaque do ativo vem de fora (anel deslizante do Estoque): não pinta o contorno. */
+  semAnelProprio?: boolean;
+  /** id do conteúdo que o card filtra (aria-controls). */
+  controla?: string;
   className?: string;
 }) {
   const conteudo = (
@@ -71,7 +77,7 @@ export function Kpi({
   const classe = cn(
     "relative block rounded-superficie border border-line bg-[var(--bg-surface)] px-5 py-[18px] text-left max-md:p-3.5",
     tom && "border-l-4 border-l-[var(--kpi-cor)]",
-    ativo && "shadow-[inset_0_0_0_1.5px_var(--kpi-cor,var(--acc))]",
+    ativo && !semAnelProprio && "shadow-[inset_0_0_0_1.5px_var(--kpi-cor,var(--acc))]",
     className,
   );
   const estilo = tom ? ({ "--kpi-cor": COR_TOM[tom] } as CSSProperties) : undefined;
@@ -82,11 +88,13 @@ export function Kpi({
         type="button"
         onClick={onClick}
         aria-pressed={ativo ?? false}
+        aria-controls={controla}
         title={dica}
         style={estilo}
         className={cn(
           classe,
           "w-full transition-[box-shadow,background-color] duration-150 ease-out hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc",
+          className,
         )}
       >
         {conteudo}

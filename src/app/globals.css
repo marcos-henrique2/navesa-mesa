@@ -301,8 +301,27 @@ body {
       opacity 120ms var(--ease);
   }
   .indicador-deslizante[data-seco] { transition: none; }
+
+  /* Estoque: UM anel que desliza entre os cards de total (`.kring` do protótipo, 220 ms --io).
+     A cor vem do card ativo (style="color: …"). Fica por cima dos cards, sem pegar clique. */
+  .kring {
+    z-index: 2;
+    border-radius: var(--r2);
+    box-shadow:
+      inset 0 0 0 1.5px currentColor,
+      0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
+    transition:
+      transform 220ms var(--io),
+      width 220ms var(--io),
+      height 220ms var(--io),
+      color 220ms var(--io),
+      opacity 120ms var(--ease);
+  }
+  .kring[data-seco] { transition: none; }
+
   @media (prefers-reduced-motion: reduce) {
-    .indicador-deslizante { transition: none; }
+    .indicador-deslizante,
+    .kring { transition: none; }
   }
 }
 
