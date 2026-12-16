@@ -14,7 +14,8 @@ export { vendaToRow as toRow };
 /** Lista TODAS as vendas (paginando). */
 export async function listVendas(): Promise<VendaParsed[]> {
   const sb = getSupabase();
-  const rows = await selectAll<VendaRow>(sb, "vendas", { orderBy: "data_venda" });
+  // data_venda repete (vários carros no mesmo dia): `id` desempata pra paginação estável.
+  const rows = await selectAll<VendaRow>(sb, "vendas", { orderBy: "data_venda", desempate: "id" });
   return rows.map(fromRow);
 }
 
