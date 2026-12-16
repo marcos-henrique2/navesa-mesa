@@ -186,25 +186,25 @@ export function FipeBatchRunner() {
     const emRevisao = batch.erros.filter((e) => e.motivo === "revisao-recomendada").length;
     const cobertura = batch.totalVeiculos > 0 ? (totalComFipe / batch.totalVeiculos) * 100 : 0;
     return (
-      <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)]">
+      <div className="rounded-superficie border border-line bg-[var(--bg-surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-pos" aria-hidden="true" />
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-strong)]">
                 FIPE buscada · {formatInt(totalComFipe)} de {formatInt(batch.totalVeiculos)} carros ({cobertura.toFixed(0)}%)
               </h3>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                 Última busca: {idadeLabel} · {formatInt(batch.totalGrupos)} grupos consultados
-                {erros > 0 && <span className="text-amber-700"> · {erros} sem match</span>}
+                {erros > 0 && <span className="text-[var(--warn)]"> · {erros} sem match</span>}
                 {totalNaoConfirmados > 0 && (
-                  <span className="text-amber-700">
+                  <span className="text-[var(--warn)]">
                     {" "}
                     · {formatInt(totalNaoConfirmados)} não confirmada{totalNaoConfirmados === 1 ? "" : "s"}
                   </span>
                 )}
                 {emRevisao > 0 && (
-                  <span className="text-amber-700">
+                  <span className="text-[var(--warn)]">
                     {" "}
                     · {formatInt(emRevisao)} aguardando conferência (FIPE bem acima do custo)
                   </span>
@@ -215,7 +215,7 @@ export function FipeBatchRunner() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => rodar()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-body)] transition hover:bg-[var(--bg-muted)]"
+              className="inline-flex items-center gap-1.5 rounded-controle border border-line2 bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-strong)] transition-colors hover:bg-surf2"
             >
               <RefreshCw className="h-3 w-3" /> Atualizar
             </button>

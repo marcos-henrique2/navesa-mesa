@@ -29,7 +29,7 @@ import { FipeBatchRunner } from "./FipeBatchRunner";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { ExportDropdown } from "./ui/ExportDropdown";
 import { useExcelConsolidado } from "./veiculos/useExcelConsolidado";
-import { useVeiculosTable, type FiltrosPrioridade } from "./veiculos/useVeiculosTable";
+import { useVeiculosTable, type FiltrosPrioridade, type StatusFiltro } from "./veiculos/useVeiculosTable";
 import { FiltrosVeiculos } from "./veiculos/FiltrosVeiculos";
 import { VeiculoCardMobile } from "./veiculos/VeiculoCardMobile";
 import { BulkMarcarRepasseModal } from "./repasses/BulkMarcarRepasseModal";
@@ -38,6 +38,11 @@ import { GerarRodadaModal } from "./mesa/GerarRodadaModal";
 import { filtroSalvoDaTela } from "@/lib/relatorios/filtro-salvo";
 import { particionarParaBulkSubir } from "@/lib/repasses/bulk";
 import { showInfoToast, showSuccessToast } from "./ui/Toast";
+import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
+import { EstoqueKpis, EstoqueKpisAnterior } from "@/components/veiculos/EstoqueKpis";
+import { useLayoutEstoque } from "@/components/veiculos/useLayoutEstoque";
+
+const ID_TABELA = "estoque-tabela";
 
 function ehPreparacao(v: VeiculoParsed): boolean {
   return classificarPatio(v.patio) === "preparacao";
@@ -63,6 +68,9 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   // Só a busca mais recente vale (fechar/reabrir o modal no meio não libera o Exportar errado).
   const [reqAA] = useState(criarUltimaRequisicao);
   const [mesaOpen, setMesaOpen] = useState(false);
+  // Chave de reversão (PR 4a → sai no 4c): "anterior" = arrumação de antes, com o tema novo.
+  const { layout, forcadoPorEnv, definir: definirLayout } = useLayoutEstoque();
+  const novo = layout === "novo";
 
   const {
     isHydrated,
@@ -166,6 +174,19 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     { accessorKey: "cod_empresa", header: "Loja", cell: (info) => {
       const cod = info.getValue<number>();
       const nome = lojas[cod]?.nome?.trim();
+      if (novo && nome) {
+        // "NAVESA - AEROPORTO" em duas linhas (prefixo apagado): cabe a 1366 px sem rolagem.
+        const i = nome.indexOf(" - ");
+        if (i > 0) {
+          return (
+            <span className="block text-xs leading-tight" title={`${nome} · Cód: ${cod}`}>
+              <span className="text-[var(--text-muted)]">{nome.slice(0, i)} -</span>
+              <br />
+              <span className="whitespace-nowrap">{nome.slice(i + 3)}</span>
+            </span>
+          );
+        }
+      }
       return (
         <span className="text-xs whitespace-nowrap">
           {nome ? <span title={`Cód: ${cod}`}>{nome}</span> : <span className="text-[var(--text-muted)] italic">Loja {cod}</span>}
@@ -181,7 +202,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         const reservado = estaReservado(row.original);
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <Link href={`/veiculos/${row.original.chassi}`} onClick={(e) => e.stopPropagation()} className="rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{placa}</Link>
+            <Link href={`/veiculos/${row.original.chassi}`} onClick={(e) => e.stopPropagation()} className={cn("rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]", novo && "font-bold tracking-[0.04em] text-[var(--text-strong)]")}>{placa}</Link>
             {reservado && (
               <span
                 className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
@@ -202,7 +223,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         );
       },
     },
-    { accessorKey: "dias_patio", header: () => (<span title="Dias em estoque"><span aria-hidden="true">Dias</span><span className="sr-only">Dias em estoque</span></span>), cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
+    { accessorKey: "dias_patio", header: () => (<span title="Dias em estoque"><span aria-hidden="true">Dias</span><span className="sr-only">Dias em estoque</span></span>), cell: (info) => {
+      const dias = info.getValue<number | null>();
+      return <span className={cn("tabular-nums whitespace-nowrap text-xs", novo && dias != null && dias > 90 && "font-bold text-[var(--warn)]")} title={novo && dias != null && dias > 90 ? "Mais de 90 dias em estoque" : undefined}>{dias ?? "—"}</span>;
+    }, size: 50 },
     { accessorKey: "marca", header: "Marca", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
     {
       accessorKey: "modelo",
@@ -224,7 +248,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       return <span className={cn("tabular-nums whitespace-nowrap text-xs", tone)}>{formatInt(km)}</span>;
     }, size: 70 },
     { accessorKey: "cor_externa", header: "Cor", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
-    { accessorKey: "patio", header: "Pátio", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>().trim()}</span> },
+    { accessorKey: "patio", header: "Pátio", cell: (info) => <span className={cn("text-xs", novo ? "block max-w-[88px] leading-tight [overflow-wrap:anywhere]" : "whitespace-nowrap")}>{info.getValue<string>().trim()}</span> },
     {
       id: "custo_real",
       header: () => (<span title="Custo de entrada (NF de entrada − Ganhos indiretos)"><span aria-hidden="true">Custo</span><span className="sr-only">Custo de entrada</span></span>),
@@ -233,8 +257,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo de entrada (NF de entrada − Ganhos indiretos)">{formatBRL(v)}</span>;
       },
     },
-    { accessorKey: "preco_venda", header: "Preço", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs" title="Preço de venda">{formatBRL(info.getValue<number | null>())}</span> },
-  ], [lojas, chassisEmRepasse]);
+    { accessorKey: "preco_venda", header: "Preço", cell: (info) => <span className={cn("tabular-nums whitespace-nowrap text-xs", novo && "font-semibold text-[var(--text-strong)]")} title="Preço de venda">{formatBRL(info.getValue<number | null>())}</span> },
+  ], [lojas, chassisEmRepasse, novo]);
 
   // TanStack Table v8 retorna funções não-puras que o React Compiler não consegue memorizar.
   // Limitação conhecida — remover este disable quando migrarmos pra v9 (compatível).
@@ -266,6 +290,66 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     showSuccessToast("Filtros limpos");
   };
 
+  // Barra de ações da seleção em massa. Novo: presa no rodapé, depois da tabela. Anterior: presa no topo.
+  const barraSelecao = selecionados.length > 0 ? (
+      <div
+        className={cn(
+          "z-30 flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm print:hidden",
+          novo
+            // Novo: presa no rodapé da tela (protótipo `.selbar`), entra subindo em 150 ms (plano 4a).
+            ? "sticky bottom-3 rounded-superficie border border-line2 bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:transition-none"
+            : "sticky top-2 rounded-lg border-2 border-[var(--brand-500)] bg-[var(--brand-50)] shadow-md dark:bg-[var(--brand-900)]/30",
+        )}
+      >
+        <span className={cn("font-semibold", novo ? "text-[var(--text-strong)]" : "text-[var(--brand-900)] dark:text-[var(--brand-100)]")}>
+          {selecionados.length} carro{selecionados.length === 1 ? "" : "s"} selecionado{selecionados.length === 1 ? "" : "s"}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            if (previewBulk.jaEmRepasse.length > 0) {
+              showInfoToast(
+                `${previewBulk.jaEmRepasse.length} carro${previewBulk.jaEmRepasse.length === 1 ? "" : "s"} já em repasse — ignorado${previewBulk.jaEmRepasse.length === 1 ? "" : "s"}`,
+              );
+            }
+            if (previewBulk.elegiveis.length === 0) return;
+            setBulkVeiculos(previewBulk.elegiveis);
+          }}
+          disabled={previewBulk.elegiveis.length === 0}
+          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
+          title={previewBulk.elegiveis.length === 0 ? "Nenhum carro elegível (todos já em repasse)" : `Subir ${previewBulk.elegiveis.length} carro(s) pra repasse`}
+        >
+          <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
+        </button>
+        {previewBulk.jaEmRepasse.length > 0 && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            {previewBulk.jaEmRepasse.length} já em repasse — ignorado{previewBulk.jaEmRepasse.length === 1 ? "" : "s"}
+          </span>
+        )}
+        <button
+          onClick={() => copiarPlacas(selecionados)}
+          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs hover:bg-[var(--bg-muted)]"
+        >
+          <ClipboardCheck className="h-3 w-3" /> Copiar placas
+        </button>
+        <button
+          onClick={() => exportarSelecionados(selecionados)}
+          disabled={exportandoSelecao}
+          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs hover:bg-[var(--bg-muted)] disabled:opacity-50"
+        >
+          <BarChart3 className="h-3 w-3" /> {exportandoSelecao ? "Exportando…" : "Exportar XLSX"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setRowSelection({})}
+          className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]"
+          title="Limpar seleção"
+        >
+          <X className="h-3 w-3" /> Limpar seleção
+        </button>
+      </div>
+  ) : null;
+
   if (!isHydrated) return <p className="text-sm text-[var(--text-muted)]">Carregando…</p>;
 
   if (veiculos.length === 0) {
@@ -282,11 +366,24 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       <FipeBatchRunner />
 
       <div className="flex flex-wrap items-center gap-3">
+        {novo ? (
+          <SegmentedToggle<StatusFiltro>
+            ariaLabel="Situação do estoque"
+            valor={statusFiltro}
+            onChange={setStatusFiltro}
+            opcoes={[
+              { valor: "all", label: `Tudo (${formatInt(kpis.totalQt)})` },
+              { valor: "real", label: `Só estoque real (${formatInt(kpis.realQt)})` },
+              { valor: "prep", label: `Só preparação (${formatInt(kpis.prepQt)})` },
+            ]}
+          />
+        ) : (
         <div className="inline-flex rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-1">
           <SegBtn active={statusFiltro === "all"} onClick={() => setStatusFiltro("all")}>Tudo <span className="ml-1 text-xs opacity-70">({formatInt(kpis.totalQt)})</span></SegBtn>
           <SegBtn active={statusFiltro === "real"} onClick={() => setStatusFiltro("real")} accent="green">Só estoque real <span className="ml-1 text-xs opacity-70">({formatInt(kpis.realQt)})</span></SegBtn>
           <SegBtn active={statusFiltro === "prep"} onClick={() => setStatusFiltro("prep")} accent="amber">Só preparação <span className="ml-1 text-xs opacity-70">({formatInt(kpis.prepQt)})</span></SegBtn>
         </div>
+        )}
 
         {modoPrioridade && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
@@ -347,11 +444,11 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Kpi tone="green" title="Estoque REAL (custo)" value={formatBRL(kpis.realRs)} subtitle={`${formatInt(kpis.realQt)} carros`} active={statusFiltro === "real"} />
-        <Kpi tone="amber" title="Em PREPARAÇÃO (custo)" value={formatBRL(kpis.prepRs)} subtitle={`${formatInt(kpis.prepQt)} em preparação`} active={statusFiltro === "prep"} />
-        <Kpi tone="zinc" title="TOTAL (custo de fábrica)" value={formatBRL(kpis.totalRs)} subtitle={`${formatInt(kpis.totalQt)} carros`} active={statusFiltro === "all"} />
-      </div>
+      {novo ? (
+        <EstoqueKpis kpis={kpis} status={statusFiltro} onStatus={setStatusFiltro} controla={ID_TABELA} />
+      ) : (
+        <EstoqueKpisAnterior kpis={kpis} status={statusFiltro} />
+      )}
 
       <FiltrosVeiculos
         filtroLoja={filtroLoja} setFiltroLoja={setFiltroLoja} lojasCods={lojasCods} lojas={lojas}
@@ -378,57 +475,9 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         filtrosAtivos={filtrosAtivos} onLimparFiltros={handleLimparFiltros}
       />
 
-      {selecionados.length > 0 && (
-        <div className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-lg border-2 border-[var(--brand-500)] bg-[var(--brand-50)] px-4 py-2.5 text-sm shadow-md dark:bg-[var(--brand-900)]/30">
-          <span className="font-semibold text-[var(--brand-900)] dark:text-[var(--brand-100)]">
-            {selecionados.length} carro{selecionados.length === 1 ? "" : "s"} selecionado{selecionados.length === 1 ? "" : "s"}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              if (previewBulk.jaEmRepasse.length > 0) {
-                showInfoToast(
-                  `${previewBulk.jaEmRepasse.length} carro${previewBulk.jaEmRepasse.length === 1 ? "" : "s"} já em repasse — ignorado${previewBulk.jaEmRepasse.length === 1 ? "" : "s"}`,
-                );
-              }
-              if (previewBulk.elegiveis.length === 0) return;
-              setBulkVeiculos(previewBulk.elegiveis);
-            }}
-            disabled={previewBulk.elegiveis.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
-            title={previewBulk.elegiveis.length === 0 ? "Nenhum carro elegível (todos já em repasse)" : `Subir ${previewBulk.elegiveis.length} carro(s) pra repasse`}
-          >
-            <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
-          </button>
-          {previewBulk.jaEmRepasse.length > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-              {previewBulk.jaEmRepasse.length} já em repasse — ignorado{previewBulk.jaEmRepasse.length === 1 ? "" : "s"}
-            </span>
-          )}
-          <button
-            onClick={() => copiarPlacas(selecionados)}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs hover:bg-[var(--bg-muted)]"
-          >
-            <ClipboardCheck className="h-3 w-3" /> Copiar placas
-          </button>
-          <button
-            onClick={() => exportarSelecionados(selecionados)}
-            disabled={exportandoSelecao}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs hover:bg-[var(--bg-muted)] disabled:opacity-50"
-          >
-            <BarChart3 className="h-3 w-3" /> {exportandoSelecao ? "Exportando…" : "Exportar XLSX"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setRowSelection({})}
-            className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]"
-            title="Limpar seleção"
-          >
-            <X className="h-3 w-3" /> Limpar seleção
-          </button>
-        </div>
-      )}
+      {!novo && barraSelecao}
 
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <p className="text-sm text-[var(--text-body)]">
         {filtrosAtivos > 0 ? (
           filtered.length === 0 ? <>Sem resultados para estes filtros</> : <>Mostrando <strong>{formatInt(filtered.length)}</strong> de <strong>{formatInt(veiculos.length)}</strong> veículos</>
@@ -437,6 +486,23 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         )}
         {filtrosAtivos > 0 && <button onClick={handleLimparFiltros} className="ml-2 text-blue-700 underline dark:text-blue-400">Limpar filtros</button>}
       </p>
+        {/* Chave de reversão por pessoa. Com a variável de ambiente ligada, todos ficam no anterior. */}
+        {forcadoPorEnv ? (
+          <span className="text-xs text-[var(--text-subtle)] print:hidden">Layout anterior (definido pelo administrador)</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              definirLayout(novo ? "anterior" : "novo");
+              showInfoToast(novo ? "Estoque no layout anterior. Para voltar, use \"Usar layout novo\"." : "Estoque no layout novo.");
+            }}
+            className="rounded text-xs text-[var(--text-muted)] underline-offset-2 hover:text-[var(--text-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc print:hidden"
+            title={novo ? "Volta a arrumação de antes do Estoque (cards e tabela). Vale só para você, neste navegador." : "Volta ao layout novo do Estoque"}
+          >
+            {novo ? "Voltar ao layout anterior" : "Usar layout novo"}
+          </button>
+        )}
+      </div>
 
       {/* Mobile: card view (md:hidden) */}
       <div className="space-y-2 md:hidden">
@@ -474,14 +540,14 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       </div>
 
       {/* Desktop: tabela densa (oculta em mobile) */}
-      <div className="hidden overflow-hidden rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] md:block">
+      <div id={ID_TABELA} className={cn("hidden overflow-hidden bg-[var(--bg-surface)] md:block", novo ? "rounded-superficie border border-line" : "rounded-lg border border-[var(--border-soft)]")}>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
-            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)]">
+            <thead className={cn("border-b border-[var(--border-soft)]", novo ? "bg-surf2" : "bg-[var(--bg-muted)]")}>
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => (
-                    <th key={h.id} style={{ width: h.column.columnDef.size }} className="px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)] whitespace-nowrap">
+                    <th key={h.id} style={{ width: h.column.columnDef.size }} aria-sort={h.column.getIsSorted() === "asc" ? "ascending" : h.column.getIsSorted() === "desc" ? "descending" : undefined} className={cn("px-2 text-left whitespace-nowrap", novo ? "py-2.5 text-xs font-semibold text-[var(--text-muted)]" : "py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)]")}>
                       {h.column.getCanSort() ? (
                         <button onClick={h.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-[var(--text-strong)]">
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -507,7 +573,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
                     title={emRepasse ? "Carro em repasse ativo" : "Ver detalhe"}
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <td key={cell.id} className="px-2 py-1.5 align-middle">{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                      <td key={cell.id} className={cn("px-2 align-middle", novo ? "py-2" : "py-1.5")}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
                     ))}
                   </tr>
                 );
@@ -523,6 +589,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           </div>
         </div>
       </div>
+      {novo && barraSelecao}
       <ResumoPorDimensao veiculos={filtered} lojas={lojas} />
 
       {bulkVeiculos && (
@@ -624,22 +691,5 @@ function SegBtn({ active, onClick, children, accent }: { active: boolean; onClic
     >
       {children}
     </button>
-  );
-}
-
-function Kpi({ tone, title, value, subtitle, active }: { tone: "green" | "amber" | "zinc"; title: string; value: string; subtitle: string; active?: boolean }) {
-  const tones = {
-    green: { bg: "from-green-50 to-[var(--bg-surface)] dark:from-green-950/20", bar: "bg-green-500", text: "text-green-700 dark:text-green-400" },
-    amber: { bg: "from-amber-50 to-[var(--bg-surface)] dark:from-amber-950/20", bar: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
-    zinc: { bg: "from-[var(--brand-50)] to-[var(--bg-surface)] dark:from-[var(--brand-950)]/20", bar: "bg-[var(--brand-600)]", text: "text-[var(--brand-700)] dark:text-[var(--brand-400)]" },
-  };
-  const t = tones[tone];
-  return (
-    <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)] transition", t.bg, active && "ring-1 ring-[var(--brand-500)] shadow-md")}>
-      <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
-      <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
-      <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
-    </div>
   );
 }
