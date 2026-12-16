@@ -169,6 +169,9 @@ export function RepassesLista() {
   // Falha da LISTA (não dos gastos). Com erro, a tela mostra a faixa com
   // "Tentar de novo" e NUNCA o "Nenhum carro marcado" — zero aqui não é confiável.
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  // Já houve carga bem-sucedida? Se sim, erro de RECARGA (após marcar, remover,
+  // publicar em lote…) mantém KPIs/filtros/tabela anteriores e só avisa.
+  const [temDadosAnteriores, setTemDadosAnteriores] = useState(false);
   const [statusFiltro, setStatusFiltro] = usePersistedState<StatusFiltro>(
     "repasses:status:v3",
     "subido",
@@ -199,6 +202,7 @@ export function RepassesLista() {
       const lista = await listRepasses();
       setRepasses(lista);
       setErroCarga(null);
+      setTemDadosAnteriores(true);
       // Gastos alimentam o custo_real da margem — só faz sentido depois da lista.
       try {
         setGastosPorRepasse(await listGastosPorRepasse(lista.map((r) => r.id)));
@@ -606,7 +610,9 @@ export function RepassesLista() {
   }
 
   function tentarDeNovo() {
-    setCarregando(true);
+    // Com dados anteriores na tela, recarrega por baixo (nada some); sem eles,
+    // volta ao "Carregando…" da primeira carga.
+    if (!temDadosAnteriores) setCarregando(true);
     void recarregar();
   }
 
@@ -615,6 +621,7 @@ export function RepassesLista() {
     erro: erroCarga,
     total: repasses.length,
     totalFiltrado: filtrados.length,
+    temDadosAnteriores,
   });
 
   if (estado === "carregando") {
@@ -878,8 +885,16 @@ export function RepassesLista() {
         </div>
       )}
 
+      {/* Recarga falhou: dados anteriores continuam abaixo, com aviso persistente. */}
+      {estado === "erro-com-dados" && (
+        <FaixaErro
+          mensagem={`Não consegui atualizar os repasses. Os dados abaixo podem estar desatualizados. (${erroCarga})`}
+          onTentar={tentarDeNovo}
+        />
+      )}
+
       {/* Tabela */}
-      {estado === "vazio" || estado === "vazio-filtro" ? (
+      {estado === "erro-com-dados" && filtrados.length === 0 ? null : estado === "vazio" || estado === "vazio-filtro" ? (
         <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
           <p className="text-[var(--text-muted)]">
             {estado === "vazio"

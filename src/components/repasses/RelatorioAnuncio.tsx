@@ -61,6 +61,8 @@ export function RelatorioAnuncio() {
   const [carregando, setCarregando] = useState(true);
   // Falha da carga: mostra faixa com "Tentar de novo", nunca "Nenhum carro em anúncio".
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  /** Já houve carga bem-sucedida? Se sim, erro de recarga mantém a lista e só avisa. */
+  const [temDadosAnteriores, setTemDadosAnteriores] = useState(false);
   const [exportando, setExportando] = useState(false);
 
   // Filtros (Story 1.2)
@@ -74,6 +76,7 @@ export function RelatorioAnuncio() {
         setItens(r.itens);
         setSnapshots(r.snapshots);
         setErroCarga(null);
+        setTemDadosAnteriores(true);
       })
       .catch((err: unknown) => {
         const msg = mensagemDeErro(err);
@@ -85,7 +88,7 @@ export function RelatorioAnuncio() {
 
   /** "Tentar de novo": volta ao "carregando" e busca de novo, sem recarregar a página. */
   function carregar() {
-    setCarregando(true);
+    if (!temDadosAnteriores) setCarregando(true);
     buscar();
   }
 
@@ -151,6 +154,7 @@ export function RelatorioAnuncio() {
     erro: erroCarga,
     total: itens.length,
     totalFiltrado: filtrados.length,
+    temDadosAnteriores,
   });
 
   if (estado === "carregando") {
@@ -253,7 +257,14 @@ export function RelatorioAnuncio() {
         </div>
       </div>
 
-      <TabelaAnuncio itens={filtrados} />
+      {estado === "erro-com-dados" && (
+        <FaixaErro
+          mensagem={`Não consegui atualizar os carros em anúncio. Os dados abaixo podem estar desatualizados. (${erroCarga})`}
+          onTentar={carregar}
+        />
+      )}
+
+      {estado === "erro-com-dados" && filtrados.length === 0 ? null : <TabelaAnuncio itens={filtrados} />}
     </div>
   );
 }

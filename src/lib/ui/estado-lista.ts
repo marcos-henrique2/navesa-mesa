@@ -7,26 +7,33 @@
  * que a lista esteja zerada (o zero não é confiável).
  *
  * - "carregando": a carga está em curso.
- * - "erro": a carga falhou — mostrar mensagem persistente + "Tentar de novo".
+ * - "erro": a PRIMEIRA carga falhou (nada confiável para mostrar) — só a
+ *   mensagem persistente + "Tentar de novo", sem números zerados.
+ * - "erro-com-dados": uma RECARGA falhou depois de uma carga bem-sucedida — a
+ *   tela mantém os dados anteriores (nada que a equipe usa some) e mostra a
+ *   faixa avisando que podem estar desatualizados, com "Tentar de novo".
  * - "vazio": a carga deu certo e veio zero.
  * - "vazio-filtro": há dados, mas os filtros esconderam todos.
  * - "ok": há linhas para mostrar.
  */
-export type EstadoLista = "carregando" | "erro" | "vazio" | "vazio-filtro" | "ok";
+export type EstadoLista = "carregando" | "erro" | "erro-com-dados" | "vazio" | "vazio-filtro" | "ok";
 
 export function estadoDaLista({
   carregando,
   erro,
   total,
   totalFiltrado,
+  temDadosAnteriores,
 }: {
   carregando: boolean;
   erro: string | null;
   total: number;
   totalFiltrado: number;
+  /** Já houve uma carga bem-sucedida nesta tela (o erro veio de uma recarga). */
+  temDadosAnteriores: boolean;
 }): EstadoLista {
   if (carregando) return "carregando";
-  if (erro !== null) return "erro";
+  if (erro !== null) return temDadosAnteriores ? "erro-com-dados" : "erro";
   if (total === 0) return "vazio";
   if (totalFiltrado === 0) return "vazio-filtro";
   return "ok";
