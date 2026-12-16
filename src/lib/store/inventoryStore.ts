@@ -420,7 +420,8 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
 
   clearVendas: async () => {
     await sbClearVendas();
-    set({ vendasMeta: null, vendas: [], vendasWarnings: [], vendedores: {} });
+    // Limpeza explícita: o zero agora é real — não é mais "carga falsa".
+    set({ vendasMeta: null, vendas: [], vendasWarnings: [], vendedores: {}, vendasSuspeitas: false });
   },
 
   clearCustos: async () => {
