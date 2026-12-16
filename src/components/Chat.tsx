@@ -311,7 +311,7 @@ export function Chat() {
       </div>
 
       {/* Mensagens */}
-      <div ref={scrollRef} role="log" aria-live="polite" aria-label="Conversa" className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
+      <div ref={scrollRef} role="log" aria-live="polite" aria-busy={streaming} aria-label="Conversa" className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
         {messages.length === 0 ? (
           <EmptyState onPick={(q) => send(q)} disabled={!podeEnviar} usaCerebro={usaCerebro} />
         ) : (

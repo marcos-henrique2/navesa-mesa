@@ -202,7 +202,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         );
       },
     },
-    { accessorKey: "dias_patio", header: "Dias em estoque", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
+    { accessorKey: "dias_patio", header: () => (<span title="Dias em estoque"><span aria-hidden="true">Dias</span><span className="sr-only">Dias em estoque</span></span>), cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
     { accessorKey: "marca", header: "Marca", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
     {
       accessorKey: "modelo",
@@ -448,7 +448,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           table.getRowModel().rows.map((row) => {
             const emRepasse = chassisEmRepasse.has(row.original.chassi);
             return (
-              <div key={row.id} className={cn(emRepasse && "rounded-lg bg-blue-50/70 dark:bg-blue-950/20")}>
+              <div key={row.id} className={cn(emRepasse && "opacity-60")}>
                 <VeiculoCardMobile
                   veiculo={row.original}
                   loja={lojas[row.original.cod_empresa]}
@@ -502,7 +502,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
                     onClick={() => router.push(`/veiculos/${row.original.chassi}`)}
                     className={cn(
                       "cursor-pointer border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--bg-muted)]",
-                      emRepasse && "bg-blue-50/70 dark:bg-blue-950/20",
+                      emRepasse && "opacity-60",
                     )}
                     title={emRepasse ? "Carro em repasse ativo" : "Ver detalhe"}
                   >

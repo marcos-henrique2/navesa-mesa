@@ -171,6 +171,15 @@ export const STATUS_LABEL: Record<RepasseStatus, string> = {
   cancelado: "Cancelado",
 };
 
+/**
+ * Rótulo curto pro selo de status em tabela (não alarga a coluna). O rótulo
+ * completo (`STATUS_LABEL`) vai no `title` do selo.
+ */
+export const STATUS_BADGE_CURTO: Record<RepasseStatus, string> = {
+  ...STATUS_LABEL,
+  subido: "Publicado",
+};
+
 export const CANAL_LABEL: Record<string, string> = {
   auto_avaliar: "Auto Avaliar",
 };

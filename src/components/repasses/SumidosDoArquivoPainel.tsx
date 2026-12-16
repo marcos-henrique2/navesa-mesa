@@ -90,7 +90,7 @@ import {
 } from "@/lib/repasses/queries";
 import { calcularCustoReal } from "@/lib/repasses/margem-repasse";
 import { foiSinalizadoSumido } from "@/lib/repasses/sumido";
-import { STATUS_LABEL } from "@/lib/repasses/types";
+import { STATUS_BADGE_CURTO, STATUS_LABEL } from "@/lib/repasses/types";
 import { MarcarVendidoModal } from "./MarcarVendidoModal";
 import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
@@ -100,6 +100,7 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
  * é estreitado pra `RepasseStatus`. Widening por atribuição, sem `as`.
  */
 const ROTULO_STATUS: Record<string, string> = STATUS_LABEL;
+const ROTULO_STATUS_CURTO: Record<string, string> = STATUS_BADGE_CURTO;
 
 export type SumidosDoArquivoPainelProps = {
   /**
@@ -429,8 +430,11 @@ export function SumidosDoArquivoPainel({
                       <td className="max-w-[18rem] truncate py-1.5 pr-2 text-[var(--text-body)]">
                         {r.modelo || "—"}
                       </td>
-                      <td className="py-1.5 pr-2 text-[var(--text-muted)]">
-                        {ROTULO_STATUS[r.status] ?? r.status}
+                      <td
+                        className="py-1.5 pr-2 text-[var(--text-muted)]"
+                        title={ROTULO_STATUS[r.status] ?? r.status}
+                      >
+                        {ROTULO_STATUS_CURTO[r.status] ?? r.status}
                       </td>
                       <td className="py-1.5 pr-2 text-[var(--text-muted)]">
                         {foiSinalizadoSumido(r) ? (

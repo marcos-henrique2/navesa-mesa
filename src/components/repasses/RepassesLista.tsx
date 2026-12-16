@@ -88,6 +88,7 @@ import {
   IPVA_RESPONSAVEL_LABEL,
   IPVA_RESPONSAVEL_VALUES,
   IPVA_VALUES,
+  STATUS_BADGE_CURTO,
   STATUS_LABEL,
 } from "@/lib/repasses/types";
 import { gerarRelatorioRepasseProfissional } from "@/lib/export/relatorio-repasse-xlsx";
@@ -1612,9 +1613,10 @@ function StatusBadge({ status }: { status: RepasseStatus }) {
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
         STATUS_BADGE_COR[status],
       )}
+      title={STATUS_LABEL[status]}
     >
       <span>{STATUS_BADGE_ICONE[status]}</span>
-      {STATUS_LABEL[status]}
+      {STATUS_BADGE_CURTO[status]}
     </span>
   );
 }

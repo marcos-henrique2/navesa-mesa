@@ -13,7 +13,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { STATUS_LABEL } from "@/lib/repasses/types";
+import { STATUS_BADGE_CURTO, STATUS_LABEL } from "@/lib/repasses/types";
 import type { RepasseStatus } from "@/lib/repasses/types";
 
 describe("RepasseStatus (ciclo completo)", () => {
@@ -26,8 +26,13 @@ describe("RepasseStatus (ciclo completo)", () => {
     assert.equal(STATUS_LABEL.marcado, "Marcado");
   });
 
-  it("label de 'subido' é 'Subido'", () => {
+  it("label de 'subido' é 'Publicado no Auto Avaliar'", () => {
     assert.equal(STATUS_LABEL.subido, "Publicado no Auto Avaliar");
+  });
+
+  it("selo curto de 'subido' é 'Publicado'; os demais repetem o label", () => {
+    assert.equal(STATUS_BADGE_CURTO.subido, "Publicado");
+    assert.equal(STATUS_BADGE_CURTO.vendido, STATUS_LABEL.vendido);
   });
 
   it("label de 'cancelado' é 'Cancelado'", () => {

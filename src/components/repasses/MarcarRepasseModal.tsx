@@ -12,7 +12,7 @@
  * e volta marcando como "subido".
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, X, AlertTriangle } from "lucide-react";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -42,6 +42,16 @@ export function MarcarRepasseModal({
   const router = useRouter();
   const [salvando, setSalvando] = useState(false);
 
+  // Fecha com ESC.
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const reservado = estaReservado(veiculo);
@@ -67,10 +77,13 @@ export function MarcarRepasseModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="marcar-repasse-titulo">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div
         className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="marcar-repasse-titulo"
       >
         <div className="mb-4 flex items-start justify-between">
           <div>
