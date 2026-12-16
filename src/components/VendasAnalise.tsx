@@ -16,10 +16,13 @@ import { calcMargemVenda } from "@/lib/analytics/margem";
 import { ExportDropdown } from "./ui/ExportDropdown";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import { useVendasAnalise } from "./vendas/useVendasAnalise";
+import { FaixaErro } from "@/components/ui/EstadoCarga";
+import { useInventory } from "@/lib/store/inventory";
 
 export function VendasAnalise() {
   const router = useRouter();
   const vState = useVendasAnalise();
+  const { vendasSuspeitas, retry } = useInventory();
 
   const {
     isHydrated,
@@ -133,6 +136,17 @@ export function VendasAnalise() {
   });
 
   if (!isHydrated) return <p className="text-sm text-[var(--text-muted)]">Carregando…</p>;
+
+  // "Carga falsa" (RLS devolveu [] sem erro, mesmo após o retry): o zero não é
+  // confiável — erro com "Tentar de novo", nunca "nenhum relatório carregado".
+  if (vendas.length === 0 && vendasSuspeitas) {
+    return (
+      <FaixaErro
+        mensagem="Não foi possível carregar as vendas: o sistema respondeu sem nenhuma venda, mas o estoque veio normal. Isso costuma ser falha de sessão, não falta de vendas."
+        onTentar={retry}
+      />
+    );
+  }
 
   if (vendas.length === 0) {
     return (

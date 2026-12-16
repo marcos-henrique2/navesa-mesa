@@ -11,7 +11,7 @@
  * automática e sem fluxo de aprovação (decisão do Marcos, fora do sistema).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -41,6 +41,8 @@ import { cn, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+import { FaixaErro } from "@/components/ui/EstadoCarga";
+import { estadoDaLista, mensagemDeErro } from "@/lib/ui/estado-lista";
 
 /**
  * Explicação do "~" nos dias em repasse. Os dias contam desde a data de subida;
@@ -57,6 +59,10 @@ export function RelatorioAnuncio() {
   /** C16 — último snapshot de decisão por repasse. Vazio = comportamento antigo. */
   const [snapshots, setSnapshots] = useState<ReadonlyMap<number, SnapshotRecente>>(new Map());
   const [carregando, setCarregando] = useState(true);
+  // Falha da carga: mostra faixa com "Tentar de novo", nunca "Nenhum carro em anúncio".
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
+  /** Já houve carga bem-sucedida? Se sim, erro de recarga mantém a lista e só avisa. */
+  const [temDadosAnteriores, setTemDadosAnteriores] = useState(false);
   const [exportando, setExportando] = useState(false);
 
   // Filtros (Story 1.2)
@@ -64,17 +70,37 @@ export function RelatorioAnuncio() {
   const [modelo, setModelo] = useState("");
   const [ano, setAno] = useState("");
 
-  useEffect(() => {
-    listCarrosEmAnuncio()
+  function buscar(): Promise<void> {
+    return listCarrosEmAnuncio()
       .then((r) => {
         setItens(r.itens);
         setSnapshots(r.snapshots);
+        setErroCarga(null);
+        setTemDadosAnteriores(true);
       })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = mensagemDeErro(err);
+        setErroCarga(msg);
         showErrorToast(`Erro ao carregar carros em anúncio: ${msg}`);
       })
       .finally(() => setCarregando(false));
+  }
+
+  /** "Tentar de novo": volta ao "carregando" e busca de novo, sem recarregar a página. */
+  // Com dados na tela o retry roda por baixo (sem spinner), então o botão segue
+  // visível: a trava evita duas buscas concorrentes num clique duplo.
+  const tentandoRef = useRef(false);
+  function carregar() {
+    if (tentandoRef.current) return;
+    tentandoRef.current = true;
+    if (!temDadosAnteriores) setCarregando(true);
+    void buscar().finally(() => {
+      tentandoRef.current = false;
+    });
+  }
+
+  useEffect(() => {
+    void buscar();
   }, []);
 
   const filtrados = useMemo(() => {
@@ -130,10 +156,36 @@ export function RelatorioAnuncio() {
     }
   }
 
-  if (carregando) {
+  const estado = estadoDaLista({
+    carregando,
+    erro: erroCarga,
+    total: itens.length,
+    totalFiltrado: filtrados.length,
+    temDadosAnteriores,
+  });
+
+  if (estado === "carregando") {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando carros em anúncio…
+      </div>
+    );
+  }
+
+  if (estado === "erro") {
+    // Sem alertas nem tabela: com a lista indisponível, "nenhum carro" seria falso.
+    return (
+      <div className="space-y-5">
+        <Link
+          href="/repasses"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar pro fluxo de repasse
+        </Link>
+        <FaixaErro
+          mensagem={`Não consegui carregar os carros em anúncio. A lista não está vazia: ela não pôde ser lida agora. (${erroCarga})`}
+          onTentar={carregar}
+        />
       </div>
     );
   }
@@ -212,7 +264,14 @@ export function RelatorioAnuncio() {
         </div>
       </div>
 
-      <TabelaAnuncio itens={filtrados} />
+      {estado === "erro-com-dados" && (
+        <FaixaErro
+          mensagem={`Não consegui atualizar os carros em anúncio. Os dados abaixo podem estar desatualizados. (${erroCarga})`}
+          onTentar={carregar}
+        />
+      )}
+
+      {estado === "erro-com-dados" && filtrados.length === 0 ? null : <TabelaAnuncio itens={filtrados} />}
     </div>
   );
 }

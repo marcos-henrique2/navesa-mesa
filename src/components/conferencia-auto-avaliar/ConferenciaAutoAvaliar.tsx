@@ -30,14 +30,23 @@ import {
 import {
   entradasDoParse,
   ROTULO_STATUS_CONFERENCIA,
+  type EntradaConferencia,
   type ResultadoConferencia,
   type StatusConferencia,
 } from "@/lib/conferencia-auto-avaliar/classificar";
 import { conferirContraOSistema } from "@/lib/conferencia-auto-avaliar/queries";
 import { cn, formatBRLCents, formatInt } from "@/lib/utils";
 import { formatarDataBR } from "@/lib/utils/data-local";
+import { FaixaErro } from "@/components/ui/EstadoCarga";
+import { mensagemDeErro } from "@/lib/ui/estado-lista";
 
-type Status = "idle" | "parsing" | "conferindo" | "done" | "error";
+/**
+ * "error" = problema do ARQUIVO (pede outro arquivo).
+ * "erro_consulta" = o arquivo foi lido, mas a consulta ao sistema falhou: as
+ * entradas ficam em memória e "Tentar de novo" refaz só a consulta — sem novo
+ * upload e sem mostrar resultado (nada de "não encontrado" falso).
+ */
+type Status = "idle" | "parsing" | "conferindo" | "done" | "error" | "erro_consulta";
 
 type Filtro = "todos" | StatusConferencia;
 
@@ -47,6 +56,8 @@ export function ConferenciaAutoAvaliar() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoConferencia | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  /** Entradas do último arquivo lido — reaproveitadas no "Tentar de novo" da consulta. */
+  const [entradas, setEntradas] = useState<EntradaConferencia[] | null>(null);
 
   const resetar = useCallback(() => {
     setStatus("idle");
@@ -54,6 +65,20 @@ export function ConferenciaAutoAvaliar() {
     setFileName(null);
     setResultado(null);
     setFiltro("todos");
+    setEntradas(null);
+  }, []);
+
+  const conferir = useCallback(async (lidas: EntradaConferencia[]) => {
+    setStatus("conferindo");
+    setError(null);
+    try {
+      const conferido = await conferirContraOSistema(lidas);
+      setResultado(conferido);
+      setStatus("done");
+    } catch (err) {
+      setError(mensagemDeErro(err));
+      setStatus("erro_consulta");
+    }
   }, []);
 
   const onDrop = useCallback(async (accepted: File[]) => {
@@ -65,7 +90,9 @@ export function ConferenciaAutoAvaliar() {
     setError(null);
     setResultado(null);
     setFiltro("todos");
+    setEntradas(null);
 
+    let lidas: EntradaConferencia[];
     try {
       const buf = await file.arrayBuffer();
       const parse = parseAutoAvaliarOfertasXls(buf, file.name);
@@ -74,17 +101,16 @@ export function ConferenciaAutoAvaliar() {
         setStatus("error");
         return;
       }
-
-      setStatus("conferindo");
-      const entradas = entradasDoParse(parse);
-      const conferido = await conferirContraOSistema(entradas);
-      setResultado(conferido);
-      setStatus("done");
+      lidas = entradasDoParse(parse);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro desconhecido");
       setStatus("error");
+      return;
     }
-  }, []);
+
+    setEntradas(lidas);
+    await conferir(lidas);
+  }, [conferir]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -152,7 +178,7 @@ export function ConferenciaAutoAvaliar() {
                 </p>
               )}
             </div>
-            {(status === "done" || status === "error") && (
+            {(status === "done" || status === "error" || status === "erro_consulta") && (
               <button
                 type="button"
                 onClick={resetar}
@@ -163,6 +189,13 @@ export function ConferenciaAutoAvaliar() {
             )}
           </div>
         </div>
+      )}
+
+      {status === "erro_consulta" && (
+        <FaixaErro
+          mensagem={`O arquivo foi lido, mas não consegui consultar o sistema. Nenhum resultado foi mostrado para não parecer que os carros não existem. (${error})`}
+          onTentar={entradas ? () => void conferir(entradas) : undefined}
+        />
       )}
 
       {resultado && <ResumoCards resumo={resultado.resumo} filtro={filtro} onFiltro={setFiltro} />}
