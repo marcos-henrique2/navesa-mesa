@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { PageHeader } from "@/components/AppShell";
 import { BackupRestore } from "@/components/BackupRestore";
 import { MigrarParaSupabase } from "@/components/MigrarParaSupabase";
 import { ExportExcelButton } from "@/components/ExportExcelButton";
+
+export const metadata: Metadata = { title: "Importação manual" };
 
 export default function UploadPage() {
   return (

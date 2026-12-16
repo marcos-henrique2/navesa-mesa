@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/AppShell";
 import { ListaRelatorios } from "@/components/relatorios/ListaRelatorios";
+
+export const metadata: Metadata = { title: "Relatórios" };
 
 export default function RelatoriosPage() {
   return (

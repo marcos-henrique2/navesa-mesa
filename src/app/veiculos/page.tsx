@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { VeiculosClient } from "@/components/VeiculosClient";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Estoque de veículos" };
 
 export default function VeiculosPage() {
   return (

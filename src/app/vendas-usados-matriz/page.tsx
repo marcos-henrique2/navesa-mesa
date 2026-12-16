@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PainelVendasMatriz } from "@/components/vendas-matriz/PainelVendasMatriz";
+
+export const metadata: Metadata = { title: "Painel Matriz" };
 
 /**
  * `/vendas-usados-matriz` — painel executivo (Fase 1 + Fase 2). O estado (mês, aba e filtros

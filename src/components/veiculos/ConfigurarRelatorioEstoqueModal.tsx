@@ -72,7 +72,6 @@ import {
   reconciliarOrdemColunas,
   resolverOrdemParaExportacao,
 } from "@/lib/export/ordem-colunas-estoque";
-import { baixarRelatorioEstoque, construirDefEstoque } from "@/lib/export/relatorio/estoque";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
@@ -394,6 +393,7 @@ export function ConfigurarRelatorioEstoqueModal({
     if (exportando || nenhumaColuna || esperandoAA) return;
     setExportando(true);
     try {
+      const { baixarRelatorioEstoque, construirDefEstoque } = await import("@/lib/export/relatorio/estoque");
       const def = construirDefEstoque({
         colunas: colunasSel,
         colunasBranco: colunasBrancoParaExportar(colunasBranco),

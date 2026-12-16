@@ -3,9 +3,6 @@
 import { useState, useCallback } from "react";
 import { useDropzone } from "react-dropzone";
 import { UploadCloud, FileSpreadsheet, AlertCircle, AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
-import { parseNbsXlsx } from "@/lib/parsers/nbs-xlsx";
-import { parseNbsVendasXlsx } from "@/lib/parsers/nbs-vendas-xlsx";
-import { parseNbsCustosXls } from "@/lib/parsers/nbs-custos-xls";
 import { parseNbsCustosEstoquePdf } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { useInventory } from "@/lib/store/inventory";
 import { cn, formatInt } from "@/lib/utils";
@@ -107,11 +104,13 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
         const buf = await file.arrayBuffer();
 
         if (modo === "estoque") {
+          const { parseNbsXlsx } = await import("@/lib/parsers/nbs-xlsx");
           const result = await parseNbsXlsx(buf, file.name);
           await setFromParse(result);
           setResultCount(result.meta.total_veiculos);
           setWarnings(result.warnings);
         } else if (modo === "vendas") {
+          const { parseNbsVendasXlsx } = await import("@/lib/parsers/nbs-vendas-xlsx");
           const result = await parseNbsVendasXlsx(buf, file.name);
           const delta = await setVendasFromParse(result);
           setResultCount(result.meta.total_vendas);
@@ -124,6 +123,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
             setMergeFeedback(partes.join(" · "));
           }
         } else if (modo === "custos") {
+          const { parseNbsCustosXls } = await import("@/lib/parsers/nbs-custos-xls");
           const result = await parseNbsCustosXls(buf, file.name);
           const delta = await setCustosFromParse(result);
           setResultCount(result.meta.total_vendas);

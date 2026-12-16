@@ -37,8 +37,6 @@ import {
   simularLance,
   type CorMargem,
 } from "@/lib/repasses/margem-repasse";
-import { gerarRelatorioAnuncioXlsx } from "@/lib/export/relatorio-anuncio-xlsx";
-import { gerarRelatorioAnuncioPdf } from "@/lib/export/relatorio-anuncio-pdf";
 import { cn, formatBRLCents, formatInt } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
@@ -102,6 +100,7 @@ export function RelatorioAnuncio() {
     if (exportando) return;
     setExportando(true);
     try {
+      const { gerarRelatorioAnuncioXlsx } = await import("@/lib/export/relatorio-anuncio-xlsx");
       const buf = await gerarRelatorioAnuncioXlsx(filtrados);
       baixar(
         new Blob([new Uint8Array(buf)], {
@@ -117,10 +116,11 @@ export function RelatorioAnuncio() {
     }
   }
 
-  function exportarPdf() {
+  async function exportarPdf() {
     if (exportando) return;
     setExportando(true);
     try {
+      const { gerarRelatorioAnuncioPdf } = await import("@/lib/export/relatorio-anuncio-pdf");
       baixar(gerarRelatorioAnuncioPdf(filtrados), `navesa-carros-anuncio-${hojeISO()}.pdf`);
       showSuccessToast(`${filtrados.length} carro(s) exportado(s) em PDF.`);
     } catch (err) {

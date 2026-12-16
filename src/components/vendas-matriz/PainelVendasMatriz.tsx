@@ -21,7 +21,6 @@ import { PlayPlanReferencia } from "@/components/vendas-matriz/PlayPlanReferenci
 import { EstadoVazioMes, type AoFiltrarVendas } from "@/components/vendas-matriz/comum";
 import type { EstadoAno } from "@/components/vendas-matriz/AbaVendedores";
 import { mesAnoCurto, mesCurto, nomeMesAno, nomeMesAnoCapitalizado, type ContextoComparacao } from "@/components/vendas-matriz/formato";
-import { baixarVendasMatrizWorkbook } from "@/lib/export/vendas-matriz/gerar-workbook";
 import { nomeMesExtenso, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
 import {
   carregarBaseVendasMatriz,
@@ -331,6 +330,7 @@ export function PainelVendasMatriz() {
       const expirada = baseExpirada(baseRef.current, tentativa);
       const base = await obterBase(baseRef, tentativa, setBaseCarregadaEm);
       if (expirada) setRecarga((r) => r + 1);
+      const { baixarVendasMatrizWorkbook } = await import("@/lib/export/vendas-matriz/gerar-workbook");
       await baixarVendasMatrizWorkbook({ codEmpresa: COD_EMPRESA_MATRIZ, mes: sel.mes, ano: sel.ano }, base);
       showSuccessToast(`Relatório de ${nomeMesExtenso(sel.mes)}/${sel.ano} gerado.`);
     } catch (err) {

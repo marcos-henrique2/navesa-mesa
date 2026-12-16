@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import * as Sentry from "@sentry/nextjs";
 import { getRateLimiter } from "@/lib/ratelimit";
 import { createClient } from "@/lib/supabase/server";
-import { responderComProviders, type RequestBody } from "@/lib/chat/providers";
+import { MSG_CHAT_SEM_CONFIG, responderComProviders, type RequestBody } from "@/lib/chat/providers";
 import {
   abrirStreamCerebro,
   lerBackend,
@@ -99,7 +100,8 @@ export async function POST(req: Request) {
     const config = lerConfigCerebro();
     if (!config) {
       if (backend === "auto") return await responderComProviders(body);
-      return json(500, { error: "CHAT_BACKEND=cerebro, mas CEREBRO_URL/CEREBRO_TOKEN não estão configurados no servidor." });
+      console.error("[chat] CHAT_BACKEND=cerebro, mas CEREBRO_URL/CEREBRO_TOKEN não estão configurados no servidor.");
+      return json(500, { error: MSG_CHAT_SEM_CONFIG });
     }
 
     const requestId = randomUUID();
@@ -128,7 +130,8 @@ export async function POST(req: Request) {
       },
     );
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return json(500, { error: msg });
+    // Detalhe técnico vai pro Sentry; o navegador recebe só a mensagem genérica.
+    Sentry.captureException(err);
+    return json(500, { error: "Não foi possível responder agora. Tente de novo em instantes." });
   }
 }
