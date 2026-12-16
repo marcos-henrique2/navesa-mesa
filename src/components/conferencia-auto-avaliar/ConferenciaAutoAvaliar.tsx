@@ -40,8 +40,10 @@ import {
 import {
   identificarArquivoAA,
   mensagemErroAnuncios,
-  parseAnunciosAutoAvaliar,
+  juntarAnuncios,
+  lerArquivoAnuncios,
   type ArquivoAA,
+  type ParteArquivoAA,
 } from "@/lib/parsers/auto-avaliar-anuncios-xlsx";
 import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
 import {
@@ -74,6 +76,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { mensagemDeErro } from "@/lib/ui/estado-lista";
 import {
   AlertasAA,
+  AvisoSemSaidas,
   AvisoSoEmOferta,
   GavetaHistoricoAA,
   GruposAA,
@@ -97,7 +100,8 @@ type Status = "idle" | "parsing" | "conferindo" | "done" | "error" | "erro_consu
 type Filtro = "todos" | StatusConferencia | `al:${ChaveAlertaAA}`;
 
 type FonteXls = { tipo: "xls"; nome: string };
-type FonteExportacoes = { tipo: "exportacoes"; arquivos: ArquivoAA[]; anuncios: AnuncioLido[]; meta: MetaFonteAA };
+/** Guarda só o que já foi lido de cada arquivo (sem os bytes): é o que "adicionar o que falta" junta. */
+type FonteExportacoes = { tipo: "exportacoes"; partes: ParteArquivoAA[]; anuncios: AnuncioLido[]; meta: MetaFonteAA };
 type Fonte = FonteXls | FonteExportacoes;
 
 type Visao = "completa" | "hoje";
@@ -219,16 +223,21 @@ export function ConferenciaAutoAvaliar() {
             anterior.meta.falta !== null &&
             arquivos.length === 1 &&
             tipos[0] === anterior.meta.falta;
-          const todos = completa && anterior?.tipo === "exportacoes" ? [...anterior.arquivos, ...arquivos] : arquivos;
-          const parse = parseAnunciosAutoAvaliar(todos);
-          if (!parse.ok) {
-            setFonte({ tipo: "xls", nome: arquivos.map((a) => a.nome).join(" + ") });
-            setError(mensagemErroAnuncios(parse.erro));
-            setStatus("error");
-            return;
+          const novas: ParteArquivoAA[] = [];
+          for (const arq of arquivos) {
+            const r = lerArquivoAnuncios(arq);
+            if (!r.ok) {
+              setFonte({ tipo: "xls", nome: arquivos.map((a) => a.nome).join(" + ") });
+              setError(mensagemErroAnuncios(r.erro));
+              setStatus("error");
+              return;
+            }
+            novas.push(r.parte);
           }
+          const partes = completa && anterior?.tipo === "exportacoes" ? [...anterior.partes, ...novas] : novas;
+          const parse = juntarAnuncios(partes);
           lidas = entradasDosAnuncios(agruparPorPlaca(parse.anuncios));
-          nova = { tipo: "exportacoes", arquivos: todos, anuncios: parse.anuncios, meta: parse.meta };
+          nova = { tipo: "exportacoes", partes, anuncios: parse.anuncios, meta: parse.meta };
           setOrdem({ col: "dias", dir: -1 });
         }
       } catch (err) {
@@ -274,6 +283,7 @@ export function ConferenciaAutoAvaliar() {
         <>
           <SeloFonteExportacoes meta={exportacoes.meta} estoqueDe={nbs?.estoqueDe ?? null} anunciantesSemMapa={visao.anunciantesSemMapa} />
           {visao.soEmOferta && <AvisoSoEmOferta />}
+          {visao.semSaidas && !visao.soEmOferta && <AvisoSemSaidas />}
         </>
       )}
 

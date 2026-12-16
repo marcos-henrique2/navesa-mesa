@@ -321,12 +321,12 @@ export function identificarArquivoAA(bytes: Uint8Array | ArrayBuffer): Identific
   return tipoDoCabecalho(p.cabecalho) ?? "desconhecido";
 }
 
-type ParteListagem = Omit<
+export type ParteListagem = Omit<
   AnuncioLido,
   "marca" | "modelo" | "versao" | "ano_fabricacao" | "km" | "cor" | "qtd_ofertas" | "maior_oferta" | "visualizacoes" | "lojas_que_visualizaram" | "na_listagem" | "nos_resultados"
 >;
 
-type ParteResultados = Pick<
+export type ParteResultados = Pick<
   AnuncioLido,
   | "numero"
   | "anunciante"
@@ -462,6 +462,34 @@ export type AnunciosParseErro = { ok: false; erro: ErroAnuncios };
 export type AnunciosParseResult = AnunciosParseOk | AnunciosParseErro;
 
 /**
+ * O que sobra de um arquivo depois de lido: só as linhas já convertidas, sem os bytes.
+ * É o que a tela guarda entre um envio e outro ("adicionar o que falta").
+ */
+export type ParteArquivoAA =
+  | { tipo: "listagem"; nome: string; itens: ParteListagem[]; avisos: string[] }
+  | { tipo: "resultados"; nome: string; itens: ParteResultados[]; avisos: string[] };
+
+export type LeituraArquivoAA = { ok: true; parte: ParteArquivoAA } | { ok: false; erro: ErroAnuncios };
+
+/** Lê UM arquivo (Listagem ou Resultados). Nunca lança. */
+export function lerArquivoAnuncios(arq: ArquivoAA): LeituraArquivoAA {
+  const bytes = arq.bytes instanceof Uint8Array ? arq.bytes : new Uint8Array(arq.bytes);
+  if (!ehZip(bytes)) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
+  const p = lerPlanilha(bytes);
+  if (!p) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
+  const tipo = tipoDoCabecalho(p.cabecalho);
+  if (tipo === null) return { ok: false, erro: { codigo: "ARQUIVO_DESCONHECIDO", arquivo: arq.nome } };
+  if (tipo === "listagem") {
+    const r = lerListagem(arq.nome, p);
+    if (!r.ok) return { ok: false, erro: r.erro };
+    return { ok: true, parte: { tipo, nome: arq.nome, itens: r.itens, avisos: r.avisos } };
+  }
+  const r = lerResultados(arq.nome, p);
+  if (!r.ok) return { ok: false, erro: r.erro };
+  return { ok: true, parte: { tipo, nome: arq.nome, itens: r.itens, avisos: r.avisos } };
+}
+
+/**
  * Lê 1 ou 2 arquivos (Listagem e/ou Resultados, em qualquer ordem) e devolve um `AnuncioLido`
  * por número de anúncio. Nunca lança: falha vira `{ ok: false, erro }`.
  *
@@ -469,36 +497,39 @@ export type AnunciosParseResult = AnunciosParseOk | AnunciosParseErro;
  * tipo → o segundo é ignorado e `meta.falta` diz qual faltou (E10).
  */
 export function parseAnunciosAutoAvaliar(arquivos: ReadonlyArray<ArquivoAA>): AnunciosParseResult {
+  const partes: ParteArquivoAA[] = [];
+  for (const arq of arquivos) {
+    const r = lerArquivoAnuncios(arq);
+    if (!r.ok) return { ok: false, erro: r.erro };
+    partes.push(r.parte);
+  }
+  return juntarAnuncios(partes);
+}
+
+/**
+ * Junta as partes já lidas por número de anúncio. Repetir um tipo → vale a primeira parte
+ * daquele tipo (aviso). A ordem das partes não muda os anúncios.
+ */
+export function juntarAnuncios(partes: ReadonlyArray<ParteArquivoAA>): AnunciosParseOk {
   let listagem: { nome: string; itens: ParteListagem[] } | null = null;
   let resultados: { nome: string; itens: ParteResultados[] } | null = null;
   const avisos: string[] = [];
 
-  for (const arq of arquivos) {
-    const bytes = arq.bytes instanceof Uint8Array ? arq.bytes : new Uint8Array(arq.bytes);
-    if (!ehZip(bytes)) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
-    const p = lerPlanilha(bytes);
-    if (!p) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
-    const tipo = tipoDoCabecalho(p.cabecalho);
-    if (tipo === null) return { ok: false, erro: { codigo: "ARQUIVO_DESCONHECIDO", arquivo: arq.nome } };
-    if (tipo === "listagem") {
+  for (const parte of partes) {
+    if (parte.tipo === "listagem") {
       if (listagem) {
         avisos.push(`Duas Listagens de Anúncios enviadas; usei "${listagem.nome}".`);
         continue;
       }
-      const r = lerListagem(arq.nome, p);
-      if (!r.ok) return { ok: false, erro: r.erro };
-      listagem = { nome: arq.nome, itens: r.itens };
-      avisos.push(...r.avisos);
+      listagem = { nome: parte.nome, itens: parte.itens };
     } else {
       if (resultados) {
         avisos.push(`Dois Resultados Gerenciais enviados; usei "${resultados.nome}".`);
         continue;
       }
-      const r = lerResultados(arq.nome, p);
-      if (!r.ok) return { ok: false, erro: r.erro };
-      resultados = { nome: arq.nome, itens: r.itens };
-      avisos.push(...r.avisos);
+      resultados = { nome: parte.nome, itens: parte.itens };
     }
+    avisos.push(...parte.avisos);
   }
 
   const porNumero = new Map<number, AnuncioLido>();

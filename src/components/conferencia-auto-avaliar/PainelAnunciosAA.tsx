@@ -229,6 +229,15 @@ export function AvisoSoEmOferta() {
   );
 }
 
+/** L5: tem outras situações, mas nenhuma Suspensa nem Vendida — o filtro do portal pode ter cortado as saídas. */
+export function AvisoSemSaidas() {
+  return (
+    <Faixa tom="warn" titulo="Esta exportação não tem anúncios Suspensos nem Vendidos.">
+      Se algum carro saiu da oferta no período, ele não vai aparecer em &quot;Fora de oferta&quot;. Confira se a exportação foi feita com Status = Todos.
+    </Faixa>
+  );
+}
+
 // ─── Alertas (chips que filtram) ─────────────────────────────────────────────
 
 export type ChaveChip = ChaveAlertaAA | "fora_estoque" | "nao_anunciado";

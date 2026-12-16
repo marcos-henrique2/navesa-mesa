@@ -11,6 +11,8 @@ import {
   identificarArquivoAA,
   mensagemErroAnuncios,
   parseAnunciosAutoAvaliar,
+  lerArquivoAnuncios,
+  juntarAnuncios,
   carimboDoNome,
   MAX_LINHAS_ANUNCIOS,
   type AnunciosParseOk,
@@ -23,6 +25,7 @@ import {
   diasUteisEntre,
   ehPreparacao,
   entradasDosAnuncios,
+  exportacaoSemSaidas,
   exportacaoSoEmOferta,
   montarVisaoAA,
   naoAnunciados,
@@ -35,6 +38,7 @@ import {
 import { classificarConferencia, type VendaRefConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { verificarCompra } from "@/lib/conferencia-auto-avaliar/verificar-compra";
 import { mapeamentoDoAnunciante } from "@/lib/auto-avaliar/anunciantes";
+import { acumularLoteVendas, TETO_RESPOSTA, LOTE_VENDAS } from "@/lib/conferencia-auto-avaliar/cruzamentos-queries";
 import type { AnuncioLido } from "@/lib/auto-avaliar/anuncios/tipos";
 import {
   AGORA,
@@ -417,9 +421,9 @@ describe("Fora de oferta e cruzamentos com o NBS", () => {
     assert.equal(r[1].dias_desde_entrada, 6);
   });
 
-  it("Preparação segue a coluna gerada do banco (sem caixa/acento)", () => {
+  it("Preparação segue a regra canônica do sistema (classificarPatio) (L1)", () => {
     assert.equal(ehPreparacao("PREPARAÇÃO"), true);
-    assert.equal(ehPreparacao(" preparacao "), true);
+    assert.equal(ehPreparacao(" PREPARAÇÃO "), true);
     assert.equal(ehPreparacao("AEROPORTO"), false);
     assert.equal(ehPreparacao(null), false);
   });
@@ -468,5 +472,86 @@ describe("verificação de Compra × custo (CA49)", () => {
     assert.equal(r.fora_1pct, 1);
     assert.equal(r.maiores[0].placa, "AAA0003");
     assert.equal(r.maiores[0].diferenca, -20000);
+  });
+});
+
+// ─── Correções da QA (M1, M2, L2, L4, L5) ────────────────────────────────────
+
+describe("correções da QA", () => {
+  it("M1/CA27: venda anterior à entrada do carro no estoque não vira 'vendido no NBS'", () => {
+    const placas = agruparPorPlaca(lerCenario().anuncios);
+    const estoque = new Map([["TST3C33", veiculo({ placa_norm: "TST3C33", data_entrada: "2026-11-06T03:00:00+00:00" })]]);
+    const antiga = cruzarForaDeOferta(placas, AGORA, estoque, new Map([["TST3C33", { data_venda: "2025-03-10" }]]));
+    assert.equal(antiga.fora[0].estado, "republicar");
+    assert.equal(antiga.fora[0].venda, null);
+    const mesmoDia = cruzarForaDeOferta(placas, AGORA, estoque, new Map([["TST3C33", { data_venda: "2026-11-06" }]]));
+    assert.equal(mesmoDia.fora[0].estado, "vendido_nbs");
+  });
+
+  it("M1/CA28: venda anterior ao 1º anúncio da placa na janela é ignorada", () => {
+    const placas = agruparPorPlaca([
+      anuncio({ numero: 1, placa_norm: "AAA1A11", situacao: "suspenso", inclusao: "2026-12-05T12:00:00.000Z", validade: "2026-12-08T21:00:00.000Z" }),
+      anuncio({ numero: 2, placa_norm: "AAA1A11", situacao: "vendido", inclusao: "2026-12-10T12:00:00.000Z", validade: "2026-12-15T21:00:00.000Z" }),
+    ]);
+    const antiga = cruzarVendidosNoAA(placas, AGORA, new Map([["AAA1A11", { data_venda: "2026-11-20" }]]));
+    assert.equal(antiga[0].venda, null);
+    const valida = cruzarVendidosNoAA(placas, AGORA, new Map([["AAA1A11", { data_venda: "2026-12-07" }]]));
+    assert.equal(valida[0].venda?.data_venda, "2026-12-07");
+  });
+
+  it("M2: ler cada arquivo e juntar depois = ler os dois juntos; a parte guardada não tem bytes", () => {
+    const l = lerArquivoAnuncios({ nome: "Listagem de Anúncios 1797445835626.xlsx", bytes: planilhaListagem(CENARIO) });
+    const r = lerArquivoAnuncios({ nome: "Resultados Gerenciais 1797446088954.xlsx", bytes: planilhaResultados(CENARIO) });
+    assert.ok(l.ok && r.ok);
+    assert.equal(l.parte.tipo, "listagem");
+    assert.ok(!("bytes" in l.parte));
+    const soListagem = juntarAnuncios([l.parte]);
+    assert.equal(soListagem.meta.falta, "resultados");
+    // "Adicionar o que falta": a parte guardada + a nova.
+    const completo = juntarAnuncios([l.parte, r.parte]);
+    const direto = lerCenario();
+    assert.deepEqual(completo.anuncios, direto.anuncios);
+    assert.equal(completo.meta.falta, null);
+    assert.deepEqual(completo.meta.arquivos, direto.meta.arquivos);
+  });
+
+  it("M2: arquivo ruim na leitura individual devolve erro, sem lançar", () => {
+    const x = lerArquivoAnuncios({ nome: "x.xlsx", bytes: new TextEncoder().encode("não é planilha") });
+    assert.equal(x.ok, false);
+  });
+
+  it("L2/CA20: o anúncio atual sempre conta na janela, mesmo incluído antes dela ou sem data", () => {
+    const antigo = agruparPorPlaca([anuncio({ numero: 1, placa_norm: "AAA1A11", inclusao: "2026-11-01T12:00:00.000Z", visualizacoes: 5 })])[0];
+    assert.equal(visualizacoesNaJanela(antigo, AGORA, 7), 5);
+    const semData = agruparPorPlaca([anuncio({ numero: 1, placa_norm: "AAA1A11", inclusao: null, visualizacoes: 4 })])[0];
+    assert.equal(visualizacoesNaJanela(semData, AGORA, 7), 4);
+    const comVelho = agruparPorPlaca([
+      anuncio({ numero: 1, placa_norm: "AAA1A11", inclusao: "2026-11-01T12:00:00.000Z", visualizacoes: 9 }),
+      anuncio({ numero: 2, placa_norm: "AAA1A11", inclusao: "2026-12-15T12:00:00.000Z", visualizacoes: 2 }),
+    ])[0];
+    assert.equal(visualizacoesNaJanela(comVelho, AGORA, 7), 2); // anúncio antigo, não atual, fica fora
+  });
+
+  it("L4: lote de vendas no teto de linhas interrompe em vez de concluir incompleto", () => {
+    assert.ok(LOTE_VENDAS <= 200);
+    const map = new Map();
+    acumularLoteVendas(map, [
+      { placa: "AAA-1A11", data_venda: "2026-12-01T00:00:00" },
+      { placa: "AAA1A11", data_venda: "2026-12-10T00:00:00" },
+    ]);
+    assert.deepEqual(map.get("AAA1A11"), { data_venda: "2026-12-10" });
+    const cheio = Array.from({ length: TETO_RESPOSTA }, () => ({ placa: "BBB1B11", data_venda: "2026-12-01" }));
+    assert.throws(() => acumularLoteVendas(new Map(), cheio), /limite de linhas/);
+  });
+
+  it("L5: exportação sem Suspenso nem Vendido sempre avisa", () => {
+    assert.equal(exportacaoSemSaidas({ situacoes_presentes: ["em_oferta", "inativo"] }), true);
+    assert.equal(exportacaoSemSaidas({ situacoes_presentes: ["em_oferta", "suspenso"] }), false);
+    assert.equal(exportacaoSemSaidas({ situacoes_presentes: ["vendido"] }), false);
+    const semSaidas = lerCenario(CENARIO.filter((a) => a.status !== "Suspenso" && a.status !== "Vendido"));
+    const nbs = { estoque: [], estoquePorPlaca: new Map(), vendas: new Map() };
+    assert.equal(montarVisaoAA(semSaidas.anuncios, semSaidas.meta, AGORA, nbs).semSaidas, true);
+    const completa = lerCenario();
+    assert.equal(montarVisaoAA(completa.anuncios, completa.meta, AGORA, nbs).semSaidas, false);
   });
 });

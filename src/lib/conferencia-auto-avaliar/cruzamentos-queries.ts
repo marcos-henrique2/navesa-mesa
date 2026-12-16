@@ -21,7 +21,7 @@ type VeiculoRow = {
   ano_modelo: number | null;
 };
 
-type VendaRow = { placa: string | null; data_venda: string | null };
+export type VendaRow = { placa: string | null; data_venda: string | null };
 
 export type DadosNbsAA = {
   /** Estoque atual inteiro (todas as Lojas) — CA32 filtra a Loja Aeroporto no núcleo. */
@@ -33,24 +33,42 @@ export type DadosNbsAA = {
   estoqueDe: string | null;
 };
 
+/**
+ * Lote de placas por consulta de vendas (L4 da QA): 200 variantes ≈ 100 placas, bem abaixo do teto
+ * de 1.000 linhas por resposta do PostgREST mesmo com várias vendas por placa.
+ */
+export const LOTE_VENDAS = 200;
+export const TETO_RESPOSTA = 1000;
+
 function variantes(norm: string): string[] {
   return norm.length === 7 ? [norm, `${norm.slice(0, 3)}-${norm.slice(3)}`] : [norm];
+}
+
+/**
+ * Soma um lote de vendas ao mapa (venda mais recente por placa). Lote no teto de linhas pode ter
+ * vindo cortado: lança em vez de concluir com venda faltando.
+ */
+export function acumularLoteVendas(map: Map<string, VendaNbsAA>, linhas: ReadonlyArray<VendaRow>): void {
+  if (linhas.length >= TETO_RESPOSTA) {
+    throw new Error("Consulta de vendas veio no limite de linhas; o cruzamento foi interrompido para não ficar incompleto.");
+  }
+  for (const v of linhas) {
+    const norm = normalizarPlaca(v.placa);
+    if (!norm) continue;
+    const dia = v.data_venda ? v.data_venda.slice(0, 10) : null;
+    const atual = map.get(norm);
+    if (!atual || (dia !== null && (atual.data_venda === null || dia > atual.data_venda))) map.set(norm, { data_venda: dia });
+  }
 }
 
 async function carregarVendas(placasNorm: ReadonlyArray<string>): Promise<Map<string, VendaNbsAA>> {
   const map = new Map<string, VendaNbsAA>();
   const todas = [...new Set(placasNorm.flatMap(variantes))];
   const sb = getSupabase();
-  for (const lote of chunk(todas)) {
+  for (const lote of chunk(todas, LOTE_VENDAS)) {
     const { data, error } = await sb.from("vendas").select("placa, data_venda").in("placa", lote);
     if (error) throw new Error(`Falha ao cruzar vendas por placa: ${error.message}`);
-    for (const v of (data ?? []) as VendaRow[]) {
-      const norm = normalizarPlaca(v.placa);
-      if (!norm) continue;
-      const dia = v.data_venda ? v.data_venda.slice(0, 10) : null;
-      const atual = map.get(norm);
-      if (!atual || (dia !== null && (atual.data_venda === null || dia > atual.data_venda))) map.set(norm, { data_venda: dia });
-    }
+    acumularLoteVendas(map, (data ?? []) as VendaRow[]);
   }
   return map;
 }

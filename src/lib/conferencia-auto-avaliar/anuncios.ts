@@ -23,6 +23,7 @@ import {
 } from "@/lib/auto-avaliar/anunciantes";
 import type { EntradaConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { hojeLocal } from "@/lib/utils/data-local";
+import { classificarPatio } from "@/lib/inventory/status";
 
 // ─── Parâmetros (defaults das Q4/Q5/Q6, confirmados pelo Marcos em 16/12/2026) ───────────────
 
@@ -201,14 +202,15 @@ export function percentualDoMinimo(maior: number | null, minimo: number | null):
 }
 
 /**
- * Soma das visualizações dos anúncios da placa incluídos nos últimos `dias` (CA20). `null` quando
- * não dá para calcular (sem Resultados Gerenciais, ou anúncio da janela sem o dado).
+ * Soma das visualizações dos anúncios da placa incluídos nos últimos `dias` (CA20), SEMPRE com o
+ * anúncio atual (mesmo sem Inclusão legível). `null` quando não dá para calcular (sem Resultados
+ * Gerenciais, ou anúncio da janela sem o dado).
  */
 export function visualizacoesNaJanela(p: PlacaAA, agora: Date, dias: number): number | null {
   const limite = agora.getTime() - dias * DIA_MS;
   let soma = 0;
   for (const a of p.anuncios) {
-    if (a.inclusao === null || Date.parse(a.inclusao) < limite) continue;
+    if (a !== p.atual && (a.inclusao === null || Date.parse(a.inclusao) < limite)) continue;
     if (a.visualizacoes === null) return null;
     soma += a.visualizacoes;
   }
@@ -296,6 +298,15 @@ export function exportacaoSoEmOferta(meta: Pick<MetaFonteAA, "situacoes_presente
   return meta.situacoes_presentes.every((s) => s === "em_oferta");
 }
 
+/**
+ * A exportação não tem nenhum anúncio Suspenso nem Vendido (L5 da QA): com Status = Todos em 30 dias
+ * isso não acontece na prática, então provavelmente o filtro do portal estava errado. Vale para
+ * qualquer combinação de situações, não só "só Em oferta".
+ */
+export function exportacaoSemSaidas(meta: Pick<MetaFonteAA, "situacoes_presentes">): boolean {
+  return !meta.situacoes_presentes.includes("suspenso") && !meta.situacoes_presentes.includes("vendido");
+}
+
 // ─── Cruzamentos com o NBS ───────────────────────────────────────────────────
 
 /** Linha de `veiculos_atual` que os cruzamentos usam. */
@@ -314,10 +325,28 @@ export type VeiculoEstoqueAA = {
 /** Venda mais recente da placa no NBS. */
 export type VendaNbsAA = { data_venda: string | null };
 
-/** Mesma regra da coluna gerada `patio_eh_preparacao` (001): pátio = PREPARAÇÃO, sem caixa/acento. */
+/**
+ * Preparação pela regra ÚNICA do projeto (`classificarPatio`, a mesma do Estoque). A coluna gerada
+ * `patio_eh_preparacao` da 001 não existe no banco de produção (conferido em 16/12/2026) nem é
+ * exposta por `veiculos_atual`, então não há flag do banco para ler.
+ */
 export function ehPreparacao(patio: string | null): boolean {
-  if (!patio) return false;
-  return patio.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase() === "PREPARACAO";
+  return classificarPatio(patio) === "preparacao";
+}
+
+/** Dia YYYY-MM-DD de um DATE ou de um timestamptz (este, no calendário de São Paulo). */
+function diaDe(valor: string): string {
+  return valor.length > 10 ? diaSaoPaulo(valor) : valor;
+}
+
+/**
+ * A venda vale para o anúncio só se não for ANTERIOR à referência (M1 da QA): a mesma placa pode
+ * ter sido vendida antes e recomprada. Venda sem data, ou referência desconhecida, vale.
+ */
+function vendaValida(venda: VendaNbsAA | null, referencia: string | null): VendaNbsAA | null {
+  if (!venda) return null;
+  if (venda.data_venda === null || referencia === null) return venda;
+  return diaDe(venda.data_venda) >= diaDe(referencia) ? venda : null;
 }
 
 export type EstadoForaDeOferta =
@@ -353,7 +382,8 @@ export function cruzarForaDeOferta(
     const saida = saidaDaOferta(p, agora, params);
     if (!saida) continue;
     const veiculo = estoque.get(p.placa_norm) ?? null;
-    const venda = vendas.get(p.placa_norm) ?? null;
+    // CA27: venda anterior à entrada do carro que está no estoque é de uma passagem antiga da placa.
+    const venda = vendaValida(vendas.get(p.placa_norm) ?? null, veiculo?.data_entrada ?? null);
     let estado: EstadoForaDeOferta;
     if (venda) estado = "vendido_nbs";
     else if (!veiculo) estado = "fora_do_estoque";
@@ -388,7 +418,9 @@ export function cruzarVendidosNoAA(
   return placas
     .filter((p) => p.atual.situacao === "vendido")
     .map((p) => {
-      const venda = vendas.get(p.placa_norm) ?? null;
+      // CA28: só vale venda a partir da inclusão do primeiro anúncio da placa na janela.
+      const primeiro = p.anuncios[p.anuncios.length - 1];
+      const venda = vendaValida(vendas.get(p.placa_norm) ?? null, primeiro.inclusao);
       const desde = desdeQuando(p.atual, agora);
       const dias = desde === null ? 0 : diasUteisEntre(diaSaoPaulo(desde), hojeLocal(agora));
       return { placa: p, venda, atrasado: !venda && dias > params.carenciaVendidoSemNbsDiasUteis };
@@ -413,7 +445,7 @@ export function naoAnunciados(
     .filter((v) => v.cod_empresa === codEmpresa && v.placa_norm !== "" && !ehPreparacao(v.patio) && !placasComAnuncio.has(v.placa_norm))
     .map((v) => ({
       veiculo: v,
-      dias_desde_entrada: v.data_entrada ? diasCorridos(v.data_entrada.length > 10 ? diaSaoPaulo(v.data_entrada) : v.data_entrada, hoje) : null,
+      dias_desde_entrada: v.data_entrada ? diasCorridos(diaDe(v.data_entrada), hoje) : null,
     }))
     .sort((a, b) => (b.dias_desde_entrada ?? -1) - (a.dias_desde_entrada ?? -1) || a.veiculo.placa_norm.localeCompare(b.veiculo.placa_norm));
 }
@@ -438,6 +470,8 @@ export type VisaoAA = {
   alertasPorPlaca: Map<string, AlertaAA[]>;
   /** A exportação só traz Em oferta (CA12): grupos de saída e "não anunciado" ficam vazios com motivo. */
   soEmOferta: boolean;
+  /** Sem nenhum Suspenso nem Vendido no arquivo (L5): aviso sempre. */
+  semSaidas: boolean;
   fora: ItemForaDeOferta[];
   carencia: ItemForaDeOferta[];
   vendidosAA: ItemVendidoAA[];
@@ -475,6 +509,7 @@ export function montarVisaoAA(
     porPlaca,
     alertasPorPlaca,
     soEmOferta,
+    semSaidas: exportacaoSemSaidas(meta),
     fora,
     carencia,
     vendidosAA,
