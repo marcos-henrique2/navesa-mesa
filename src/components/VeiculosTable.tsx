@@ -248,7 +248,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
       return <span className={cn("tabular-nums whitespace-nowrap text-xs", tone)}>{formatInt(km)}</span>;
     }, size: 70 },
     { accessorKey: "cor_externa", header: "Cor", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
-    { accessorKey: "patio", header: "Pátio", cell: (info) => <span className={cn("text-xs", novo ? "block max-w-[88px] leading-tight" : "whitespace-nowrap")}>{info.getValue<string>().trim()}</span> },
+    { accessorKey: "patio", header: "Pátio", cell: (info) => <span className={cn("text-xs", novo ? "block max-w-[88px] leading-tight [overflow-wrap:anywhere]" : "whitespace-nowrap")}>{info.getValue<string>().trim()}</span> },
     {
       id: "custo_real",
       header: () => (<span title="Custo de entrada (NF de entrada − Ganhos indiretos)"><span aria-hidden="true">Custo</span><span className="sr-only">Custo de entrada</span></span>),
