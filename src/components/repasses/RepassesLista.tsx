@@ -199,6 +199,9 @@ export function RepassesLista() {
   const [processando, setProcessando] = useState(false);
 
   async function recarregar() {
+    // Contagem de interessados — independente da lista: sai junto, em paralelo.
+    // Falha não bloqueia a lista (null = badge fica como está).
+    const interessesP = contarInteressesPorRepasse().then((v) => v, () => null);
     try {
       const lista = await listRepasses();
       setRepasses(lista);
@@ -219,12 +222,8 @@ export function RepassesLista() {
     } finally {
       setCarregando(false);
     }
-    // Contagem de interessados — independente: falha não bloqueia a lista.
-    try {
-      setInteressadosPorRepasse(await contarInteressesPorRepasse());
-    } catch {
-      // silencioso — badge fica zerado
-    }
+    const interesses = await interessesP;
+    if (interesses) setInteressadosPorRepasse(interesses);
   }
 
   useEffect(() => {

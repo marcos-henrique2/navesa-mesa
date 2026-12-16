@@ -20,6 +20,7 @@ import { SyncAlertaBanner } from "./SyncAlertaBanner";
 import { SyncIndicadorView, useIndicadorSync } from "./SyncIndicador";
 import { ICONE_MENU } from "./icones-menu";
 import { createClient } from "@/lib/supabase/client";
+import { useInventoryStore } from "@/lib/store/inventoryStore";
 import {
   MENU_PRINCIPAL,
   grupoAtivo,
@@ -162,23 +163,9 @@ function SearchTrigger() {
 
 function UserMenu() {
   const router = useRouter();
-  const [email, setEmail] = useState<string | null>(null);
+  // E-mail vem da escuta de auth única do InventoryProvider (sem getUser extra).
+  const email = useInventoryStore((s) => s.usuario?.email ?? null);
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    const supabase = createClient();
-    let mounted = true;
-    supabase.auth.getUser().then(({ data }) => {
-      if (mounted) setEmail(data.user?.email ?? null);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) setEmail(session?.user.email ?? null);
-    });
-    return () => {
-      mounted = false;
-      sub.subscription.unsubscribe();
-    };
-  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
