@@ -130,6 +130,34 @@ _Avoid_: removido, excluído, deletado
 O piso do leilão de 24h no **Auto Avaliar**. Só existe no **Auto Avaliar**.
 _Avoid_: piso, preço mínimo (fora do Auto Avaliar)
 
+**Anúncio**:
+Uma publicação do veículo no **Auto Avaliar**, com número do portal. O mesmo veículo tem vários.
+_Avoid_: avaliação (o portal chama a coluna de "ID da Avaliação"), oferta (para o anúncio)
+
+**Republicação**:
+Um **Anúncio** novo do mesmo veículo depois do anterior.
+_Avoid_: renovação
+
+**Situação no Auto Avaliar**:
+A situação do **Anúncio** mais recente da placa: Em oferta, Esperando aprovação, Pendente, Inativo, Suspenso ou Vendido.
+_Avoid_: status (sozinho)
+
+**Fora de oferta**:
+O veículo cujo **Anúncio** mais recente está Suspenso ou Inativo há mais que a carência (2 dias úteis). Não é **Sumido**.
+_Avoid_: sumido, removido
+
+**Dias no Auto Avaliar**:
+A coluna "Dias em Estoque" do portal. Não é o **Dias em estoque** do NBS.
+_Avoid_: dias em estoque (para este número)
+
+**Coleta**:
+Uma leitura das duas exportações do **Auto Avaliar** (Listagem de Anúncios e Resultados Gerenciais), automática ou por upload, com data e hora.
+_Avoid_: importação, sincronização
+
+**Não anunciado**:
+O veículo no estoque da **Loja**, fora de **Preparação**, sem nenhum **Anúncio** na janela da exportação. Não é **Fora de oferta** (que teve anúncio e saiu) nem **Sumido**.
+_Avoid_: sem anúncio, fora do ar
+
 **Piso de varejo**:
 O menor preço aceitável para vender o veículo no varejo.
 _Avoid_: mínimo, preço mínimo

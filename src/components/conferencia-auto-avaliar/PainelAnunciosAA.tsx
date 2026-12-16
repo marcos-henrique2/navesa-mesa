@@ -1,0 +1,654 @@
+"use client";
+
+/**
+ * Peças NOVAS da Conferência Auto Avaliar (Story 2.3a), conforme o mockup aprovado pelo Marcos
+ * em 16/12/2026 (`navesa-mockups/conferencia-aa-evolucao.html`): selo da fonte, alertas,
+ * grupos "Fora de oferta" e "No estoque e não anunciado" e a gaveta de histórico por placa.
+ *
+ * Tudo aqui é só leitura e só apresentação: as regras moram em
+ * `@/lib/conferencia-auto-avaliar/anuncios` (puras, testadas).
+ */
+
+import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  CameraOff,
+  CheckCircle2,
+  ChevronRight,
+  CirclePause,
+  CloudUpload,
+  EyeOff,
+  FileSpreadsheet,
+  Gavel,
+  History,
+  Hourglass,
+  Info,
+  Tag,
+} from "lucide-react";
+import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import {
+  ROTULO_SITUACAO_AA,
+  percentualDoMinimo,
+  visualizacoesNaJanela,
+  type ChaveAlertaAA,
+  type ItemForaDeOferta,
+  type ItemNaoAnunciado,
+  type ItemVendidoAA,
+  type PlacaAA,
+  type TomAlertaAA,
+  type VisaoAA,
+} from "@/lib/conferencia-auto-avaliar/anuncios";
+import { ANUNCIANTES_AUTO_AVALIAR } from "@/lib/auto-avaliar/anunciantes";
+import { Gaveta } from "@/components/ui/Gaveta";
+import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
+import { cn, formatBRL, formatInt } from "@/lib/utils";
+import { formatarDataBR } from "@/lib/utils/data-local";
+
+// ─── Formatação ──────────────────────────────────────────────────────────────
+
+const FMT_DATA_HORA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** ISO → "16/12 14:00" no fuso de São Paulo. */
+export function dataHoraCurta(iso: string | null): string {
+  if (!iso) return "—";
+  return FMT_DATA_HORA.format(new Date(iso)).replace(",", "");
+}
+
+export function reais(v: number | null): ReactNode {
+  return v === null ? <span className="text-[var(--text-subtle)]">—</span> : formatBRL(v);
+}
+
+export const TOM_CHIP: Record<TomAlertaAA, TomStatus> = { neg: "erro", warn: "aviso", pos: "ok", info: "info" };
+
+export function SelosAlerta({ alertas }: { alertas: ReadonlyArray<{ chave: string; texto: string; tom: TomAlertaAA }> }) {
+  if (alertas.length === 0) return <span className="text-[var(--text-subtle)]">—</span>;
+  return (
+    <div className="flex gap-1">
+      {alertas.map((a) => (
+        <StatusChip key={a.chave} tom={TOM_CHIP[a.tom]}>
+          {a.texto}
+        </StatusChip>
+      ))}
+    </div>
+  );
+}
+
+export function SituacaoChip({ anuncio }: { anuncio: AnuncioLido }) {
+  return (
+    <StatusChip tom={anuncio.situacao === "em_oferta" ? "ok" : "info"}>
+      {ROTULO_SITUACAO_AA[anuncio.situacao] === "Desconhecida" ? anuncio.situacao_texto || "Desconhecida" : ROTULO_SITUACAO_AA[anuncio.situacao]}
+    </StatusChip>
+  );
+}
+
+// ─── Selo da fonte + avisos (CA10, CA12, CA30, CA31) ─────────────────────────
+
+/** Mais de 1 ciclo do sync (2 h + margem de 20 min) entre as duas idades (CA31). */
+const UM_CICLO_MS = 140 * 60_000;
+
+function Faixa({ tom, titulo, children }: { tom: "warn" | "info" | "neg"; titulo: string; children?: ReactNode }) {
+  return (
+    <div
+      role={tom === "neg" ? "alert" : undefined}
+      className={cn(
+        "flex items-start gap-3 rounded-controle border px-3.5 py-3 text-apoio",
+        tom === "warn" && "border-[color-mix(in_srgb,var(--warn)_45%,transparent)] bg-warnbg",
+        tom === "neg" && "border-[color-mix(in_srgb,var(--neg)_45%,transparent)] bg-negbg",
+        tom === "info" && "border-[color-mix(in_srgb,var(--acc)_35%,transparent)] bg-accbg",
+      )}
+    >
+      {tom === "info" ? (
+        <Info className="mt-0.5 size-[18px] shrink-0 text-acc" aria-hidden="true" />
+      ) : (
+        <AlertTriangle className={cn("mt-0.5 size-[18px] shrink-0", tom === "warn" ? "text-warn" : "text-neg")} aria-hidden="true" />
+      )}
+      <div className="flex-1 text-[var(--text-body)]">
+        <b className="mb-0.5 block text-[var(--text-strong)]">{titulo}</b>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const PONTO: Record<"ok" | "amarelo" | "neutro", string> = {
+  ok: "bg-pos shadow-[0_0_0_3px_var(--posbg)]",
+  amarelo: "bg-warn shadow-[0_0_0_3px_var(--warnbg)]",
+  neutro: "bg-[var(--text-muted)] shadow-[0_0_0_3px_var(--line)]",
+};
+
+export function SeloFonteExportacoes({
+  meta,
+  estoqueDe,
+  anunciantesSemMapa,
+}: {
+  meta: MetaFonteAA;
+  estoqueDe: string | null;
+  anunciantesSemMapa: string[];
+}) {
+  const parcial = meta.falta !== null;
+  const distantes =
+    estoqueDe !== null && meta.gerado_em !== null && Math.abs(Date.parse(estoqueDe) - Date.parse(meta.gerado_em)) > UM_CICLO_MS;
+  const aConfirmar = ANUNCIANTES_AUTO_AVALIAR.filter((a) => !a.confirmado);
+  return (
+    <div className="space-y-3">
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-controle border border-line bg-[var(--bg-surface)] px-3.5 py-2.5 text-apoio"
+      >
+        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO[parcial ? "amarelo" : "ok"])} aria-hidden="true" />
+        <CloudUpload className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+        {parcial ? (
+          <span className="font-bold text-[var(--text-strong)]">
+            Conferência parcial — só {meta.falta === "resultados" ? "a Listagem de Anúncios" : "os Resultados Gerenciais"}
+          </span>
+        ) : (
+          <span className="font-bold text-[var(--text-strong)]">
+            Última atualização: {dataHoraCurta(meta.gerado_em)} (manual — Listagem + Resultados)
+          </span>
+        )}
+        <span className="text-[var(--text-muted)]">só conferir, nada gravado</span>
+        <span className="h-4 w-px bg-line2 max-sm:hidden" aria-hidden="true" />
+        <span className="text-[var(--text-muted)]">
+          Estoque NBS de {dataHoraCurta(estoqueDe)} · Auto Avaliar de {dataHoraCurta(meta.gerado_em)}
+        </span>
+      </div>
+
+      {parcial && (
+        <Faixa
+          tom="warn"
+          titulo={`Faltou o arquivo "${meta.falta === "resultados" ? "Resultados Gerenciais" : "Listagem de Anúncios"}".`}
+        >
+          {meta.falta === "resultados"
+            ? 'Situação e preços estão completos. Visualizações, ofertas e maior oferta ficam vazios, e os alertas que dependem deles ("Sem visualização", "Oferta abaixo do Mínimo") não foram calculados — não quer dizer que está tudo bem.'
+            : 'Visualizações, ofertas e preços estão completos. "Dias no Auto Avaliar", Fipe, Web e AAV ficam vazios, e o alerta "> 90 dias" não foi calculado — não quer dizer que está tudo bem.'}
+        </Faixa>
+      )}
+
+      {distantes && (
+        <Faixa tom="warn" titulo="O estoque do NBS e o arquivo do Auto Avaliar são de momentos diferentes.">
+          A diferença passa de 1 ciclo do sync (2 h). Um carro pode ter vendido ou entrado depois de um dos dois — confira antes de agir.
+        </Faixa>
+      )}
+
+      {anunciantesSemMapa.length > 0 && (
+        <Faixa tom="warn" titulo="Anunciante sem Loja do NBS no mapeamento.">
+          {anunciantesSemMapa.join(", ")}: o cruzamento por Loja dessas placas foi pulado (&quot;Fora de oferta e no estoque&quot;).
+        </Faixa>
+      )}
+
+      {aConfirmar.length > 0 && (
+        <p className="text-rotulo text-[var(--text-muted)]">
+          Mapeamento Anunciante → Loja a confirmar:{" "}
+          {aConfirmar.map((a) => `${a.anunciante} → Loja ${a.cod_empresas.join("/")}`).join(" · ")}.
+        </p>
+      )}
+
+      {meta.avisos.length > 0 && (
+        <ul className="list-disc space-y-0.5 pl-5 text-rotulo text-[var(--text-muted)]">
+          {meta.avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function SeloFonteXls({ nome }: { nome: string }) {
+  return (
+    <div className="space-y-3">
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-controle border border-line bg-[var(--bg-surface)] px-3.5 py-2.5 text-apoio"
+      >
+        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO.neutro)} aria-hidden="true" />
+        <FileSpreadsheet className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+        <span className="font-bold text-[var(--text-strong)]">{nome}</span>
+        <span className="text-[var(--text-muted)]">conferência como hoje · nada gravado</span>
+      </div>
+      <Faixa tom="info" titulo="Este é o .xls antigo: tem só a situação Em oferta.">
+        A conferência Vendido / Em estoque / Não encontrado funciona igual a sempre. Quem saiu da oferta, os preços e as
+        visualizações não vêm nesse arquivo, então os grupos novos ficam vazios com o motivo escrito.
+      </Faixa>
+    </div>
+  );
+}
+
+export function AvisoSoEmOferta() {
+  return (
+    <Faixa tom="info" titulo="Esta exportação tem só a situação Em oferta — quem saiu da oferta não aparece.">
+      Para ver &quot;Fora de oferta&quot; e &quot;No estoque e não anunciado&quot;, exporte com Status = Todos.
+    </Faixa>
+  );
+}
+
+// ─── Alertas (chips que filtram) ─────────────────────────────────────────────
+
+export type ChaveChip = ChaveAlertaAA | "fora_estoque" | "nao_anunciado";
+
+type DefChip = { chave: ChaveChip; texto: string; sub?: string; tom: TomAlertaAA; icone: ReactNode; grupo?: string };
+
+const ICONE = "size-4 shrink-0";
+
+export const CHIPS_AA: readonly DefChip[] = [
+  { chave: "fora_estoque", texto: "Fora de oferta e no estoque", sub: "republicar?", tom: "neg", icone: <CirclePause className={ICONE} aria-hidden="true" />, grupo: "grupo-fora-de-oferta" },
+  { chave: "nao_anunciado", texto: "No estoque e não anunciado", sub: "Loja Aeroporto", tom: "neg", icone: <CameraOff className={ICONE} aria-hidden="true" />, grupo: "grupo-nao-anunciado" },
+  { chave: "sem_compre_por", texto: "Anúncio sem Compre por", tom: "neg", icone: <Tag className={ICONE} aria-hidden="true" /> },
+  { chave: "minimo_acima", texto: "Mínimo acima do Compre por", tom: "neg", icone: <AlertTriangle className={ICONE} aria-hidden="true" /> },
+  { chave: "oferta_abaixo", texto: "Oferta abaixo do Mínimo", tom: "warn", icone: <Gavel className={ICONE} aria-hidden="true" /> },
+  { chave: "sem_visualizacao", texto: "Sem visualização em 7 dias", tom: "warn", icone: <EyeOff className={ICONE} aria-hidden="true" /> },
+  { chave: "mais_90_dias", texto: "> 90 dias no Auto Avaliar", tom: "warn", icone: <CalendarDays className={ICONE} aria-hidden="true" /> },
+  { chave: "aguardando_aprovacao", texto: "Aguardando aprovação", tom: "info", icone: <Hourglass className={ICONE} aria-hidden="true" />, grupo: "grupo-fora-de-oferta" },
+  { chave: "oferta_atingiu", texto: "Oferta atingiu o Mínimo", tom: "pos", icone: <CheckCircle2 className={ICONE} aria-hidden="true" /> },
+];
+
+const COR_CONTADOR: Record<TomAlertaAA, string> = {
+  neg: "bg-negbg text-neg",
+  warn: "bg-warnbg text-warn",
+  pos: "bg-posbg text-pos",
+  info: "bg-accbg text-acc",
+};
+const COR_ICONE: Record<TomAlertaAA, string> = { neg: "text-neg", warn: "text-warn", pos: "text-pos", info: "text-acc" };
+
+export function AlertasAA({
+  contagem,
+  desligados,
+  ativo,
+  onFiltrar,
+}: {
+  contagem: Record<ChaveChip, number>;
+  /** Chips que dependem de um arquivo que faltou (CA10): mostram "—", desabilitados. */
+  desligados: ReadonlySet<ChaveChip>;
+  ativo: ChaveChip | null;
+  onFiltrar: (c: ChaveChip) => void;
+}) {
+  return (
+    <section aria-labelledby="titulo-alertas-aa">
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-2.5">
+        <h2 id="titulo-alertas-aa" className="text-[14px] font-bold text-[var(--text-strong)]">
+          Alertas do Auto Avaliar
+        </h2>
+        <span className="text-rotulo text-[var(--text-muted)]">vermelho = agir hoje · amarelo = olhar · clique para filtrar</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {CHIPS_AA.map((d) => {
+          const off = desligados.has(d.chave);
+          const n = contagem[d.chave];
+          return (
+            <button
+              key={d.chave}
+              type="button"
+              disabled={off}
+              title={off ? "Depende do arquivo que faltou" : undefined}
+              aria-pressed={d.grupo ? undefined : ativo === d.chave}
+              onClick={() => {
+                if (d.grupo) document.getElementById(d.grupo)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                else onFiltrar(d.chave);
+              }}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-2 rounded-full border border-line2 bg-[var(--bg-surface)] py-0 pl-2.5 pr-3 text-[13px] font-semibold text-[var(--text-strong)] transition-colors hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc max-sm:min-h-10",
+                (off || n === 0) && "opacity-55",
+                ativo === d.chave && "bg-surf2 outline-2 outline-offset-2 outline-acc",
+              )}
+            >
+              <span className={COR_ICONE[d.tom]}>{d.icone}</span>
+              {d.texto}
+              {d.sub && <span className="font-medium text-[var(--text-muted)]">· {d.sub}</span>}
+              <span className={cn("min-w-6 rounded-full px-[7px] text-center text-xs font-extrabold leading-5", COR_CONTADOR[d.tom])}>
+                {off ? "—" : formatInt(n)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ─── Grupos abaixo da tabela ─────────────────────────────────────────────────
+
+function BotaoHistorico({ placa, onAbrir }: { placa: string; onAbrir: (p: string) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onAbrir(placa)}
+      aria-label={`Histórico de ${placa}`}
+      className="inline-flex items-center gap-1 rounded-lg border border-line2 bg-[var(--bg-surface)] px-2 py-[3px] text-xs font-semibold text-acc hover:bg-surf2"
+    >
+      <History className="size-3.5" aria-hidden="true" />
+    </button>
+  );
+}
+
+function modeloDaPlaca(p: PlacaAA): string {
+  const a = p.anuncios.find((x) => x.marca || x.modelo);
+  return a ? [a.marca, a.modelo, a.versao, a.ano_fabricacao].filter(Boolean).join(" ") : p.atual.veiculo_descricao ?? "—";
+}
+
+function LinhaGrupo({ placa, modelo, sub, children }: { placa: string; modelo: string; sub: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5 border-b border-line py-2 text-[12.5px] last:border-0">
+      <span className="w-[76px] shrink-0 font-mono font-bold text-[var(--text-strong)]">{placa}</span>
+      <span className="min-w-0 flex-1 truncate text-[var(--text-body)]">
+        {modelo}
+        <small className="block text-[11.5px] text-[var(--text-muted)]">{sub}</small>
+      </span>
+      <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{children}</span>
+    </div>
+  );
+}
+
+function SeloForaDeOferta({ item }: { item: ItemForaDeOferta }) {
+  switch (item.estado) {
+    case "republicar":
+      return <StatusChip tom="erro">No estoque — republicar?</StatusChip>;
+    case "estoque_outra_loja":
+      return <StatusChip tom="aviso">No estoque da Loja {item.veiculo?.cod_empresa} — fora do mapa do anunciante</StatusChip>;
+    case "sem_mapa":
+      return <StatusChip tom="aviso">No estoque — anunciante sem Loja mapeada</StatusChip>;
+    case "preparacao":
+      return <StatusChip>Em Preparação no NBS</StatusChip>;
+    case "vendido_nbs":
+      return <StatusChip>Venda no NBS em {formatarDataBR(item.venda?.data_venda).slice(0, 5)}</StatusChip>;
+    case "fora_do_estoque":
+      return <StatusChip>Fora do estoque do NBS</StatusChip>;
+  }
+}
+
+function Recolhivel({ titulo, children }: { titulo: ReactNode; children: ReactNode }) {
+  return (
+    <details className="group mt-1">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1.5 text-[12.5px] text-[var(--text-muted)] [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+        {titulo}
+      </summary>
+      <div className="border-t border-line">{children}</div>
+    </details>
+  );
+}
+
+export function GruposAA({
+  visao,
+  motivoVazio,
+  onHistorico,
+}: {
+  /** `null` quando a fonte é o `.xls` antigo. */
+  visao: VisaoAA | null;
+  /** Por que os grupos estão vazios (CA12), quando estão por limitação do arquivo. */
+  motivoVazio: { fora: string; naoAnunciado: string } | null;
+  onHistorico: (placa: string) => void;
+}) {
+  const aguardando = visao ? visao.placas.filter((p) => p.atual.situacao === "pendente" || p.atual.situacao === "esperando_aprovacao") : [];
+  return (
+    <div className="grid gap-3.5 md:grid-cols-2">
+      <section id="grupo-fora-de-oferta" className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+        <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+          <CirclePause className="size-4" aria-hidden="true" /> Fora de oferta
+        </h3>
+        <p className="mt-0.5 text-rotulo text-[var(--text-muted)]">
+          Último anúncio Suspenso ou Inativo há mais de 2 dias úteis (carência). Ordenado por tempo fora.
+        </p>
+        {motivoVazio || !visao ? (
+          <p className="mt-2.5 text-[12.5px] text-[var(--text-muted)]">{motivoVazio?.fora}</p>
+        ) : (
+          <>
+            <div className="mt-2.5 border-t border-line">
+              {visao.fora.length === 0 && <p className="py-2 text-[12.5px] text-[var(--text-muted)]">Nenhuma placa fora de oferta.</p>}
+              {visao.fora.map((f) => (
+                <LinhaGrupo
+                  key={f.placa.placa_norm}
+                  placa={f.placa.placa_raw}
+                  modelo={modeloDaPlaca(f.placa)}
+                  sub={`${ROTULO_SITUACAO_AA[f.placa.atual.situacao]} desde ${dataHoraCurta(f.saida.desde)} · ${f.saida.dias_uteis ?? "—"} dias úteis`}
+                >
+                  <SeloForaDeOferta item={f} />
+                  <BotaoHistorico placa={f.placa.placa_norm} onAbrir={onHistorico} />
+                </LinhaGrupo>
+              ))}
+            </div>
+            {visao.carencia.length > 0 && (
+              <Recolhivel titulo={`${visao.carencia.length} suspensos há até 2 dias úteis — aguardando republicação (sem alerta)`}>
+                {visao.carencia.map((f) => (
+                  <LinhaGrupo
+                    key={f.placa.placa_norm}
+                    placa={f.placa.placa_raw}
+                    modelo={modeloDaPlaca(f.placa)}
+                    sub={`${ROTULO_SITUACAO_AA[f.placa.atual.situacao]} desde ${dataHoraCurta(f.saida.desde)}`}
+                  >
+                    <StatusChip>Suspenso — aguardando republicação</StatusChip>
+                  </LinhaGrupo>
+                ))}
+              </Recolhivel>
+            )}
+          </>
+        )}
+        {visao && visao.vendidosAA.length > 0 && <VendidosNoAA itens={visao.vendidosAA} onHistorico={onHistorico} />}
+        {aguardando.length > 0 && (
+          <Recolhivel titulo={`${aguardando.length} aguardando aprovação no Auto Avaliar`}>
+            {aguardando.map((p) => (
+              <LinhaGrupo key={p.placa_norm} placa={p.placa_raw} modelo={modeloDaPlaca(p)} sub={ROTULO_SITUACAO_AA[p.atual.situacao]}>
+                <SelosAlerta alertas={(visao?.alertasPorPlaca.get(p.placa_norm) ?? []).filter((a) => a.chave === "aguardando_aprovacao")} />
+              </LinhaGrupo>
+            ))}
+          </Recolhivel>
+        )}
+      </section>
+
+      <section id="grupo-nao-anunciado" className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+        <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+          <CameraOff className="size-4" aria-hidden="true" /> No estoque e não anunciado
+        </h3>
+        <p className="mt-0.5 text-rotulo text-[var(--text-muted)]">
+          Loja Aeroporto, fora de Preparação, sem nenhum anúncio nos últimos 30 dias. Todo seminovo dessa loja deveria estar no ar.
+        </p>
+        {motivoVazio || !visao ? (
+          <p className="mt-2.5 text-[12.5px] text-[var(--text-muted)]">{motivoVazio?.naoAnunciado}</p>
+        ) : (
+          <NaoAnunciados itens={visao.naoAnunciados} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function VendidosNoAA({ itens, onHistorico }: { itens: ItemVendidoAA[]; onHistorico: (p: string) => void }) {
+  return (
+    <Recolhivel titulo={`${itens.length} vendidos no Auto Avaliar`}>
+      {itens.map((v) => (
+        <LinhaGrupo key={v.placa.placa_norm} placa={v.placa.placa_raw} modelo={modeloDaPlaca(v.placa)} sub="Vendido no Auto Avaliar">
+          {v.venda ? (
+            <StatusChip tom="ok">Venda registrada no NBS em {formatarDataBR(v.venda.data_venda).slice(0, 5)}</StatusChip>
+          ) : (
+            <StatusChip tom={v.atrasado ? "aviso" : "neutro"}>Vendido no Auto Avaliar, sem venda no NBS ainda</StatusChip>
+          )}
+          <BotaoHistorico placa={v.placa.placa_norm} onAbrir={onHistorico} />
+        </LinhaGrupo>
+      ))}
+    </Recolhivel>
+  );
+}
+
+function NaoAnunciados({ itens }: { itens: ItemNaoAnunciado[] }) {
+  return (
+    <div className="mt-2.5 border-t border-line">
+      {itens.length === 0 && <p className="py-2 text-[12.5px] text-[var(--text-muted)]">Todo o estoque da Loja Aeroporto tem anúncio.</p>}
+      {itens.map((n) => (
+        <LinhaGrupo
+          key={n.veiculo.placa_norm}
+          placa={n.veiculo.placa_raw || n.veiculo.placa_norm}
+          modelo={[n.veiculo.marca, n.veiculo.modelo, n.veiculo.ano_modelo].filter(Boolean).join(" ") || "—"}
+          sub={n.dias_desde_entrada === null ? "data de entrada desconhecida" : `${n.dias_desde_entrada} dias desde a entrada no estoque`}
+        >
+          <StatusChip tom="aviso">
+            <CameraOff aria-hidden="true" /> Sem foto? Confira antes de publicar.
+          </StatusChip>
+        </LinhaGrupo>
+      ))}
+    </div>
+  );
+}
+
+// ─── Gaveta: histórico de preço por placa (CA33–CA35) ────────────────────────
+
+function variacao(de: number | null, para: number | null): string {
+  if (de === null || para === null || de === 0) return "";
+  const p = ((para - de) / de) * 100;
+  return ` (${p > 0 ? "+" : ""}${p.toFixed(1).replace(".", ",")}%)`;
+}
+
+/** Degraus do Compre por e do Mínimo ao longo dos anúncios (mais antigo à esquerda). */
+function GraficoPreco({ anuncios }: { anuncios: AnuncioLido[] }) {
+  const pts = [...anuncios].reverse();
+  const valores = pts.flatMap((a) => [a.compre_por, a.minimo]).filter((v): v is number => v !== null);
+  if (valores.length === 0 || pts.length < 2) return null;
+  const lo = Math.min(...valores) * 0.97;
+  const hi = Math.max(...valores) * 1.02;
+  const W = 460;
+  const H = 110;
+  const px = (i: number) => 8 + (i * (W - 16)) / Math.max(pts.length - 1, 1);
+  const py = (v: number) => H - 10 - ((v - lo) / (hi - lo || 1)) * (H - 24);
+  const degraus = (k: "compre_por" | "minimo") => {
+    let d = "";
+    pts.forEach((a, i) => {
+      const v = a[k];
+      if (v === null) return;
+      d += d ? ` H${px(i)} V${py(v)}` : `M${px(i)} ${py(v)}`;
+    });
+    return d;
+  };
+  return (
+    <div className="rounded-controle border border-line p-2.5">
+      <div className="mb-1 flex gap-3.5 text-[11.5px] text-[var(--text-muted)]">
+        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-[3px] w-3.5 rounded bg-acc" />Compre por</span>
+        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-[3px] w-3.5 rounded bg-warn" />Mínimo</span>
+        <span className="ml-auto">30 dias</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="Evolução do Compre por e do Mínimo nos últimos 30 dias">
+        <path d={degraus("compre_por")} fill="none" stroke="var(--acc)" strokeWidth={2.5} />
+        <path d={degraus("minimo")} fill="none" stroke="var(--warn)" strokeWidth={2.5} strokeDasharray="5 4" />
+      </svg>
+    </div>
+  );
+}
+
+function Kp({ rotulo, valor, pequeno }: { rotulo: string; valor: ReactNode; pequeno?: boolean }) {
+  return (
+    <div className="rounded-controle border border-line bg-surf2 p-2.5">
+      <span className="block text-[10.5px] font-bold uppercase tracking-[0.04em] text-[var(--text-muted)]">{rotulo}</span>
+      <b className={cn("font-extrabold tabular-nums text-[var(--text-strong)]", pequeno ? "text-[15px]" : "text-[18px]")}>{valor}</b>
+    </div>
+  );
+}
+
+export function GavetaHistoricoAA({
+  placa,
+  onFechar,
+  agora,
+  statusConferencia,
+}: {
+  placa: PlacaAA | null;
+  onFechar: () => void;
+  agora: Date;
+  /** Rótulo da conferência antiga (Vendido / Em estoque / Não encontrado), se a placa está em oferta. */
+  statusConferencia: string | null;
+}) {
+  const mudancas = new Map(placa?.transicoes.map((t) => [t.para_numero, t]) ?? []);
+  const vis30 = placa ? visualizacoesNaJanela(placa, agora, 30) : null;
+  return (
+    <Gaveta
+      aberta={placa !== null}
+      onFechar={onFechar}
+      chaveConteudo={placa?.placa_norm ?? "vazio"}
+      titulo={<span className="font-mono">{placa?.placa_raw ?? ""}</span>}
+      contexto={placa ? `${modeloDaPlaca(placa)} · ${placa.atual.anunciante}` : undefined}
+    >
+      {placa && (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            <SituacaoChip anuncio={placa.atual} />
+            {statusConferencia && <StatusChip>{statusConferencia}</StatusChip>}
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <Kp rotulo="Republicações" valor={formatInt(placa.republicacoes)} />
+            <Kp rotulo="Mudanças de preço" valor={formatInt(placa.transicoes.length)} />
+            <Kp rotulo="Visualizações (30d)" valor={vis30 === null ? "—" : formatInt(vis30)} />
+            <Kp rotulo="Compre por" valor={reais(placa.atual.compre_por)} pequeno />
+            <Kp rotulo="Mínimo" valor={reais(placa.atual.minimo)} pequeno />
+            <Kp rotulo="FIPE" valor={reais(placa.atual.fipe)} pequeno />
+          </div>
+          <GraficoPreco anuncios={placa.anuncios} />
+          <h3 className="mt-1 text-[13px] font-bold text-[var(--text-strong)]">Anúncios (mais recente primeiro)</h3>
+          <ol className="relative">
+            {placa.anuncios.map((a, i) => {
+              const t = mudancas.get(a.numero);
+              const pct = percentualDoMinimo(a.maior_oferta, a.minimo);
+              return (
+                <li key={a.numero} className="relative pb-3.5 pl-5 before:absolute before:bottom-0 before:left-[5px] before:top-4 before:w-0.5 before:bg-line last:before:hidden">
+                  <span
+                    className={cn(
+                      "absolute left-0 top-[5px] size-3 rounded-full border-2 border-line2 bg-[var(--bg-surface)]",
+                      i === 0 && "border-pos bg-pos",
+                      t && i !== 0 && "border-warn bg-warnbg",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <div className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--text-strong)]">
+                    <span className="font-mono">nº {a.numero}</span>
+                    <StatusChip tom={i === 0 && a.situacao === "em_oferta" ? "ok" : "neutro"}>{ROTULO_SITUACAO_AA[a.situacao]}</StatusChip>
+                    <span className="flex-1" />
+                    <span className="font-medium text-[var(--text-muted)]">{dataHoraCurta(a.inclusao)}</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Mín. {a.minimo === null ? "vazio" : formatBRL(a.minimo)} · Compre por {a.compre_por === null ? "vazio" : formatBRL(a.compre_por)} ·{" "}
+                    {a.visualizacoes ?? "—"} visualizações · {a.qtd_ofertas ?? "—"} {a.qtd_ofertas === 1 ? "oferta" : "ofertas"}
+                    {a.maior_oferta !== null && ` (maior ${formatBRL(a.maior_oferta)}${pct !== null ? `, ${pct}% do Mínimo` : ""})`} · validade{" "}
+                    {dataHoraCurta(a.validade)}
+                  </p>
+                  <p className="text-[11.5px] text-[var(--text-subtle)]">
+                    Web {a.web === null ? "—" : formatBRL(a.web)} · AAV {a.aav === null ? "—" : formatBRL(a.aav)} · Compra (portal){" "}
+                    {a.compra === null ? "—" : formatBRL(a.compra)} · {a.lojas_que_visualizaram ?? "—"} lojas visualizaram
+                  </p>
+                  {t && (
+                    <div className="mt-1.5 rounded-lg border border-[color-mix(in_srgb,var(--warn)_40%,transparent)] bg-warnbg px-2.5 py-1.5 text-xs">
+                      {t.compre_por && (
+                        <span className="block">
+                          Compre por{" "}
+                          <b className="text-warn">
+                            {t.compre_por.de === null ? "vazio" : formatBRL(t.compre_por.de)} → {t.compre_por.para === null ? "vazio" : formatBRL(t.compre_por.para)}
+                          </b>
+                          {variacao(t.compre_por.de, t.compre_por.para)}
+                        </span>
+                      )}
+                      {t.minimo && (
+                        <span className="block">
+                          Mínimo{" "}
+                          <b className="text-warn">
+                            {t.minimo.de === null ? "vazio" : formatBRL(t.minimo.de)} → {t.minimo.para === null ? "vazio" : formatBRL(t.minimo.para)}
+                          </b>
+                          {variacao(t.minimo.de, t.minimo.para)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="text-[11.5px] text-[var(--text-muted)]">
+            &quot;Compra (portal)&quot; é só informativa: nenhuma regra usa esse valor até a verificação com o custo.
+          </p>
+          <p className="border-t border-line pt-3 text-[11.5px] text-[var(--text-muted)]">
+            Histórico dos últimos 30 dias (exportação do portal). Se a coleta passar a acumular, este aviso some e o histórico vai além.
+          </p>
+        </>
+      )}
+    </Gaveta>
+  );
+}

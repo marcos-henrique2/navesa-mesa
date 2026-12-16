@@ -1,0 +1,484 @@
+/**
+ * Núcleo PURO da evolução da Conferência Auto Avaliar (Story 2.3a): das exportações novas
+ * (`AnuncioLido[]`) para o que a tela mostra — agrupamento por placa, equivalência com o
+ * "Veículos em Oferta" (CA8), alertas de desempenho (CA20–CA25, CA48), saída da oferta (CA26),
+ * cruzamentos novos com o NBS (CA27, CA28, CA32) e histórico de preço (CA33–CA34).
+ *
+ * NADA aqui muda a regra antiga: a entrada nova (`entradasDosAnuncios`) alimenta o MESMO
+ * `classificarConferencia` de `classificar.ts`.
+ *
+ * Toda regra que depende de tempo recebe o "agora" como parâmetro (CA25). Nenhuma regra usa a
+ * Validade como alerta (Q3) — ela só entra como referência de "desde quando saiu da oferta".
+ * Nenhuma regra usa "Compra" (CA19/CA49).
+ *
+ * 100% PURO: sem I/O, sem `Date.now()`, sem rede, sem banco.
+ */
+
+import type { AnuncioLido, MetaFonteAA, SituacaoAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import {
+  ANUNCIANTES_AUTO_AVALIAR,
+  COD_EMPRESA_AEROPORTO,
+  mapeamentoDoAnunciante,
+  type AnuncianteMapeado,
+} from "@/lib/auto-avaliar/anunciantes";
+import type { EntradaConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
+import { hojeLocal } from "@/lib/utils/data-local";
+
+// ─── Parâmetros (defaults das Q4/Q5/Q6, confirmados pelo Marcos em 16/12/2026) ───────────────
+
+export type ParametrosAA = {
+  /** Janela do "Sem visualização" (Q5). */
+  janelaVisualizacaoDias: number;
+  /** "> 90 dias" no Auto Avaliar (CA21). */
+  limiteDias: number;
+  /** Carência do "Fora de oferta" em dias úteis (Q4). */
+  carenciaForaDeOfertaDiasUteis: number;
+  /** Carência do "Vendido no Auto Avaliar, sem venda no NBS" em dias úteis (Q6). */
+  carenciaVendidoSemNbsDiasUteis: number;
+};
+
+export const PARAMETROS_AA: ParametrosAA = {
+  janelaVisualizacaoDias: 7,
+  limiteDias: 90,
+  carenciaForaDeOfertaDiasUteis: 2,
+  carenciaVendidoSemNbsDiasUteis: 3,
+};
+
+// ─── Datas (calendário de São Paulo) ─────────────────────────────────────────
+
+const DIA_MS = 86_400_000;
+
+/** Instante ISO → dia YYYY-MM-DD no calendário de São Paulo. */
+export function diaSaoPaulo(iso: string): string {
+  return hojeLocal(new Date(iso));
+}
+
+function diaUtc(ymd: string): number {
+  const [a, m, d] = ymd.split("-").map(Number);
+  return Date.UTC(a, m - 1, d);
+}
+
+/** Dias de calendário entre dois dias YYYY-MM-DD (ate − de). */
+export function diasCorridos(deYmd: string, ateYmd: string): number {
+  return Math.round((diaUtc(ateYmd) - diaUtc(deYmd)) / DIA_MS);
+}
+
+/**
+ * Dias úteis (segunda a sexta, sem feriado) DEPOIS de `de` até `ate`, inclusive:
+ * de sexta para segunda = 1; do mesmo dia = 0.
+ */
+export function diasUteisEntre(deYmd: string, ateYmd: string): number {
+  let n = 0;
+  for (let t = diaUtc(deYmd) + DIA_MS; t <= diaUtc(ateYmd); t += DIA_MS) {
+    const dow = new Date(t).getUTCDay();
+    if (dow !== 0 && dow !== 6) n++;
+  }
+  return n;
+}
+
+/** "3 h", "2 dias" — para "Aguardando aprovação há …". */
+export function duracaoCurta(ms: number): string {
+  const horas = Math.max(0, Math.floor(ms / 3_600_000));
+  if (horas < 1) return "menos de 1 h";
+  if (horas < 24) return `${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return dias === 1 ? "1 dia" : `${dias} dias`;
+}
+
+// ─── Agrupamento por placa ───────────────────────────────────────────────────
+
+export type TransicaoPreco = {
+  /** Anúncio anterior (mais antigo) e o seguinte. */
+  de_numero: number;
+  para_numero: number;
+  minimo: { de: number | null; para: number | null } | null;
+  compre_por: { de: number | null; para: number | null } | null;
+};
+
+export type PlacaAA = {
+  placa_norm: string;
+  placa_raw: string;
+  /** Anúncio mais recente: define a Situação no Auto Avaliar e a Loja (E8, E9). */
+  atual: AnuncioLido;
+  /** Todos os anúncios da placa na janela, mais recente primeiro. */
+  anuncios: AnuncioLido[];
+  /** Anúncios novos depois do primeiro da janela. */
+  republicacoes: number;
+  /** Transições com mudança de Mínimo ou Compre por, mais recente primeiro (CA33/CA34). */
+  transicoes: TransicaoPreco[];
+};
+
+/** Mais recente primeiro: maior Inclusão; empate (E1) pelo maior número. Sem data vai para o fim. */
+function maisRecentePrimeiro(a: AnuncioLido, b: AnuncioLido): number {
+  if (a.inclusao !== b.inclusao) {
+    if (a.inclusao === null) return 1;
+    if (b.inclusao === null) return -1;
+    return a.inclusao < b.inclusao ? 1 : -1;
+  }
+  return b.numero - a.numero;
+}
+
+/** Agrupa por placa normalizada. Anúncio sem placa fica de fora (E5 — o parser já avisou). */
+export function agruparPorPlaca(anuncios: ReadonlyArray<AnuncioLido>): PlacaAA[] {
+  const grupos = new Map<string, AnuncioLido[]>();
+  for (const a of anuncios) {
+    if (a.placa_norm === "") continue;
+    const g = grupos.get(a.placa_norm);
+    if (g) g.push(a);
+    else grupos.set(a.placa_norm, [a]);
+  }
+  const out: PlacaAA[] = [];
+  for (const [placa_norm, lista] of grupos) {
+    const ordenados = [...lista].sort(maisRecentePrimeiro);
+    const transicoes: TransicaoPreco[] = [];
+    for (let i = 0; i < ordenados.length - 1; i++) {
+      const novo = ordenados[i];
+      const velho = ordenados[i + 1];
+      const mudouMin = novo.minimo !== velho.minimo;
+      const mudouCp = novo.compre_por !== velho.compre_por;
+      if (!mudouMin && !mudouCp) continue;
+      transicoes.push({
+        de_numero: velho.numero,
+        para_numero: novo.numero,
+        minimo: mudouMin ? { de: velho.minimo, para: novo.minimo } : null,
+        compre_por: mudouCp ? { de: velho.compre_por, para: novo.compre_por } : null,
+      });
+    }
+    out.push({
+      placa_norm,
+      placa_raw: ordenados[0].placa_raw || placa_norm,
+      atual: ordenados[0],
+      anuncios: ordenados,
+      republicacoes: ordenados.length - 1,
+      transicoes,
+    });
+  }
+  return out.sort((a, b) => a.placa_norm.localeCompare(b.placa_norm));
+}
+
+// ─── Equivalência com o "Veículos em Oferta" (CA8) ───────────────────────────
+
+/**
+ * Universo de entrada de `classificarConferencia` a partir das exportações novas: UMA entrada
+ * por placa cujo Anúncio mais recente está Em oferta, de todas as lojas — o mesmo universo do
+ * `.xls` "Veículos em Oferta".
+ */
+export function entradasDosAnuncios(placas: ReadonlyArray<PlacaAA>): EntradaConferencia[] {
+  return placas
+    .filter((p) => p.atual.situacao === "em_oferta")
+    .map((p, i) => {
+      const comVeiculo = p.anuncios.find((a) => a.marca !== null || a.modelo !== null);
+      return {
+        linha: i + 2,
+        loja: p.atual.anunciante,
+        placa_raw: p.placa_raw,
+        placa_norm: p.placa_norm,
+        marca: comVeiculo?.marca ?? null,
+        modelo: comVeiculo ? [comVeiculo.modelo, comVeiculo.versao].filter(Boolean).join(" ") || null : p.atual.veiculo_descricao,
+      };
+    });
+}
+
+// ─── Alertas de desempenho ───────────────────────────────────────────────────
+
+export type ChaveAlertaAA =
+  | "sem_compre_por"
+  | "minimo_acima"
+  | "oferta_abaixo"
+  | "oferta_atingiu"
+  | "sem_visualizacao"
+  | "mais_90_dias"
+  | "aguardando_aprovacao";
+
+export type TomAlertaAA = "neg" | "warn" | "pos" | "info";
+
+export type AlertaAA = { chave: ChaveAlertaAA; texto: string; tom: TomAlertaAA };
+
+/** Maior oferta como % do Mínimo, arredondado. `null` se faltar um dos dois. */
+export function percentualDoMinimo(maior: number | null, minimo: number | null): number | null {
+  if (maior === null || minimo === null || minimo <= 0) return null;
+  return Math.round((maior / minimo) * 100);
+}
+
+/**
+ * Soma das visualizações dos anúncios da placa incluídos nos últimos `dias` (CA20). `null` quando
+ * não dá para calcular (sem Resultados Gerenciais, ou anúncio da janela sem o dado).
+ */
+export function visualizacoesNaJanela(p: PlacaAA, agora: Date, dias: number): number | null {
+  const limite = agora.getTime() - dias * DIA_MS;
+  let soma = 0;
+  for (const a of p.anuncios) {
+    if (a.inclusao === null || Date.parse(a.inclusao) < limite) continue;
+    if (a.visualizacoes === null) return null;
+    soma += a.visualizacoes;
+  }
+  return soma;
+}
+
+/**
+ * "Sem visualização em N dias" — nunca pelo anúncio do dia sozinho: exige que a janela tenha
+ * algum anúncio de antes de hoje (o carro está no ar há mais de um dia).
+ */
+function semVisualizacao(p: PlacaAA, agora: Date, dias: number): boolean {
+  if (p.atual.situacao !== "em_oferta") return false;
+  const soma = visualizacoesNaJanela(p, agora, dias);
+  if (soma !== 0) return false;
+  const hoje = hojeLocal(agora);
+  const limite = agora.getTime() - dias * DIA_MS;
+  return p.anuncios.some((a) => a.inclusao !== null && Date.parse(a.inclusao) >= limite && diaSaoPaulo(a.inclusao) < hoje);
+}
+
+/** Selos da placa pelo Anúncio mais recente. Ordem = gravidade (vermelho primeiro). */
+export function alertasDaPlaca(p: PlacaAA, agora: Date, params: ParametrosAA = PARAMETROS_AA): AlertaAA[] {
+  const a = p.atual;
+  const out: AlertaAA[] = [];
+  // CA48: no ar sem preço de compra imediata (0 já virou ausência no parser, CA7).
+  if (a.situacao === "em_oferta" && a.compre_por === null) {
+    out.push({ chave: "sem_compre_por", texto: "Anúncio sem Compre por", tom: "neg" });
+  }
+  // CA22: só com Compre por > 0.
+  if (a.compre_por !== null && a.compre_por > 0 && a.minimo !== null && a.minimo > a.compre_por) {
+    out.push({ chave: "minimo_acima", texto: "Mínimo acima do Compre por", tom: "neg" });
+  }
+  // CA23
+  const pct = percentualDoMinimo(a.maior_oferta, a.minimo);
+  if (pct !== null && a.maior_oferta !== null && a.minimo !== null) {
+    if (a.maior_oferta < a.minimo) out.push({ chave: "oferta_abaixo", texto: `Oferta a ${pct}% do Mínimo`, tom: "warn" });
+    else out.push({ chave: "oferta_atingiu", texto: "Oferta atingiu o Mínimo", tom: "pos" });
+  }
+  // CA20
+  if (semVisualizacao(p, agora, params.janelaVisualizacaoDias)) {
+    out.push({ chave: "sem_visualizacao", texto: `Sem visualização em ${params.janelaVisualizacaoDias} dias`, tom: "warn" });
+  }
+  // CA21
+  if (a.dias_no_auto_avaliar !== null && a.dias_no_auto_avaliar > params.limiteDias) {
+    out.push({ chave: "mais_90_dias", texto: `> ${params.limiteDias} dias`, tom: "warn" });
+  }
+  // CA24
+  if (a.situacao === "pendente" || a.situacao === "esperando_aprovacao") {
+    const ha = a.inclusao ? ` há ${duracaoCurta(agora.getTime() - Date.parse(a.inclusao))}` : "";
+    out.push({ chave: "aguardando_aprovacao", texto: `Aguardando aprovação no Auto Avaliar${ha}`, tom: "info" });
+  }
+  return out;
+}
+
+// ─── Saída da oferta (CA26) ──────────────────────────────────────────────────
+
+export type SaidaDaOferta = {
+  tipo: "fora_de_oferta" | "aguardando_republicacao";
+  /** Desde quando está fora (ISO) — a Validade, se já passou; senão a Inclusão. */
+  desde: string | null;
+  dias_uteis: number | null;
+};
+
+/**
+ * Referência de "desde quando": a exportação não traz a hora da suspensão. Usa a Validade do
+ * anúncio quando ela já passou (o anúncio acabou ali); senão a Inclusão (suspenso antes de
+ * vencer — os anúncios vivem ~8–10 h, então cai na carência de qualquer jeito).
+ */
+function desdeQuando(a: AnuncioLido, agora: Date): string | null {
+  if (a.validade !== null && Date.parse(a.validade) <= agora.getTime()) return a.validade;
+  return a.inclusao;
+}
+
+/** `null` quando o anúncio mais recente não está Suspenso nem Inativo. */
+export function saidaDaOferta(p: PlacaAA, agora: Date, params: ParametrosAA = PARAMETROS_AA): SaidaDaOferta | null {
+  const s = p.atual.situacao;
+  if (s !== "suspenso" && s !== "inativo") return null;
+  const desde = desdeQuando(p.atual, agora);
+  const dias_uteis = desde === null ? null : diasUteisEntre(diaSaoPaulo(desde), hojeLocal(agora));
+  const fora = dias_uteis !== null && dias_uteis > params.carenciaForaDeOfertaDiasUteis;
+  return { tipo: fora ? "fora_de_oferta" : "aguardando_republicacao", desde, dias_uteis };
+}
+
+/** Exportação filtrada só por Em oferta (CA12): os grupos que dependem de quem saiu ficam vazios com motivo. */
+export function exportacaoSoEmOferta(meta: Pick<MetaFonteAA, "situacoes_presentes">): boolean {
+  return meta.situacoes_presentes.every((s) => s === "em_oferta");
+}
+
+// ─── Cruzamentos com o NBS ───────────────────────────────────────────────────
+
+/** Linha de `veiculos_atual` que os cruzamentos usam. */
+export type VeiculoEstoqueAA = {
+  placa_norm: string;
+  placa_raw: string;
+  cod_empresa: number;
+  patio: string | null;
+  /** Data de entrada (YYYY-MM-DD ou ISO). */
+  data_entrada: string | null;
+  marca: string | null;
+  modelo: string | null;
+  ano_modelo: number | null;
+};
+
+/** Venda mais recente da placa no NBS. */
+export type VendaNbsAA = { data_venda: string | null };
+
+/** Mesma regra da coluna gerada `patio_eh_preparacao` (001): pátio = PREPARAÇÃO, sem caixa/acento. */
+export function ehPreparacao(patio: string | null): boolean {
+  if (!patio) return false;
+  return patio.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase() === "PREPARACAO";
+}
+
+export type EstadoForaDeOferta =
+  /** CA27: no estoque da Loja do anunciante, fora de Preparação → "republicar?". */
+  | "republicar"
+  /** No estoque, mas de Loja fora do mapa do anunciante (mapa a confirmar): aviso, não alerta. */
+  | "estoque_outra_loja"
+  /** Anunciante sem mapa: cruzamento por Loja pulado (CA30). */
+  | "sem_mapa"
+  | "preparacao"
+  | "vendido_nbs"
+  | "fora_do_estoque";
+
+export type ItemForaDeOferta = {
+  placa: PlacaAA;
+  saida: SaidaDaOferta;
+  estado: EstadoForaDeOferta;
+  veiculo: VeiculoEstoqueAA | null;
+  venda: VendaNbsAA | null;
+};
+
+export function cruzarForaDeOferta(
+  placas: ReadonlyArray<PlacaAA>,
+  agora: Date,
+  estoque: ReadonlyMap<string, VeiculoEstoqueAA>,
+  vendas: ReadonlyMap<string, VendaNbsAA>,
+  params: ParametrosAA = PARAMETROS_AA,
+  mapa: readonly AnuncianteMapeado[] = ANUNCIANTES_AUTO_AVALIAR,
+): { fora: ItemForaDeOferta[]; carencia: ItemForaDeOferta[] } {
+  const fora: ItemForaDeOferta[] = [];
+  const carencia: ItemForaDeOferta[] = [];
+  for (const p of placas) {
+    const saida = saidaDaOferta(p, agora, params);
+    if (!saida) continue;
+    const veiculo = estoque.get(p.placa_norm) ?? null;
+    const venda = vendas.get(p.placa_norm) ?? null;
+    let estado: EstadoForaDeOferta;
+    if (venda) estado = "vendido_nbs";
+    else if (!veiculo) estado = "fora_do_estoque";
+    else if (ehPreparacao(veiculo.patio)) estado = "preparacao";
+    else {
+      const m = mapeamentoDoAnunciante(p.atual.anunciante, mapa);
+      if (!m) estado = "sem_mapa";
+      else estado = m.cod_empresas.includes(veiculo.cod_empresa) ? "republicar" : "estoque_outra_loja";
+    }
+    const item: ItemForaDeOferta = { placa: p, saida, estado, veiculo, venda };
+    (saida.tipo === "fora_de_oferta" ? fora : carencia).push(item);
+  }
+  const porTempo = (a: ItemForaDeOferta, b: ItemForaDeOferta) =>
+    (b.saida.dias_uteis ?? -1) - (a.saida.dias_uteis ?? -1) || a.placa.placa_norm.localeCompare(b.placa.placa_norm);
+  return { fora: fora.sort(porTempo), carencia: carencia.sort(porTempo) };
+}
+
+export type ItemVendidoAA = {
+  placa: PlacaAA;
+  venda: VendaNbsAA | null;
+  /** Sem venda no NBS e passou da carência da Q6 → amarelo. */
+  atrasado: boolean;
+};
+
+/** CA28: placas cujo Anúncio mais recente está Vendido no Auto Avaliar. */
+export function cruzarVendidosNoAA(
+  placas: ReadonlyArray<PlacaAA>,
+  agora: Date,
+  vendas: ReadonlyMap<string, VendaNbsAA>,
+  params: ParametrosAA = PARAMETROS_AA,
+): ItemVendidoAA[] {
+  return placas
+    .filter((p) => p.atual.situacao === "vendido")
+    .map((p) => {
+      const venda = vendas.get(p.placa_norm) ?? null;
+      const desde = desdeQuando(p.atual, agora);
+      const dias = desde === null ? 0 : diasUteisEntre(diaSaoPaulo(desde), hojeLocal(agora));
+      return { placa: p, venda, atrasado: !venda && dias > params.carenciaVendidoSemNbsDiasUteis };
+    });
+}
+
+export type ItemNaoAnunciado = { veiculo: VeiculoEstoqueAA; dias_desde_entrada: number | null };
+
+/**
+ * CA32 — No estoque e não anunciado: Loja Aeroporto (`cod_empresa = 2`, nunca Pátio), fora de
+ * Preparação, sem NENHUM Anúncio na janela (de qualquer anunciante). Maior tempo primeiro.
+ * Placa com anúncio Suspenso/Inativo não entra aqui (é Fora de oferta): basta ter anúncio.
+ */
+export function naoAnunciados(
+  estoque: ReadonlyArray<VeiculoEstoqueAA>,
+  placasComAnuncio: ReadonlySet<string>,
+  agora: Date,
+  codEmpresa: number = COD_EMPRESA_AEROPORTO,
+): ItemNaoAnunciado[] {
+  const hoje = hojeLocal(agora);
+  return estoque
+    .filter((v) => v.cod_empresa === codEmpresa && v.placa_norm !== "" && !ehPreparacao(v.patio) && !placasComAnuncio.has(v.placa_norm))
+    .map((v) => ({
+      veiculo: v,
+      dias_desde_entrada: v.data_entrada ? diasCorridos(v.data_entrada.length > 10 ? diaSaoPaulo(v.data_entrada) : v.data_entrada, hoje) : null,
+    }))
+    .sort((a, b) => (b.dias_desde_entrada ?? -1) - (a.dias_desde_entrada ?? -1) || a.veiculo.placa_norm.localeCompare(b.veiculo.placa_norm));
+}
+
+// ─── Rótulos ─────────────────────────────────────────────────────────────────
+
+export const ROTULO_SITUACAO_AA: Record<SituacaoAA, string> = {
+  em_oferta: "Em oferta",
+  esperando_aprovacao: "Esperando aprovação",
+  pendente: "Pendente",
+  inativo: "Inativo",
+  suspenso: "Suspenso",
+  vendido: "Vendido",
+  desconhecida: "Desconhecida",
+};
+
+// ─── Visão completa (o que a tela usa) ───────────────────────────────────────
+
+export type VisaoAA = {
+  placas: PlacaAA[];
+  porPlaca: Map<string, PlacaAA>;
+  alertasPorPlaca: Map<string, AlertaAA[]>;
+  /** A exportação só traz Em oferta (CA12): grupos de saída e "não anunciado" ficam vazios com motivo. */
+  soEmOferta: boolean;
+  fora: ItemForaDeOferta[];
+  carencia: ItemForaDeOferta[];
+  vendidosAA: ItemVendidoAA[];
+  naoAnunciados: ItemNaoAnunciado[];
+  /** Anunciantes do arquivo sem Loja no mapa (CA30) — aviso visível. */
+  anunciantesSemMapa: string[];
+};
+
+export function montarVisaoAA(
+  anuncios: ReadonlyArray<AnuncioLido>,
+  meta: Pick<MetaFonteAA, "situacoes_presentes">,
+  agora: Date,
+  nbs: {
+    estoque: ReadonlyArray<VeiculoEstoqueAA>;
+    estoquePorPlaca: ReadonlyMap<string, VeiculoEstoqueAA>;
+    vendas: ReadonlyMap<string, VendaNbsAA>;
+  },
+  params: ParametrosAA = PARAMETROS_AA,
+  mapa: readonly AnuncianteMapeado[] = ANUNCIANTES_AUTO_AVALIAR,
+): VisaoAA {
+  const placas = agruparPorPlaca(anuncios);
+  const porPlaca = new Map(placas.map((p) => [p.placa_norm, p]));
+  const alertasPorPlaca = new Map(placas.map((p) => [p.placa_norm, alertasDaPlaca(p, agora, params)]));
+  const soEmOferta = exportacaoSoEmOferta(meta);
+  const { fora, carencia } = soEmOferta
+    ? { fora: [], carencia: [] }
+    : cruzarForaDeOferta(placas, agora, nbs.estoquePorPlaca, nbs.vendas, params, mapa);
+  const vendidosAA = cruzarVendidosNoAA(placas, agora, nbs.vendas, params);
+  const naoAnunciadosLista = soEmOferta ? [] : naoAnunciados(nbs.estoque, new Set(porPlaca.keys()), agora);
+  const anunciantesSemMapa = [...new Set(placas.map((p) => p.atual.anunciante))].filter(
+    (a) => a !== "" && mapeamentoDoAnunciante(a, mapa) === null,
+  );
+  return {
+    placas,
+    porPlaca,
+    alertasPorPlaca,
+    soEmOferta,
+    fora,
+    carencia,
+    vendidosAA,
+    naoAnunciados: naoAnunciadosLista,
+    anunciantesSemMapa,
+  };
+}
