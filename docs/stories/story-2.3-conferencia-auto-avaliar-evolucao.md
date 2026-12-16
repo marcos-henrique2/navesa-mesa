@@ -174,8 +174,9 @@ a tela já me entrega hoje.
 5. **CA5** — GIVEN a *Listagem de Anúncios* e os *Resultados Gerenciais* WHEN o parser novo (puro, separado do da 2.2)
    lê os dois THEN devolve uma linha por **Anúncio**, unindo `Anúncio` = `ID da Avaliação`, com: nº, loja, placa,
    veículo (marca/modelo/versão/ano fab./km/cor), situação, inclusão, início, validade, Dias no Auto Avaliar, Compra,
-   Mínimo, Compre por, Fipe, Web, AAV, qtde de ofertas, maior oferta, visualizações, lojas que visualizaram, razão
-   social do comprador.
+   Mínimo, Compre por, Fipe, Web, AAV, qtde de ofertas, maior oferta, visualizações, lojas que visualizaram.
+   *(Ajuste pós-QA da 2.3a: a **razão social do comprador** não é lida na 2.3a — fica para a **2.3c**, junto com o
+   tratamento de dado de lojista/LGPD. A coluna "Participantes que visualizaram" continua descartada na leitura.)*
 6. **CA6** — GIVEN as colunas WHEN localizadas THEN **pelo nome do cabeçalho**, sem acento/caixa/espaço extra, nunca
    pela posição; GIVEN coluna obrigatória ausente THEN erro tipado `COLUNA_OBRIGATORIA_AUSENTE` em pt-BR com o nome
    dela. GIVEN o arquivo WHEN identificado THEN o sistema descobre **pelo cabeçalho** se é Listagem, Resultados ou o
@@ -379,6 +380,16 @@ a tela já me entrega hoje.
   −16.000 (−6,5%), −9.708,74 (−5,3%), +5.000 (+4,3%), −5.000 (−4,2%), +5.000 (+3,6%).
 - **Conclusão para o Marcos decidir:** "Compra" **não** é o custo do carro (0/145 com `custo_total`). É, em 96% dos
   casos, o valor de aquisição líquido do Valoriza. A adoção em regra continua fora desta story.
+
+## Pendência — selo de Consignado (CA27, CA32, E14) — adiado, aguarda o Marcos
+
+- A 2.3a **não** mostra o selo "Consignado" nos grupos "Fora de oferta" e "No estoque e não anunciado".
+- Motivo: o estoque (`veiculos` / `veiculos_atual`) **não tem marcação de consignado**. Conferido em 16/12/2026:
+  `descricao_situacao` vem nula nas 1.081 linhas de `veiculos_atual`. A marcação existe só em `vendas` (migration
+  042), ou seja, só depois que o carro é vendido — não serve para carro em estoque.
+- Os carros consignados entram normalmente nos grupos, sem selo. Nada é escondido.
+- **Decisão do Marcos:** (a) aceitar sem selo; ou (b) trazer a marcação de consignado para o estoque no sync do NBS
+  (precisa do `@dara-data-engineer` para a coluna e de confirmar de onde vem no NBS) e ligar o selo numa fatia seguinte.
 
 ---
 
