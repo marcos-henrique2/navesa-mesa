@@ -77,7 +77,7 @@ function CardComprador({
         <>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem</p>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem gerencial</p>
               <p className={cn("mt-0.5 text-base font-semibold tabular-nums", (m.margem ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-strong)]")}>
                 {formatBRL(m.margem)}
               </p>

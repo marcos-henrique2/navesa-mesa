@@ -13,7 +13,7 @@
 import type { DiagnosticoResult } from "@/lib/pricing/diagnostico";
 import type { ReprecificacaoRow } from "@/lib/data/reprecificacao";
 import type { PrecoAlvoRow } from "@/lib/data/preco-alvo";
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 
 export function Numero({
   label,
@@ -26,7 +26,7 @@ export function Numero({
 }) {
   return (
     <div className="rounded-lg bg-[var(--bg-surface)]/70 px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wider opacity-70">{label}</p>
+      <p className="text-[11px] uppercase tracking-wider opacity-70">{label}</p>
       <p className={cn("tabular-nums", destaque ? "text-xl font-bold" : "text-base font-semibold")}>
         {valor}
       </p>
@@ -50,10 +50,10 @@ export function DiferencaCard({ diagnostico }: { diagnostico: DiagnosticoResult 
   const icone = negativo ? "⚠" : positivo ? "↑" : "=";
   return (
     <div className="rounded-lg bg-[var(--bg-surface)]/70 px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wider opacity-70">Diferença</p>
+      <p className="text-[11px] uppercase tracking-wider opacity-70">Diferença</p>
       <p className={cn("text-xl font-bold tabular-nums", toneClasse)}>
         {pct >= 0 ? "+" : ""}
-        {pct.toFixed(1)}% <span className="text-base" aria-hidden="true">{icone}</span>
+        {formatDecimal(pct, 1)}% <span className="text-base" aria-hidden="true">{icone}</span>
       </p>
       <p className={cn("text-[11px] tabular-nums", toneClasse)}>
         {reais >= 0 ? "+" : ""}

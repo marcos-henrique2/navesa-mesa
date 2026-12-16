@@ -58,8 +58,8 @@ function NotaConsignadas({ n, onFiltrar }: { n: number; onFiltrar?: AoFiltrarVen
   if (n < 1) return null;
   const texto = `${n} consignada${n === 1 ? "" : "s"} fora da margem`;
   return (
-    <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-      {onFiltrar ? <LinkVerVendas qtd={n} descricao="consignadas" filtro={{ consig: "so" }} onFiltrar={onFiltrar} rotulo={texto} className="text-[10px]" /> : texto}
+    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+      {onFiltrar ? <LinkVerVendas qtd={n} descricao="consignadas" filtro={{ consig: "so" }} onFiltrar={onFiltrar} rotulo={texto} className="text-[11px]" /> : texto}
     </p>
   );
 }
@@ -98,7 +98,7 @@ export function BlocoKpis({
         </div>
       </KpiCard>
 
-      <KpiCard rotulo="Margem" tooltip={tooltipConsig} valor={formatBRL(atual.margem)} negativo={(atual.margem ?? 0) < 0}>
+      <KpiCard rotulo="Margem gerencial" tooltip={tooltipConsig} valor={formatBRL(atual.margem)} negativo={(atual.margem ?? 0) < 0}>
         {soConsignadas ? (
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
         ) : (

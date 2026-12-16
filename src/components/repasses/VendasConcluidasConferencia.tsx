@@ -299,11 +299,11 @@ export function VendasConcluidasConferencia({
                       <span className="truncate text-xs text-[var(--text-body)]">
                         {c.modelo ?? "—"}
                       </span>
-                      <span className="ml-auto text-[10px] text-[var(--text-muted)]">
+                      <span className="ml-auto text-[11px] text-[var(--text-muted)]">
                         linha {c.linha}
                       </span>
                     </div>
-                    <p className="mt-1 font-mono text-[10px] text-[var(--text-muted)]">
+                    <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">
                       {c.chassi ?? "sem chassi"}
                     </p>
                     <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
@@ -365,7 +365,7 @@ export function VendasConcluidasConferencia({
                       {s.placa_norm ?? "—"}
                     </span>
                     <span className="truncate text-[var(--text-body)]">{s.modelo ?? "—"}</span>
-                    <span className="ml-auto text-[10px] text-[var(--text-muted)]">
+                    <span className="ml-auto text-[11px] text-[var(--text-muted)]">
                       linha {s.linha}
                     </span>
                   </li>
@@ -392,7 +392,7 @@ export function VendasConcluidasConferencia({
                       <span className="font-mono font-semibold text-[var(--text-strong)]">
                         {g.placa_norm ?? g.chassi ?? "—"}
                       </span>
-                      <span className="ml-auto text-[10px] text-[var(--text-muted)]">
+                      <span className="ml-auto text-[11px] text-[var(--text-muted)]">
                         linha {g.linha}
                       </span>
                     </div>
@@ -426,8 +426,8 @@ export function VendasConcluidasConferencia({
                       {o.placa_norm || "—"}
                     </span>
                     <span className="truncate text-[var(--text-body)]">{o.modelo ?? "—"}</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">{o.loja}</span>
-                    <span className="ml-auto text-[10px] text-[var(--text-muted)]">
+                    <span className="text-[11px] text-[var(--text-muted)]">{o.loja}</span>
+                    <span className="ml-auto text-[11px] text-[var(--text-muted)]">
                       linha {o.linha}
                     </span>
                   </li>
@@ -459,7 +459,7 @@ export function VendasConcluidasConferencia({
                 disabled={aplicando || nadaPraGravar || contagemQuebrada}
                 className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {aplicando && <Loader2 className="h-4 w-4 animate-spin" />}
+                {aplicando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
                 {nadaPraGravar
                   ? "Nada pra gravar"
                   : `Registrar ${formatInt(
@@ -490,11 +490,11 @@ function ListaAlteracoes({ itens }: { itens: ReadonlyArray<ItemVendaAtualiza> })
             </span>
             <span className="truncate text-xs text-[var(--text-body)]">{item.modelo ?? "—"}</span>
             {item.casou_por === "chassi" && (
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                 casou pelo chassi
               </span>
             )}
-            <span className="ml-auto text-[10px] text-[var(--text-muted)]">
+            <span className="ml-auto text-[11px] text-[var(--text-muted)]">
               linha {item.linha}
             </span>
           </div>
@@ -540,7 +540,7 @@ function LinhaDiff({ diff }: { diff: DiffCampoVenda }) {
 function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
-      <dt className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">{rotulo}</dt>
+      <dt className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{rotulo}</dt>
       <dd className="font-semibold tabular-nums text-[var(--text-strong)]">{valor}</dd>
     </div>
   );
@@ -567,7 +567,7 @@ function Tile({
   } as const;
   return (
     <div className={cn("rounded-lg border px-3 py-2", cores[tom])}>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
         {rotulo}
       </p>
       <p className={cn("mt-0.5 text-xl font-bold tabular-nums", texto[tom])}>{formatInt(valor)}</p>

@@ -28,7 +28,7 @@ import {
   calcularSazonalidadeGeral,
   calcularSazonalidadeTopModelos,
 } from "@/lib/analytics/sazonalidade";
-import { cn, formatInt } from "@/lib/utils";
+import { cn, formatInt, formatDecimal } from "@/lib/utils";
 
 export function SazonalidadeSection() {
   const { vendas, custosPorPlaca } = useInventory();
@@ -64,11 +64,11 @@ export function SazonalidadeSection() {
         <div className="grid gap-3 sm:grid-cols-2">
           {geral.mesPico && (
             <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 🟢 Mês mais forte
               </p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
-                {geral.mesPico.rotulo} ({geral.mesPico.indice.toFixed(2)}× média)
+                {geral.mesPico.rotulo} ({formatDecimal(geral.mesPico.indice, 2)}× média)
               </p>
               <p className="text-xs text-emerald-700 dark:text-emerald-400">
                 {Math.round(geral.mesPico.mediaPorAno)} vendas/ano em média · {geral.mesPico.totalVendas} no histórico
@@ -77,11 +77,11 @@ export function SazonalidadeSection() {
           )}
           {geral.mesVale && (
             <div className="rounded-lg border border-red-300 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-950/30">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-300">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-300">
                 🔴 Mês mais fraco
               </p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-red-900 dark:text-red-200">
-                {geral.mesVale.rotulo} ({geral.mesVale.indice.toFixed(2)}× média)
+                {geral.mesVale.rotulo} ({formatDecimal(geral.mesVale.indice, 2)}× média)
               </p>
               <p className="text-xs text-red-700 dark:text-red-400">
                 {Math.round(geral.mesVale.mediaPorAno)} vendas/ano em média · ajuste planos de compra
@@ -93,7 +93,7 @@ export function SazonalidadeSection() {
 
       {/* Gráfico geral — índice sazonal (barras) + margem média (linha) */}
       <div>
-        <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           Volume × Margem por mês — geral (todos os modelos)
         </h3>
         <div className="h-72">
@@ -124,7 +124,7 @@ export function SazonalidadeSection() {
                     fontSize: 10,
                     fill: "#8b5cf6",
                   }}
-                  tickFormatter={(v: number) => `${v.toFixed(1)}%`}
+                  tickFormatter={(v: number) => `${formatDecimal(v, 1)}%`}
                 />
               )}
               <Tooltip
@@ -143,12 +143,12 @@ export function SazonalidadeSection() {
                   if (name === "indice" && Number.isFinite(v)) {
                     const intensidade =
                       v >= 1.2 ? " (forte)" : v >= 0.8 ? " (típico)" : " (fraco)";
-                    return [v.toFixed(2).replace(".", ",") + "×" + intensidade, "Índice sazonal"];
+                    return [formatDecimal(v, 2) + "×" + intensidade, "Índice sazonal"];
                   }
                   if (name === "margemPct" && Number.isFinite(v)) {
                     const qualidade =
                       v >= 5 ? " (saudável)" : v >= 0 ? " (apertada)" : " (prejuízo)";
-                    return [v.toFixed(2).replace(".", ",") + "%" + qualidade, "Margem média"];
+                    return [formatDecimal(v, 2) + "%" + qualidade, "Margem média"];
                   }
                   return [String(value ?? ""), String(name ?? "")];
                 }}
@@ -198,7 +198,7 @@ export function SazonalidadeSection() {
           </ResponsiveContainer>
         </div>
         {!temMargem && (
-          <p className="mt-1 text-[10px] italic text-[var(--text-muted)]">
+          <p className="mt-1 text-[11px] italic text-[var(--text-muted)]">
             Importe o XLSX de custos pra cruzar volume × margem.
           </p>
         )}
@@ -207,13 +207,13 @@ export function SazonalidadeSection() {
       {/* Heatmap por modelo */}
       {porModelo.length > 0 && (
         <div>
-          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Top {porModelo.length} modelos × meses
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-soft)] text-left text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-soft)] text-left text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-2 pr-2">Modelo</th>
                   <th className="py-2 pr-2 text-right">Total</th>
                   {geral.meses.map((m) => (
@@ -238,12 +238,12 @@ export function SazonalidadeSection() {
                       <td key={m.mes} className="px-1 py-1.5 text-center">
                         <span
                           className={cn(
-                            "inline-block w-8 rounded px-1 text-[10px] font-semibold tabular-nums",
+                            "inline-block w-8 rounded px-1 text-[11px] font-semibold tabular-nums",
                             indiceToClass(m.indice),
                           )}
-                          title={`${m.rotulo}: ${m.totalVendas} vendas, índice ${m.indice.toFixed(2)}`}
+                          title={`${m.rotulo}: ${m.totalVendas} vendas, índice ${formatDecimal(m.indice, 2)}`}
                         >
-                          {m.indice > 0 ? m.indice.toFixed(1) : "—"}
+                          {m.indice > 0 ? formatDecimal(m.indice, 1) : "—"}
                         </span>
                       </td>
                     ))}
@@ -252,7 +252,7 @@ export function SazonalidadeSection() {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[10px] text-[var(--text-muted)]">
+          <p className="mt-2 text-[11px] text-[var(--text-muted)]">
             Cor: <span className="rounded bg-emerald-200 px-1 dark:bg-emerald-900/50">verde</span> = mês forte (≥1.2×){" "}
             <span className="rounded bg-red-200 px-1 dark:bg-red-900/50">vermelho</span> = mês fraco (&lt;0.8×){" "}
             <span className="rounded bg-slate-200 px-1 dark:bg-slate-700">cinza</span> = típico
@@ -272,5 +272,5 @@ function indiceToClass(idx: number): string {
     return "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200";
   if (idx > 0)
     return "bg-red-200 text-red-900 dark:bg-red-900/60 dark:text-red-200";
-  return "bg-[var(--bg-muted)] text-[var(--text-subtle)]";
+  return "bg-[var(--bg-muted)] text-[var(--text-muted)]";
 }

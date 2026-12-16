@@ -15,7 +15,7 @@ import { BarChart3, TrendingUp, Calendar, Clock, Banknote, ShoppingCart } from "
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useInventory } from "@/lib/store/inventory";
 import { calcularEstatisticasModelo } from "@/lib/pricing/estatisticas-modelo";
-import { formatBRL, formatBRLCents, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatBRLCents, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 export function EstatisticasModelo({ veiculo }: { veiculo: VeiculoParsed }) {
@@ -69,7 +69,7 @@ export function EstatisticasModelo({ veiculo }: { veiculo: VeiculoParsed }) {
         />
         <StatCard
           label="Margem média vendida"
-          value={stats.margemMediaPct != null ? `${stats.margemMediaPct.toFixed(1)}%` : "—"}
+          value={stats.margemMediaPct != null ? `${formatDecimal(stats.margemMediaPct, 1)}%` : "—"}
           icon={<TrendingUp className="h-4 w-4" />}
           tone={
             stats.margemMediaPct == null ? "neutral"
@@ -136,7 +136,7 @@ function StatCard({
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
       <div className="flex items-center gap-1.5 text-[var(--text-subtle)]">
         {icon}
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
         <Tooltip content={tooltip} side="top">
           <span className="text-[var(--text-subtle)] opacity-60 hover:opacity-100" aria-label={`Sobre ${label}`}>ⓘ</span>
         </Tooltip>

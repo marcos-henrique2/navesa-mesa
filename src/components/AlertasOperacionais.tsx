@@ -40,12 +40,12 @@ export function AlertasOperacionais() {
         <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-strong)]">
           <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
           Alertas operacionais
-          <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-body)]">
+          <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-body)]">
             {alertas.length}
           </span>
         </h2>
         {criticos.length > 0 && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
+          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
             {criticos.length} crítico{criticos.length === 1 ? "" : "s"}
           </span>
         )}
@@ -110,7 +110,7 @@ function AlertaCard({ alerta }: { alerta: Alerta }) {
         <div className="flex items-start justify-between gap-2">
           <h3 className={cn("text-sm font-semibold leading-snug text-left", tone.text)}>{alerta.titulo}</h3>
           <span className={cn(
-            "shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider",
+            "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider",
             tone.chip,
           )}>
             {alerta.severidade}

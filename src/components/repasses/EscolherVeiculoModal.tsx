@@ -46,9 +46,12 @@ export function EscolherVeiculoModal({
       <div
         className="w-full max-w-2xl rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="escolher-veiculo-titulo"
       >
         <div className="flex items-center justify-between border-b border-[var(--border-soft)] p-4">
-          <h2 className="text-lg font-bold text-[var(--text-strong)]">Escolher veículo do estoque</h2>
+          <h2 id="escolher-veiculo-titulo" className="text-lg font-bold text-[var(--text-strong)]">Escolher veículo do estoque</h2>
           <button
             type="button"
             onClick={onClose}
@@ -67,7 +70,7 @@ export function EscolherVeiculoModal({
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por placa, chassi, modelo..."
+              placeholder="Buscar por placa, chassi, modelo…"
               className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
             />
           </div>

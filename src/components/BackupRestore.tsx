@@ -100,7 +100,7 @@ export function BackupRestore() {
             </p>
           )}
 
-          <p className="mt-3 text-[10px] text-[var(--text-subtle)]">
+          <p className="mt-3 text-[11px] text-[var(--text-muted)]">
             💡 Dica: exporte um backup antes de limpar o navegador ou trocar de computador. Guarde o arquivo em local seguro (Drive, pen drive).
           </p>
         </div>

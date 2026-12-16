@@ -165,7 +165,7 @@ export function ExportDropdown({
                 <span className="flex items-center justify-between gap-2 font-medium text-[var(--text-strong)]">
                   {item.label}
                   {item.selo && (
-                    <span className="rounded-full bg-[var(--brand-50)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-700)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
+                    <span className="rounded-full bg-[var(--brand-50)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--brand-700)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
                       {item.selo}
                     </span>
                   )}

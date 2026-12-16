@@ -30,7 +30,7 @@ const SUGESTOES = [
   "Quais 5 modelos eu não deveria mais aceitar em troca e por quê?",
   // Comparações
   "Compare as lojas: quem é a melhor, quem é a pior, e o que diferencia uma da outra?",
-  "Como a margem varia por idade do veículo? Em qual faixa de ano eu ganho mais?",
+  "Como a Margem NBS varia pela idade do modelo? Em qual faixa de ano eu ganho mais?",
   // Filtros operacionais
   "Tem algum HAVAL PHEV parado a mais de 60 dias? Quanto isso está custando?",
   "Quais carros têm KM muito acima da média do modelo no estoque?",
@@ -311,7 +311,7 @@ export function Chat() {
       </div>
 
       {/* Mensagens */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
+      <div ref={scrollRef} role="log" aria-live="polite" aria-busy={streaming} aria-label="Conversa" className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
         {messages.length === 0 ? (
           <EmptyState onPick={(q) => send(q)} disabled={!podeEnviar} usaCerebro={usaCerebro} />
         ) : (
@@ -321,7 +321,7 @@ export function Chat() {
             ))}
             {streaming && messages[messages.length - 1]?.role === "user" && (
               <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                <Loader2 className="h-3 w-3 animate-spin" /> Claude está pensando…
+                <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Claude está pensando…
               </div>
             )}
           </div>
@@ -347,6 +347,7 @@ export function Chat() {
       >
         <div className="mx-auto flex max-w-3xl items-end gap-2">
           <textarea
+            aria-label="Pergunta"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -364,7 +365,7 @@ export function Chat() {
                 : "Suba os relatórios primeiro"
             }
             rows={1}
-            className="flex-1 resize-none rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm placeholder:text-[var(--text-subtle)] focus:border-[var(--brand-500)] focus:outline-none disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
+            className="flex-1 resize-none rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm placeholder:text-[var(--text-subtle)] focus:border-[var(--brand-500)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
           />
           <button
             type="submit"
@@ -394,7 +395,7 @@ function MessageBubble({ role, content, streaming }: { role: "user" | "assistant
     <div className="flex justify-start">
       <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-body)] shadow-sm">
         <FormattedMarkdown content={content} />
-        {streaming && content && <span className="ml-1 inline-block h-3 w-1.5 animate-pulse bg-[var(--text-subtle)]" />}
+        {streaming && content && <span className="ml-1 inline-block h-3 w-1.5 animate-pulse motion-reduce:animate-none bg-[var(--text-subtle)]" />}
       </div>
     </div>
   );

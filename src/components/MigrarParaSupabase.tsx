@@ -47,15 +47,15 @@ export function MigrarParaSupabase() {
           disabled={rodando}
           className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--brand-800)] disabled:opacity-50"
         >
-          {rodando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
-          {rodando ? "Migrando..." : "Migrar agora"}
+          {rodando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Cloud className="h-4 w-4" />}
+          {rodando ? "Migrando…" : "Migrar agora"}
         </button>
       </div>
 
       {progresso && rodando && (
         <div className="mt-3 rounded-lg bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-body)]">
           <span className="inline-flex items-center gap-2">
-            <Loader2 className="h-3 w-3 animate-spin text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
+            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
             <strong className="capitalize">{progresso.fase.replace("-", " ")}:</strong> {progresso.mensagem}
           </span>
         </div>
@@ -69,7 +69,7 @@ export function MigrarParaSupabase() {
           <ul className="space-y-0.5 text-emerald-800 dark:text-emerald-300">
             <li>📦 Vendas: <strong>{formatInt(resultado.vendasMigradas)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.vendas)} antes){resultado.duplicatas.vendas > 0 && <> · {formatInt(resultado.duplicatas.vendas)} duplicatas no localStorage ignoradas</>}</li>
             <li>💰 Custos: <strong>{formatInt(resultado.custosMigrados)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.custos)} antes){resultado.duplicatas.custos > 0 && <> · {formatInt(resultado.duplicatas.custos)} duplicatas ignoradas</>}</li>
-            <li>🚗 Estoque: <strong>{formatInt(resultado.veiculosMigrados)}</strong> veículos no novo snapshot (já tinham {formatInt(resultado.jaTinhamNoSupabase.veiculos)} antes)</li>
+            <li>🚗 Estoque: <strong>{formatInt(resultado.veiculosMigrados)}</strong> veículos na nova posição do estoque (já tinham {formatInt(resultado.jaTinhamNoSupabase.veiculos)} antes)</li>
             <li>📋 Cautelares: <strong>{formatInt(resultado.cautelaresMigrados)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.cautelares)} antes)</li>
             <li>💲 FIPE batch: <strong>{formatInt(resultado.fipeBatchMigrados)}</strong> preços (já tinham {formatInt(resultado.jaTinhamNoSupabase.fipeBatch)} antes)</li>
             {resultado.fipeBatchPuladosSemReferencia > 0 && (
@@ -82,7 +82,7 @@ export function MigrarParaSupabase() {
             <li>📸 Fotos KPI: <strong>{formatInt(resultado.snapshotsMigrados)}</strong> fotos (já tinham {formatInt(resultado.jaTinhamNoSupabase.snapshots)} antes)</li>
             <li>💬 Chat: <strong>{formatInt(resultado.chatMensagensMigradas)}</strong> mensagens {resultado.jaTinhamNoSupabase.chat > 0 ? <>(já tinha {formatInt(resultado.jaTinhamNoSupabase.chat)} no Supabase — pulei pra não duplicar)</> : null}</li>
           </ul>
-          <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+          <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
             Confira no painel do Supabase em <strong>Database → Tables</strong>.
             O localStorage continua intacto (segurança), você pode limpar depois se quiser.
           </p>

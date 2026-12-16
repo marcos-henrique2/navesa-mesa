@@ -12,7 +12,7 @@
  * e volta marcando como "subido".
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, X, AlertTriangle } from "lucide-react";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -41,6 +41,16 @@ export function MarcarRepasseModal({
 }: MarcarRepasseModalProps) {
   const router = useRouter();
   const [salvando, setSalvando] = useState(false);
+
+  // Fecha com ESC.
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -71,10 +81,13 @@ export function MarcarRepasseModal({
       <div
         className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="marcar-repasse-titulo"
       >
         <div className="mb-4 flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[var(--text-strong)]">Marcar pra subir</h2>
+            <h2 id="marcar-repasse-titulo" className="text-lg font-bold text-[var(--text-strong)]">Marcar pra subir</h2>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               Esse carro entra na lista de /repasses pra exportar pra Auto Avaliar.
             </p>
@@ -125,7 +138,7 @@ export function MarcarRepasseModal({
             disabled={salvando}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
-            {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {salvando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             Marcar pra subir
           </button>
         </div>

@@ -133,11 +133,11 @@ export function FipeBatchRunner() {
     return (
       <div className="rounded-xl border border-[var(--brand-300)] bg-[var(--brand-50)] p-4 dark:bg-[var(--brand-950)]">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-strong)]">
-          <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
-          Buscando FIPE...
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
+          Buscando FIPE…
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--bg-muted)]">
-          <div className="h-full bg-[var(--brand-700)] transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-[var(--brand-700)] transition-[width]" style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-body)]">
           <span>{progresso.mensagem}</span>
@@ -221,7 +221,7 @@ export function FipeBatchRunner() {
             </button>
             <button
               onClick={forcarRebusca}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-[var(--text-subtle)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-[var(--text-muted)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
               title="Descarta o cache local da FIPE e busca tudo de novo (leva alguns minutos)"
             >
               Forçar re-busca
@@ -230,8 +230,9 @@ export function FipeBatchRunner() {
               onClick={limpar}
               className="inline-flex items-center gap-1 rounded-lg p-1.5 text-xs text-[var(--text-subtle)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
               title="Limpar cache"
+              aria-label="Limpar cache da FIPE"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>
         </div>

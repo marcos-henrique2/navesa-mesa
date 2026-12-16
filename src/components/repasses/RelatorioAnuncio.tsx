@@ -37,7 +37,7 @@ import {
   simularLance,
   type CorMargem,
 } from "@/lib/repasses/margem-repasse";
-import { cn, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
@@ -133,7 +133,7 @@ export function RelatorioAnuncio() {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando carros em anúncio...
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando carros em anúncio…
       </div>
     );
   }
@@ -199,7 +199,7 @@ export function RelatorioAnuncio() {
             disabled={exportando}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-600)] px-3 py-1.5 text-sm font-medium text-white hover:bg-[var(--brand-700)] disabled:opacity-50"
           >
-            {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exportando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
             XLSX
           </button>
           <button
@@ -234,7 +234,7 @@ function PainelAlertas({ alertas }: { alertas: ReturnType<typeof calcularAlertas
             Prejuízo latente — {prejuizoLatente.length} carro(s)
           </div>
           <p className="mt-1 text-xs text-red-600/90 dark:text-red-400/90">
-            Mínimo abaixo do custo real. Os piores anunciam abaixo do custo (
+            Mínimo abaixo do Custo do repasse. Os piores anunciam abaixo do custo (
             <AlertTriangle className="inline h-3 w-3" /> destacados).
           </p>
           <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -304,7 +304,7 @@ function TabelaAnuncio({ itens }: { itens: ReadonlyArray<CarroAnuncioItem> }) {
             <Th>Modelo</Th>
             <Th>Ano</Th>
             <Th className="text-right">KM</Th>
-            <Th className="text-right">Custo real</Th>
+            <Th className="text-right">Custo do repasse</Th>
             <Th className="text-right">Mínimo</Th>
             <Th className="text-right">Compre por</Th>
             <Th className="text-right">Dias</Th>
@@ -385,13 +385,13 @@ function MargemCell({
   incompleto: boolean;
 }) {
   if (incompleto) {
-    return <span className="text-xs italic text-[var(--text-subtle)]">indisponível</span>;
+    return <span className="text-xs italic text-[var(--text-muted)]">indisponível</span>;
   }
   const neg = valor != null && valor < 0;
   return (
     <div className={cn("leading-tight", neg ? "text-red-600 dark:text-red-400" : "text-[var(--text-strong)]")}>
       <div className="font-medium">{formatBRLCents(valor)}</div>
-      <div className="text-[10px] text-[var(--text-muted)]">{pct == null ? "—" : `${pct.toFixed(1)}%`}</div>
+      <div className="text-[11px] text-[var(--text-muted)]">{pct == null ? "—" : `${formatDecimal(pct, 1)}%`}</div>
     </div>
   );
 }
@@ -424,9 +424,9 @@ function SimuladorCell({ it }: { it: CarroAnuncioItem }) {
       {sim && (
         <div className="min-w-[150px] text-xs leading-tight">
           {!sim.valido ? (
-            <span className="italic text-[var(--text-subtle)]">{sim.motivo}</span>
+            <span className="italic text-[var(--text-muted)]">{sim.motivo}</span>
           ) : !sim.completo ? (
-            <span className="italic text-[var(--text-subtle)]">{sim.motivo}</span>
+            <span className="italic text-[var(--text-muted)]">{sim.motivo}</span>
           ) : (
             <div className="flex items-center gap-1.5">
               <SemaforoBadge cor={sim.cor} compact />
@@ -439,17 +439,17 @@ function SimuladorCell({ it }: { it: CarroAnuncioItem }) {
                 >
                   {formatBRLCents(sim.margemValor)}
                 </span>
-                <span className="ml-1 text-[10px] text-[var(--text-muted)]">
-                  {sim.margemPct == null ? "" : `(${sim.margemPct.toFixed(1)}%)`}
+                <span className="ml-1 text-[11px] text-[var(--text-muted)]">
+                  {sim.margemPct == null ? "" : `(${formatDecimal(sim.margemPct, 1)}%)`}
                 </span>
                 <div className="flex gap-1">
                   {sim.abaixoDoCusto && (
-                    <span className="rounded bg-red-600 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-red-600 px-1 text-[11px] font-bold text-white">
                       PREJUÍZO
                     </span>
                   )}
                   {sim.abaixoDoMinimo && !sim.abaixoDoCusto && (
-                    <span className="rounded bg-orange-500 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-orange-500 px-1 text-[11px] font-bold text-white">
                       abaixo do mínimo
                     </span>
                   )}
@@ -478,7 +478,7 @@ function SemaforoBadge({ cor, compact = false }: { cor: CorMargem; compact?: boo
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-full font-medium",
-        compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs",
+        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-xs",
         COR_CLASSES[cor],
       )}
       title={COR_MARGEM_LABEL[cor]}

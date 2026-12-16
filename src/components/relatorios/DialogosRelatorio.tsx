@@ -285,7 +285,7 @@ export function ImportarAADialog({
             {lido.ignoradas > 0 && <> · {lido.ignoradas} linhas ignoradas</>}
           </p>
           <p>
-            {lido.resumo.placasDoRelatorio} carros deste relatório afetados · {lido.resumo.nbsParaAA} passam de custo NBS para AA.
+            {lido.resumo.placasDoRelatorio} carros deste relatório afetados · {lido.resumo.nbsParaAA} passam de custo NBS para Auto Avaliar.
           </p>
           {lido.avisos.map((a) => (
             <p key={a} className="text-xs text-amber-700 dark:text-amber-300">

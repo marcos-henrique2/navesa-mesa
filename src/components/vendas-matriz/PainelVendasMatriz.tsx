@@ -352,7 +352,7 @@ export function PainelVendasMatriz() {
 
   const acoes = (
     <div className="flex flex-wrap items-center gap-2">
-      {carregando && ultimo && <Loader2 className="h-4 w-4 animate-spin text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
+      {carregando && ultimo && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
       <button type="button" className={botaoChevron} aria-label="Mês anterior" onClick={() => selecionarMes(deslocarMes(mesAno, -1))}>
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -377,7 +377,7 @@ export function PainelVendasMatriz() {
           aria-describedby="descricao-botao-excel"
           className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+          {gerando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <FileSpreadsheet className="h-4 w-4" />}
           <span className="hidden sm:inline">{gerando ? "Gerando…" : "Excel (.xlsx)"}</span>
         </button>
       </Tooltip>
@@ -478,7 +478,7 @@ export function PainelVendasMatriz() {
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {baseCarregadaEm != null && (
-              <span className="text-[11px] tabular-nums text-[var(--text-subtle)]">dados carregados às {format(baseCarregadaEm, "HH:mm", { locale: ptBR })}</span>
+              <span className="text-[11px] tabular-nums text-[var(--text-muted)]">dados carregados às {format(baseCarregadaEm, "HH:mm", { locale: ptBR })}</span>
             )}
             {/* Consulta o sync_log no mount, a cada carga de base e a cada "Tentar de novo" — inclusive se a base falhar. */}
             <SyncIndicator recarga={`${tentativa}:${baseCarregadaEm ?? ""}`} />
@@ -521,7 +521,7 @@ function CarregandoPainel({ nomeMes, aba }: { nomeMes: string; aba: AbaPainel })
   return (
     <div aria-busy="true" className="space-y-4">
       <p className="inline-flex items-center gap-2 text-sm text-[var(--text-muted)]" role="status">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         Carregando vendas de {nomeMes}…
       </p>
       {aba === "resumo" ? (

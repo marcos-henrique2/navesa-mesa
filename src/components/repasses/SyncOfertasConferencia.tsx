@@ -392,15 +392,15 @@ export function SyncOfertasConferencia({
               Reconciliação automática ({formatInt(rel.resumo.reconciliar)})
             </h3>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Carros <strong>subidos</strong> cuja placa não aparece nem na Matriz nem nas outras
-              lojas deste arquivo — ao gravar, saem de &quot;subido&quot; sozinhos: viram{" "}
+              Carros <strong>publicados no Auto Avaliar</strong> cuja placa não aparece nem na Matriz nem nas outras
+              lojas deste arquivo — ao gravar, saem de &quot;Publicado no Auto Avaliar&quot; sozinhos: viram{" "}
               <strong>vendido</strong> quando cruzam com uma venda do NBS, ou <strong>marcado</strong>{" "}
               quando não cruzam. Não tem desfazer.
             </p>
 
             {rel.resumo.reconciliar === 0 ? (
               <p className="mt-3 text-xs text-[var(--text-muted)]">
-                Nenhum carro subido sumiu desta comparação.
+                Nenhum carro publicado no Auto Avaliar sumiu desta comparação.
               </p>
             ) : (
               <>
@@ -408,7 +408,7 @@ export function SyncOfertasConferencia({
                   {formatInt(rel.resumo.reconciliar)}{" "}
                   {rel.resumo.reconciliar === 1 ? "carro vai" : "carros vão"} mudar de status
                   {risco.universo > 0
-                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${formatInt(risco.universo)} subidos`
+                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${formatInt(risco.universo)} publicados no Auto Avaliar`
                     : ""}
                   {!aplicado
                     ? "."
@@ -428,7 +428,7 @@ export function SyncOfertasConferencia({
                         {r.modelo ?? "—"}
                       </span>
                       <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 ${
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 ${
                           reconciliacaoPendente
                             ? "border border-dashed border-emerald-400 dark:border-emerald-700"
                             : "bg-emerald-100 dark:bg-emerald-950"
@@ -448,7 +448,7 @@ export function SyncOfertasConferencia({
                         {r.modelo ?? "—"}
                       </span>
                       <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300 ${
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300 ${
                           reconciliacaoPendente
                             ? "border border-dashed border-amber-400 dark:border-amber-700"
                             : "bg-amber-100 dark:bg-amber-950"
@@ -470,7 +470,7 @@ export function SyncOfertasConferencia({
                   de gravar
                 </p>
                 <p className="mt-1 text-xs text-rose-900 dark:text-rose-200">
-                  {formatInt(risco.total)} de {formatInt(risco.universo)} carros subidos (
+                  {formatInt(risco.total)} de {formatInt(risco.universo)} carros publicados no Auto Avaliar (
                   {Math.round(risco.proporcao * 100)}%) vão mudar de status porque não apareceram
                   neste arquivo. Isso é esperado se o arquivo tem a lista INTEIRA do Auto Avaliar.
                   Se o download saiu paginado, cortado ou incompleto, cancele e suba o arquivo de
@@ -493,7 +493,7 @@ export function SyncOfertasConferencia({
                   className="mt-3 inline-flex items-center gap-2 rounded-md bg-rose-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50"
                 >
                   {reconciliando ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
@@ -530,7 +530,7 @@ export function SyncOfertasConferencia({
                     <li key={`${s.linha}-${s.repasse_id}`} className="flex items-baseline gap-2 truncate">
                       <Placa valor={s.placa_norm} />
                       <span className="truncate text-[var(--text-muted)]">{s.modelo ?? "—"}</span>
-                      <span className="shrink-0 text-[10px] text-[var(--text-subtle)]">
+                      <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
                         {formatInt(s.campos_observados)} campos conferidos
                       </span>
                     </li>
@@ -613,7 +613,7 @@ export function SyncOfertasConferencia({
                   <li key={`${o.linha}-${o.placa_norm}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <Placa valor={o.placa_norm} />
                     <span className="truncate text-[var(--text-muted)]">{o.modelo ?? "—"}</span>
-                    <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+                    <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
                       {o.loja}
                     </span>
                   </li>
@@ -679,7 +679,7 @@ export function SyncOfertasConferencia({
                 className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
               >
                 {aplicando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
                 )}
@@ -712,11 +712,11 @@ function CarroDiff({ item, destaque = false }: { item: ItemComAlteracao; destaqu
         <Placa valor={item.placa_norm} />
         <span className="truncate text-xs text-[var(--text-body)]">{item.modelo ?? "—"}</span>
         {item.status && (
-          <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+          <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
             {item.status}
           </span>
         )}
-        <span className="ml-auto shrink-0 text-[10px] text-[var(--text-subtle)]">
+        <span className="ml-auto shrink-0 text-[11px] text-[var(--text-muted)]">
           linha {formatInt(item.linha)}
         </span>
       </div>
@@ -728,7 +728,7 @@ function CarroDiff({ item, destaque = false }: { item: ItemComAlteracao; destaqu
       </ul>
 
       {item.campos_observados_sem_mudanca.length > 0 && (
-        <p className="mt-2 text-[10px] text-[var(--text-subtle)]">
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
           O arquivo confirmou, iguais ao sistema:{" "}
           {item.campos_observados_sem_mudanca.map(rotuloCampo).join(" · ")}
         </p>
@@ -747,7 +747,7 @@ function LinhaDiff({ diff }: { diff: DiffCampo }) {
       <span
         className={cn(
           "tabular-nums",
-          troca ? "text-[var(--text-muted)] line-through" : "italic text-[var(--text-subtle)]",
+          troca ? "text-[var(--text-muted)] line-through" : "italic text-[var(--text-muted)]",
         )}
       >
         {formatarValorCampo(diff.campo, diff.antes)}
@@ -765,7 +765,7 @@ function LinhaDiff({ diff }: { diff: DiffCampo }) {
       </span>
       <span
         className={cn(
-          "rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+          "rounded px-1 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
           troca
             ? "bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-200"
             : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
@@ -803,7 +803,7 @@ function Tile({
         tom === "neutro" && "border-[var(--border-soft)] bg-[var(--bg-surface)]",
       )}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
         {rotulo}
       </p>
       <p

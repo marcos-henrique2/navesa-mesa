@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useInventory } from "@/lib/store/inventory";
 import { calcularParticipacaoLojas } from "@/lib/analytics/participacao-lojas";
-import { cn, formatInt } from "@/lib/utils";
+import { cn, formatInt, formatDecimal } from "@/lib/utils";
 
 export function ParticipacaoLojas() {
   const { vendas, lojas } = useInventory();
@@ -23,7 +23,7 @@ export function ParticipacaoLojas() {
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-[var(--text-strong)]">{p.loja}</span>
               <span className="text-[var(--text-muted)]">
-                {formatInt(p.qt)} venda{p.qt === 1 ? "" : "s"} · <span className="font-medium text-[var(--text-strong)]">{p.pct.toFixed(1)}%</span>
+                {formatInt(p.qt)} venda{p.qt === 1 ? "" : "s"} · <span className="font-medium text-[var(--text-strong)]">{formatDecimal(p.pct, 1)}%</span>
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">

@@ -16,7 +16,7 @@ export default function PrecificarPage() {
     <>
       <PageHeader
         title="Precificar"
-        subtitle="Digite a placa e receba o Mínimo e o Compre por sugeridos sobre o custo real do carro"
+        subtitle="Digite a placa e receba o Mínimo e o Compre por sugeridos sobre o Custo do repasse"
       />
       <Suspense fallback={null}>
         <PrecificarAba />

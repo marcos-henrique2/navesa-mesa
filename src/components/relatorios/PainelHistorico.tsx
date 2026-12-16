@@ -104,7 +104,7 @@ export function PainelHistorico({
         <select value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)} className="rounded border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1" aria-label="Tipo">
           <option value="tudo">Tudo</option>
           <option value="valor">Preenchidos e carros</option>
-          <option value="estoque">Estoque (NBS/FIPE/AA)</option>
+          <option value="estoque">Estoque (NBS/FIPE/Auto Avaliar)</option>
         </select>
         <select value={pessoa} onChange={(e) => setPessoa(e.target.value)} className="rounded border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1" aria-label="Pessoa">
           <option value="todas">Todas as pessoas</option>
@@ -113,7 +113,7 @@ export function PainelHistorico({
               {nomeAutor(p, ctx)}
             </option>
           ))}
-          <option value="sistema">Sistema (NBS/FIPE/AA)</option>
+          <option value="sistema">Sistema (NBS/FIPE/Auto Avaliar)</option>
         </select>
       </div>
       <p className="px-4 pt-2 text-xs text-[var(--text-muted)]">O histórico de custos é do carro (vale em qualquer relatório); o dos valores preenchidos é deste relatório.</p>

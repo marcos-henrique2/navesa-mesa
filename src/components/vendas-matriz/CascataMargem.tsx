@@ -28,7 +28,7 @@ export function passosCascata(c: ColunaMargem): Passo[] {
     passos.push({ rotulo, detalhe, valor: -v, faixa: [Math.min(nivel, novo), Math.max(nivel, novo)], tipo: "desconto" });
     nivel = novo;
   };
-  desconto("Custo", c.cobertura.semNfEntrada > 0 ? `Custo real (${formatInt(n - c.cobertura.semNfEntrada)} de ${formatInt(n)} com NF)` : "Custo real", m.custoRealTotal);
+  desconto("Custo", c.cobertura.semNfEntrada > 0 ? `Custo de entrada (${formatInt(n - c.cobertura.semNfEntrada)} de ${formatInt(n)} com NF)` : "Custo de entrada", m.custoRealTotal);
   // Lucro bruto do Excel ignora vendas sem NF (custo vazio), então o nível pode não "fechar"
   // com Venda − Custo: o resultado usa SEMPRE o número da planilha.
   nivel = m.lucroBrutoTotal;
@@ -39,7 +39,7 @@ export function passosCascata(c: ColunaMargem): Passo[] {
   desconto("Comissão", cob("Comissão", c.cobertura.porCusto.comissao), m.comissaoTotal);
   desconto("ADM", cob("ADM", c.cobertura.porCusto.adm), m.admTotal);
   nivel = m.margemLiquidaTotal;
-  passos.push({ rotulo: "Margem", detalhe: "Margem líquida", valor: nivel, faixa: [Math.min(0, nivel), Math.max(0, nivel)], tipo: "resultado" });
+  passos.push({ rotulo: "Margem", detalhe: "Margem gerencial", valor: nivel, faixa: [Math.min(0, nivel), Math.max(0, nivel)], tipo: "resultado" });
   return passos;
 }
 
@@ -55,7 +55,7 @@ export function CascataMargem({ coluna }: { coluna: ColunaMargem }) {
   const venda = coluna.metricas.valorVendaTotal;
   const pct = (v: number) => (venda > 0 ? ` (${fmtFrac(v / venda)} da venda)` : "");
   const margem = coluna.metricas.margemLiquidaTotal;
-  const aria = `Cascata da margem — ${coluna.titulo}: venda ${formatBRL(venda)}, lucro bruto ${formatBRL(coluna.metricas.lucroBrutoTotal)}, margem líquida ${formatBRL(margem)}${pct(margem)}.`;
+  const aria = `Cascata da margem — ${coluna.titulo}: venda ${formatBRL(venda)}, lucro bruto ${formatBRL(coluna.metricas.lucroBrutoTotal)}, Margem gerencial ${formatBRL(margem)}${pct(margem)}.`;
 
   return (
     <div className={CLASSE_VARS_GRAFICO}>

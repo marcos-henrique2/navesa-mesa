@@ -93,7 +93,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
   if (carregando) {
     return (
       <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] px-5 py-4 text-sm text-[var(--text-muted)]">
-        <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin" /> Carregando marcações…
+        <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> Carregando marcações…
       </section>
     );
   }
@@ -105,7 +105,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Marcações comerciais</h3>
         <span className="text-xs text-[var(--text-muted)]">— sinalizações sem impacto no cálculo</span>
         {dirty && (
-          <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             alterações não salvas
           </span>
         )}
@@ -135,7 +135,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         {/* Observação do brinde (só aparece se brinde ativo) */}
         {brinde && (
           <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Qual brinde está incluso? (opcional)
             </label>
             <input
@@ -155,7 +155,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
           disabled={!dirty || salvando}
           className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--brand-800)] disabled:opacity-40"
         >
-          {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+          {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
           {salvando ? "Salvando…" : dirty ? "Salvar marcações" : "Tudo salvo"}
         </button>
       </div>
@@ -193,6 +193,7 @@ function ToggleLinha({
         type="button"
         role="switch"
         aria-checked={ativo}
+        aria-label={titulo}
         onClick={onChange}
         className={cn(
           "relative h-6 w-11 shrink-0 rounded-full transition-colors",

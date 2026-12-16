@@ -11,7 +11,7 @@ export default function RepassesPage() {
     <>
       <PageHeader
         title="Repasses"
-        subtitle="Carros marcados pra subir pra Auto Avaliar — exportar XLSX, marcar como subidos"
+        subtitle="Carros marcados pra subir pra Auto Avaliar — exportar XLSX, marcar como publicados no Auto Avaliar"
         action={
           <Link
             href="/repasses/importar"

@@ -169,7 +169,7 @@ export function ImportarPorArquivo() {
               <p className="truncate text-sm font-medium text-[var(--text-strong)]">{fileName}</p>
               {status === "parsing" && (
                 <p className="mt-1 flex items-center gap-2 text-xs text-blue-600">
-                  <Loader2 className="h-3 w-3 animate-spin" /> Conferindo contra o sistema…
+                  <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Conferindo contra o sistema…
                 </p>
               )}
               {status === "conferindo" && (

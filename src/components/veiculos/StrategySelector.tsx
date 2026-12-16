@@ -8,7 +8,7 @@
  * Click muda a estratégia selecionada — o consumidor reage atualizando o CTA primário.
  */
 
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 
 export type EstrategiaId = "target" | "giro" | "minimo";
 export type FonteEstrategia = "historico" | "fipe" | "custo";
@@ -82,7 +82,7 @@ export function StrategySelector({
               {ativo && (
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-700)] text-[10px] font-bold text-white"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-700)] text-[11px] font-bold text-white"
                 >
                   ✓
                 </span>
@@ -96,16 +96,16 @@ export function StrategySelector({
             >
               {formatBRL(e.valor)}
             </p>
-            <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+            <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px]">
               <span
                 className={cn(
                   "tabular-nums",
                   e.margemPct < 0 ? "text-red-600" : "text-current/60",
                 )}
               >
-                margem {e.margemPct.toFixed(1)}%
+                margem {formatDecimal(e.margemPct, 1)}%
               </span>
-              <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[9px] font-medium text-current/70">
+              <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-medium text-current/70">
                 {FONTE_LABEL[e.fonte]}
               </span>
             </div>

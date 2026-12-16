@@ -166,7 +166,7 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
 
         <div className="flex-1 space-y-5 overflow-y-auto pr-1 text-sm">
           <section>
-            <p className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Filtros da tela de Estoque <span className="normal-case tracking-normal">(só leitura)</span>
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-[var(--border-soft)] bg-[var(--bg-muted)] px-3 py-2 text-xs text-[var(--text-body)]">
@@ -222,7 +222,7 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
           </section>
 
           <section>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Colunas fixas (sempre saem, nesta ordem)
             </p>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -233,19 +233,19 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
                     <input type="checkbox" checked disabled className="h-3.5 w-3.5" aria-label={`${r} (obrigatória)`} />
                     {r}
                     {editavel && (
-                      <span className="rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">editável</span>
+                      <span className="rounded bg-amber-100 px-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">editável</span>
                     )}
                   </span>
                 );
               })}
             </div>
-            <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--text-subtle)]">
+            <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
               <Lock className="h-3 w-3" /> ID e chassi vão em colunas ocultas, para o upload reconhecer cada carro.
             </p>
           </section>
 
           <section>
-            <p className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Colunas extras (opcional)
               <span className="normal-case tracking-normal">{extras.length} selecionada{extras.length === 1 ? "" : "s"}</span>
             </p>
@@ -265,7 +265,7 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
                 </label>
               ))}
             </div>
-            <p className="mt-1 text-[11px] text-[var(--text-subtle)]">Entram entre &quot;Valoriza&quot; e &quot;Mínimo&quot;, só leitura.</p>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">Entram entre &quot;Valoriza&quot; e &quot;Mínimo&quot;, só leitura.</p>
           </section>
 
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--text-body)]">
@@ -298,7 +298,7 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
               "inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50",
             )}
           >
-            {gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {gerando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
             {gerando ? "Gerando…" : "Gerar e criar rodada"}
           </button>
         </div>

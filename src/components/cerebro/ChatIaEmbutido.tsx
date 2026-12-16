@@ -142,7 +142,7 @@ export function ChatIaEmbutido({ origem }: { origem: string }) {
         />
       ) : (
         <p className="inline-flex items-center gap-2 px-6 py-8 text-sm text-[var(--text-muted)]">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           Abrindo o Chat IA…
         </p>
       )}

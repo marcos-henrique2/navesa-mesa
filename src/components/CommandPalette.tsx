@@ -179,16 +179,17 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
         className="w-full max-w-xl rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-lg overflow-hidden"
       >
         <div className="flex items-center gap-2 border-b border-[var(--border-soft)] px-4 py-3">
-          <Search className="h-4 w-4 text-[var(--text-muted)]" />
+          <Search className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => { setQ(e.target.value); setActiveIdx(0); }}
             onKeyDown={onKeyDown}
-            placeholder="Buscar carros, vendas, clientes, vendedores..."
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-subtle)] text-[var(--text-strong)]"
+            placeholder="Buscar carros, vendas, clientes, vendedores…"
+            aria-label="Buscar carros, vendas, clientes e vendedores"
+            className="flex-1 bg-transparent text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] rounded placeholder:text-[var(--text-subtle)] text-[var(--text-strong)]"
           />
-          <kbd className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">ESC</kbd>
+          <kbd className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">ESC</kbd>
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto">

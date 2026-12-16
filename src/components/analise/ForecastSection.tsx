@@ -25,7 +25,7 @@ import {
   calcularForecastPorModelo,
   calcularForecastPorLoja,
 } from "@/lib/analytics/forecast";
-import { cn, formatInt } from "@/lib/utils";
+import { cn, formatInt, formatDecimal } from "@/lib/utils";
 
 const CONF_LABEL = { alta: "Alta", media: "Média", baixa: "Baixa" } as const;
 const CONF_COR = {
@@ -113,13 +113,13 @@ export function ForecastSection() {
         </label>
         {lojaFiltro !== "all" && (
           <>
-            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
               {nomeLojaSelecionada}
             </span>
             <button
               type="button"
               onClick={() => setLojaFiltro("all")}
-              className="text-[10px] text-[var(--brand-700)] underline hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]"
+              className="text-[11px] text-[var(--brand-700)] underline hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]"
             >
               limpar filtro
             </button>
@@ -176,7 +176,7 @@ export function ForecastSection() {
             <KpiCard
               label="Confiança"
               valor={CONF_LABEL[forecast.confianca]}
-              sublabel={`Histórico: ${forecast.historico.length} meses · sazonal × ${forecast.indiceSazonal.toFixed(2)}`}
+              sublabel={`Histórico: ${forecast.historico.length} meses · sazonal × ${formatDecimal(forecast.indiceSazonal, 2)}`}
               confianca={forecast.confianca}
             />
           </div>
@@ -225,7 +225,7 @@ export function ForecastSection() {
               stroke="none"
               fill="var(--bg-surface)"
               fillOpacity={1}
-              name="(piso)"
+              name="Limite inferior"
               legendType="none"
             />
             <Line
@@ -253,7 +253,7 @@ export function ForecastSection() {
       {/* Lista por modelo */}
       {porModelo.length > 0 && (
         <div>
-          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Projeção pra esse mês — top {porModelo.length} modelos
           </h3>
           <div className="grid gap-1.5 sm:grid-cols-2">
@@ -271,7 +271,7 @@ export function ForecastSection() {
                   {p.variacao !== 0 && (
                     <span
                       className={cn(
-                        "ml-1 text-[10px]",
+                        "ml-1 text-[11px]",
                         p.variacao > 0
                           ? "text-amber-700 dark:text-amber-400"
                           : "text-emerald-700 dark:text-emerald-400",
@@ -293,7 +293,7 @@ export function ForecastSection() {
       {/* Projeção por loja — sempre visível (mesmo se forecast for null) */}
       {porLoja.length > 1 && (
         <div>
-          <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Projeção pra esse mês — por loja
           </h3>
           <div className="space-y-1.5">
@@ -318,7 +318,7 @@ export function ForecastSection() {
                       </span>
                       <span
                         className={cn(
-                          "ml-2 text-[10px] font-semibold",
+                          "ml-2 text-[11px] font-semibold",
                           p.variacao >= 0
                             ? "text-emerald-700 dark:text-emerald-400"
                             : "text-amber-700 dark:text-amber-400",
@@ -331,7 +331,7 @@ export function ForecastSection() {
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-[var(--bg-muted)]">
                     <div
                       className={cn(
-                        "h-full transition-all",
+                        "h-full transition-[width]",
                         pct >= 100
                           ? "bg-emerald-500"
                           : pct >= 75
@@ -343,7 +343,7 @@ export function ForecastSection() {
                       style={{ width: `${Math.min(100, pct)}%` }}
                     />
                   </div>
-                  <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                     {pct.toFixed(0)}% da projeção · clique pra ver detalhe
                   </p>
                 </button>
@@ -378,12 +378,12 @@ function KpiCard({
 
   return (
     <div className={cn("rounded-lg border p-3", toneClass)}>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
       <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--text-strong)]">{valor}</p>
       <div className="mt-1 flex items-center justify-between">
-        <p className="text-[10px] text-[var(--text-muted)]">{sublabel}</p>
+        <p className="text-[11px] text-[var(--text-muted)]">{sublabel}</p>
         {confianca && (
-          <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-semibold", CONF_COR[confianca])}>
+          <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-semibold", CONF_COR[confianca])}>
             {CONF_LABEL[confianca]}
           </span>
         )}

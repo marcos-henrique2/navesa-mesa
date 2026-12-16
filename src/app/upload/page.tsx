@@ -30,7 +30,7 @@ export default function UploadPage() {
           <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-[var(--text-body)]">
             <li><strong className="text-blue-700 dark:text-blue-400">Estoque</strong> — &quot;Veículos em Estoque&quot;. Mostra o que está no pátio agora.</li>
             <li><strong className="text-purple-700 dark:text-purple-400">Vendas</strong> — &quot;Veículos Vendidos&quot;. Histórico de vendas com cliente, vendedor, dias de giro.</li>
-            <li><strong className="text-emerald-700 dark:text-emerald-400">Custos</strong> — &quot;Relatório de Custos&quot; (.xls). Tem a margem oficial NBS centavo-a-centavo de carros VENDIDOS: Nota Fábrica, Forplan, Impostos, Comissões, Ganhos Indiretos (bônus de fábrica).</li>
+            <li><strong className="text-emerald-700 dark:text-emerald-400">Custos</strong> — &quot;Relatório de Custos&quot; (.xls). Tem a Margem NBS centavo a centavo de carros VENDIDOS: Nota Fábrica, Forplan, Impostos, Comissões, Ganhos indiretos.</li>
             <li><strong className="text-amber-700 dark:text-amber-400">Custos de Estoque</strong> — &quot;Custos de Veículos em Estoque&quot; (.pdf). Markup detalhado de carros AINDA NO PÁTIO: Nota Fábrica, Revisões, Forplan, ADM, Impostos, Bônus, Ganhos Indiretos, Lucro Bruto projetado. Aparece no detalhe do veículo.</li>
           </ul>
         </div>

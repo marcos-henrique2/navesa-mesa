@@ -111,7 +111,7 @@ export function ImportarInteressadosModal({
             </p>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-[var(--bg-muted)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <thead className="sticky top-0 bg-[var(--bg-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <tr>
                   <th className="px-3 py-2">Nome</th>
                   <th className="px-3 py-2">Cidade/UF</th>

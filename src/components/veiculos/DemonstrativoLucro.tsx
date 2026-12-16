@@ -26,7 +26,7 @@ import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useInventory } from "@/lib/store/inventory";
 import { usePrecoSimulado } from "@/lib/store/simulador-preco";
 import { decomporCustoEstoque, type ChaveGanho, type ChaveGasto } from "@/lib/veiculos/demonstrativo-lucro";
-import { cn, formatBRLCents } from "@/lib/utils";
+import { cn, formatBRLCents, formatDecimal } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 export function DemonstrativoLucro({ veiculo }: { veiculo: VeiculoParsed }) {
@@ -63,7 +63,7 @@ const ROTULO_GASTO: Record<ChaveGasto, Omit<Linha, "valor">> = {
 };
 
 const ROTULO_GANHO: Record<ChaveGanho, Omit<Linha, "valor">> = {
-  valoriza: { label: "Valoriza (Ganhos Indiretos)", icon: <Gift className="h-3.5 w-3.5" /> },
+  valoriza: { label: "Ganhos indiretos", icon: <Gift className="h-3.5 w-3.5" /> },
   holdback: { label: "HoldBack", icon: <Gift className="h-3.5 w-3.5" /> },
 };
 
@@ -110,12 +110,12 @@ function DemonstrativoView({
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Demonstrativo do Lucro</h3>
         <span className="text-xs text-[var(--text-muted)]">— só valores reais do NBS (sync automático)</span>
         {precoSendoSimulado && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-100)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-100)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
             🧮 simulação ativa
           </span>
         )}
         {atualizadoEm && (
-          <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]" title="Estoque sincronizado do NBS a cada 2h">
+          <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]" title="Estoque sincronizado do NBS a cada 2h">
             <RefreshCw className="h-3 w-3" aria-hidden="true" />
             Sync NBS de {atualizadoEm.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
           </span>
@@ -151,7 +151,7 @@ function DemonstrativoView({
         {/* Gastos operacionais */}
         {gastosOperacionais.length > 0 && (
           <div>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Gastos operacionais do carro
             </p>
             <div className="space-y-1">
@@ -172,7 +172,7 @@ function DemonstrativoView({
         {/* Ganhos da fábrica */}
         {ganhosFabrica.length > 0 && (
           <div>
-            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               Ganhos da fábrica (abatem o custo)
             </p>
             <div className="space-y-1">
@@ -265,12 +265,12 @@ function KpiLucro({
             <span className="text-[var(--text-subtle)] opacity-70 hover:opacity-100" aria-label={`Sobre ${titulo}`}>ⓘ</span>
           </Tooltip>
         </span>
-        <span className="text-[10px] normal-case tracking-normal text-[var(--text-muted)]">{subtitulo}</span>
+        <span className="text-[11px] normal-case tracking-normal text-[var(--text-muted)]">{subtitulo}</span>
       </span>
       <div className="text-right">
         <p className={cn("font-bold tabular-nums", tamValor, corValor)}>{formatBRLCents(valor)}</p>
         <p className={cn("text-xs tabular-nums", corValor)}>
-          {margemPct >= 0 ? "+" : ""}{margemPct.toFixed(2)}% sobre venda
+          {margemPct >= 0 ? "+" : ""}{formatDecimal(margemPct, 2)}% sobre venda
         </p>
       </div>
     </div>

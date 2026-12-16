@@ -145,7 +145,7 @@ export function BulkMarcarRepasseModal({
             disabled={salvando}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
-            {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {salvando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             {salvando ? `Marcando ${total}...` : `Marcar ${total}`}
           </button>
         </div>

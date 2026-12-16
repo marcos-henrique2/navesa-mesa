@@ -133,7 +133,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
     >
       <input {...getInputProps()} aria-label="VeiculosEmOferta.xls do Auto Avaliar" />
       {lendo ? (
-        <p className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Conferindo {lendo}…</p>
+        <p className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Conferindo {lendo}…</p>
       ) : (
         <p className="text-sm text-[var(--text-strong)]">
           <UploadCloud className="mr-1 inline h-5 w-5 text-[var(--text-subtle)]" /> Arraste o <strong>VeiculosEmOferta.xls</strong> do Auto Avaliar ou{" "}
@@ -183,7 +183,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
   const cards: { key: Grupo; label: string; tom: string; icone: React.ReactNode }[] = [
     { key: "ok", label: "Batem", tom: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200", icone: <CheckCircle2 className="h-4 w-4" /> },
     { key: "divergem", label: "Divergem", tom: "border-red-300 bg-red-50 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200", icone: <AlertTriangle className="h-4 w-4" /> },
-    { key: "nao_achado", label: "Não achado no AA", tom: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200", icone: <SearchX className="h-4 w-4" /> },
+    { key: "nao_achado", label: "Não achado no Auto Avaliar", tom: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200", icone: <SearchX className="h-4 w-4" /> },
     { key: "sem_decisao", label: "Sem decisão", tom: "border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--text-strong)]", icone: <Circle className="h-4 w-4" /> },
   ];
 
@@ -218,7 +218,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)]">
         <table className="w-full text-sm">
-          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             <tr>
               <th className="px-3 py-2 font-semibold">Placa</th>
               <th className="px-3 py-2 font-semibold">Modelo</th>
@@ -275,8 +275,8 @@ function LinhaConferencia({ i, item, dados, onExplicada }: { i: ItemConf; item: 
   let detalhe: React.ReactNode = ROTULO_STATUS[i.status];
   if (i.status === "divergente" && d) {
     const partes: string[] = [];
-    if (!mesmoValor(d.valor_minimo, i.aa_valor_minimo)) partes.push(`Mínimo: mesa ${reaisTela(d.valor_minimo)} × AA ${reaisTela(i.aa_valor_minimo)}${diferenca(d.valor_minimo, i.aa_valor_minimo)}`);
-    if (!mesmoValor(d.valor_compre_por, i.aa_valor_compre_por)) partes.push(`Compre por: mesa ${reaisTela(d.valor_compre_por)} × AA ${reaisTela(i.aa_valor_compre_por)}${diferenca(d.valor_compre_por, i.aa_valor_compre_por)}`);
+    if (!mesmoValor(d.valor_minimo, i.aa_valor_minimo)) partes.push(`Mínimo: mesa ${reaisTela(d.valor_minimo)} × Auto Avaliar ${reaisTela(i.aa_valor_minimo)}${diferenca(d.valor_minimo, i.aa_valor_minimo)}`);
+    if (!mesmoValor(d.valor_compre_por, i.aa_valor_compre_por)) partes.push(`Compre por: mesa ${reaisTela(d.valor_compre_por)} × Auto Avaliar ${reaisTela(i.aa_valor_compre_por)}${diferenca(d.valor_compre_por, i.aa_valor_compre_por)}`);
     detalhe = (
       <ul className="space-y-0.5">
         {(partes.length ? partes : [ROTULO_STATUS.divergente]).map((p) => <li key={p}>{p}</li>)}
@@ -313,7 +313,7 @@ function LinhaConferencia({ i, item, dados, onExplicada }: { i: ItemConf; item: 
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={LIMITES_MESA.observacaoMaxChars} rows={2} aria-label={`Explicação da divergência de ${item?.placa ?? ""}`} className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] p-1.5 text-xs" />
             <div className="flex gap-2">
               <button type="button" disabled={salvando} onClick={() => void salvar(texto)} className={cn(BOTAO_PRIMARIO, "px-2 py-1 text-xs")}>
-                {salvando && <Loader2 className="h-3 w-3 animate-spin" />} Salvar
+                {salvando && <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />} Salvar
               </button>
               <button type="button" onClick={() => setAberto(false)} className="text-xs underline">Cancelar</button>
             </div>

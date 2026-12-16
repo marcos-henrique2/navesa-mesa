@@ -15,7 +15,7 @@ import { Sparkles } from "lucide-react";
 import type { DiagnosticoResult } from "@/lib/pricing/diagnostico";
 import type { PrecoSuggestion } from "@/lib/pricing/suggest";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import { formatBRL, formatInt } from "@/lib/utils";
+import { formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { formatReferenciaCurta } from "@/lib/fipe/service";
 
 // ─── Breakdown do cálculo ───────────────────────────────────────────────────
@@ -99,17 +99,17 @@ export function FipeSecao({
         FIPE &amp; matching
       </h4>
       <div className="rounded-lg bg-[var(--bg-surface)]/70 p-3 text-xs">
-        <p className="text-[10px] uppercase tracking-wider opacity-60">Modelo NBS</p>
+        <p className="text-[11px] uppercase tracking-wider opacity-60">Modelo NBS</p>
         <p className="font-mono text-[var(--text-body)]">{modeloNbs}</p>
         <div className="mt-2 flex items-center justify-between gap-3">
           <div>
             {/* "atual" saiu do rótulo: o preço é de uma tabela mensal específica,
                 e chamá-lo de atual foi parte do que escondeu a defasagem. */}
-            <p className="text-[10px] uppercase tracking-wider opacity-60">Preço FIPE</p>
+            <p className="text-[11px] uppercase tracking-wider opacity-60">Preço FIPE</p>
             <p className="font-bold tabular-nums">
               {fipeBatchPreco != null ? formatBRL(fipeBatchPreco) : "—"}
               {fipeBatchPreco != null && refCurta && (
-                <span className="ml-1.5 font-normal text-[10px] uppercase tracking-wider opacity-60">
+                <span className="ml-1.5 font-normal text-[11px] uppercase tracking-wider opacity-60">
                   {refCurta}
                 </span>
               )}
@@ -164,12 +164,12 @@ export function ComparaveisSecao({ sugestao }: { sugestao: PrecoSuggestion }) {
         {tabelaAberta && (
           <div className="mt-2 overflow-x-auto rounded-md border border-current/10 bg-[var(--bg-surface)]">
             <table className="w-full text-[11px]">
-              <thead className="bg-[var(--bg-muted)] text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <thead className="bg-[var(--bg-muted)] text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <tr>
                   <th className="px-2 py-1.5">Placa</th>
                   <th className="px-2 py-1.5 text-right">Vendido</th>
                   <th className="px-2 py-1.5 text-right">KM</th>
-                  <th className="px-2 py-1.5 text-right">Dias</th>
+                  <th className="px-2 py-1.5 text-right">Dias em estoque</th>
                   <th className="px-2 py-1.5 text-right">Data</th>
                 </tr>
               </thead>
@@ -202,12 +202,12 @@ export function ComparaveisSecao({ sugestao }: { sugestao: PrecoSuggestion }) {
 
 function formatPct(n: number): string {
   const sign = n >= 0 ? "+" : "";
-  return `${sign}${(n * 100).toFixed(1)}%`;
+  return `${sign}${formatDecimal(n * 100, 1)}%`;
 }
 
 function formatPctSinal(n: number): string {
   if (n === 0) return "+ 0,0%";
-  return n >= 0 ? `+ ${(n * 100).toFixed(1)}%` : `- ${(Math.abs(n) * 100).toFixed(1)}%`;
+  return n >= 0 ? `+ ${formatDecimal(n * 100, 1)}%` : `- ${formatDecimal((Math.abs(n) * 100), 1)}%`;
 }
 
 function sumAjustes(arr: { pct: number }[]): number {

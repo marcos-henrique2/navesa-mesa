@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { Calendar, ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { resumoUltimosDias } from "@/lib/analytics/ultimos-dias";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 const MESES_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -38,7 +38,7 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
           — {fmtDataCurta(resumo.inicio)} a {fmtDataCurta(resumo.fim)}
         </span>
         {resumo.vsAnterior && (
-          <span className="ml-auto text-[10px] text-[var(--text-muted)]">vs. {dias} dias anteriores</span>
+          <span className="ml-auto text-[11px] text-[var(--text-muted)]">vs. {dias} dias anteriores</span>
         )}
       </header>
 
@@ -58,7 +58,7 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
           formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatBRL(v)}`}
         />
         <Kpi
-          label="Margem real"
+          label="Margem NBS"
           valor={formatBRL(resumo.margem)}
           deltaAbs={resumo.vsAnterior?.margem.abs ?? null}
           deltaPct={resumo.vsAnterior?.margem.pct ?? null}
@@ -67,7 +67,7 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
         <Kpi
           label="Ticket médio"
           valor={formatBRL(resumo.ticketMedio)}
-          sub={`Margem ${resumo.margemPct.toFixed(2)}%`}
+          sub={`Margem ${formatDecimal(resumo.margemPct, 2)}%`}
           deltaAbs={null}
           deltaPct={null}
           formatDelta={() => ""}
@@ -95,9 +95,9 @@ function Kpi({
   const ehZero = deltaAbs != null && Math.abs(deltaAbs) < 0.005;
   const ehBom = deltaAbs != null && !ehZero && deltaAbs > 0;
   const tom = deltaAbs == null
-    ? "text-[var(--text-subtle)]"
+    ? "text-[var(--text-muted)]"
     : ehZero
-      ? "text-[var(--text-subtle)]"
+      ? "text-[var(--text-muted)]"
       : ehBom
         ? "text-emerald-700 dark:text-emerald-400"
         : "text-red-700 dark:text-red-400";
@@ -105,15 +105,15 @@ function Kpi({
 
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
       <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--text-strong)]">{valor}</p>
-      {sub && <p className="text-[10px] tabular-nums text-[var(--text-muted)]">{sub}</p>}
+      {sub && <p className="text-[11px] tabular-nums text-[var(--text-muted)]">{sub}</p>}
       {deltaAbs != null && !ehZero && (
         <p className={cn("mt-1 inline-flex items-center gap-1 text-xs tabular-nums font-medium", tom)}>
           <Icon className="h-3 w-3" />
           {formatDelta(deltaAbs)}
           {deltaPct != null && Math.abs(deltaPct) >= 0.1 && (
-            <span className="text-[10px] opacity-70">({deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}%)</span>
+            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{formatDecimal(deltaPct, 1)}%)</span>
           )}
         </p>
       )}

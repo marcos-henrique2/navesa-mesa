@@ -336,7 +336,7 @@ export function calcularDiagnostico(input: CalcularDiagnosticoInput): Diagnostic
   if (confianca.semCautelar) motivos.push("Laudo cautelar não informado");
   if (confianca.kmHeuristica) motivos.push("Mediana de km estimada por heurística (poucas amostras)");
   if (confianca.recemEntrado) motivos.push(`Carro recém-entrado (${diasPatio} dias) — alerta de subprecificado suprimido`);
-  if (confianca.semDiasPatio) motivos.push("Dias de pátio não informados — ajuste de permanência não aplicado");
+  if (confianca.semDiasPatio) motivos.push("Dias em estoque não informados — ajuste de permanência não aplicado");
 
   // ── STATUS ──
   // Ordem de avaliação (V2):

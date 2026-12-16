@@ -5,7 +5,7 @@ import { Car, TrendingUp, ArrowRight, RefreshCw } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { classificarPatio, type StatusVeiculo } from "@/lib/inventory/status";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { PageHeader } from "./AppShell";
 import { AlertasOperacionais } from "./AlertasOperacionais";
 import { ComparativoMesAnterior } from "./ComparativoMesAnterior";
@@ -136,16 +136,16 @@ export function DashboardHome() {
                   />
                   <BigKpi
                     accent={vendasMargem >= 0 ? "emerald" : "red"}
-                    label={vendasTemOficial ? "Margem (oficial NBS)" : "Margem (estimada)"}
+                    label={vendasTemOficial ? "Margem NBS" : "Margem NBS (estimada)"}
                     value={formatBRL(vendasMargem)}
                     sublabel={(() => {
-                      const pct = vendasValor > 0 ? ((vendasMargem / vendasValor) * 100).toFixed(2) : "—";
+                      const pct = vendasValor > 0 ? formatDecimal(((vendasMargem / vendasValor) * 100), 2) : "—";
                       const cobertura = aggVendas.cobertura;
                       // Só mostra cobertura quando há custos oficiais
                       if (!vendasTemOficial) return `${pct}% sobre faturamento`;
                       // Cobertura completa: omite (visualmente limpo)
                       if (cobertura >= 0.999) return `${pct}% sobre faturamento · cobertura 100%`;
-                      return `${pct}% sobre faturamento · cobertura ${(cobertura * 100).toFixed(1)}%`;
+                      return `${pct}% sobre faturamento · cobertura ${formatDecimal(cobertura * 100, 1)}%`;
                     })()}
                   />
                 </div>
@@ -176,7 +176,7 @@ export function DashboardHome() {
               <SectionHeader title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car className="h-5 w-5" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Giro, margem, ranking"} />
+                <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Dias em estoque, Margem NBS e ranking"} />
               </div>
             </section>
           </div>
@@ -192,7 +192,7 @@ function SectionHeader({ title, link }: { title: string; link?: { href: string; 
       <h2 className="text-base font-semibold text-[var(--text-strong)]">{title}</h2>
       {link && (
         <Link href={link.href} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]">
-          {link.label} <ArrowRight className="h-3 w-3" />
+          {link.label} <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -216,7 +216,7 @@ function BigKpi({ label, value, sublabel, accent }: { label: string; value: stri
   const a = ACCENT_STYLES[accent];
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-5 shadow-[var(--shadow-sm)]", a.ring)}>
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", a.label)}>{label}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", a.label)}>{label}</p>
       <p className={cn("mt-2 text-3xl font-bold tabular-nums tracking-tight", a.valueText)}>{value}</p>
       <p className="mt-1 text-xs text-[var(--text-muted)]">{sublabel}</p>
     </div>

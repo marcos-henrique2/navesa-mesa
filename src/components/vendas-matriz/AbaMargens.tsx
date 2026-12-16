@@ -45,15 +45,15 @@ const LINHAS_DRE: LinhaDre[] = [
   { rotulo: "Ticket médio", rotuloExcel: "Ticket Médio", campo: "ticketMedio", fmt: "brl" },
   { rotulo: "KM média", rotuloExcel: "KM Média", campo: "kmMedia", fmt: "int" },
   { rotulo: "FIPE total", rotuloExcel: "FIPE Total", campo: "fipeTotal", fmt: "brl" },
-  { rotulo: "Custo real (NF entrada − valoriza)", rotuloExcel: "NF Entrada - Valoriza Total", campo: "custoRealTotal", fmt: "brl", comPct: true },
+  { rotulo: "Custo de entrada (NF de entrada − Ganhos indiretos)", rotuloExcel: "NF Entrada - Valoriza Total", campo: "custoRealTotal", fmt: "brl", comPct: true },
   { rotulo: "Lucro bruto", rotuloExcel: "Lucro Bruto", campo: "lucroBrutoTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
   { rotulo: "(−) Despesas gerais", rotuloExcel: "Despesas Gerais", campo: "despesaGeralTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) F Plan", rotuloExcel: "F Plan", campo: "forplanTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) Impostos", rotuloExcel: "Impostos", campo: "impostosTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) Comissão", rotuloExcel: "Comissão", campo: "comissaoTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) ADM", rotuloExcel: "ADM", campo: "admTotal", fmt: "brl", comPct: true },
-  { rotulo: "Margem líquida", rotuloExcel: "Margem Líquida", campo: "margemLiquidaTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
-  { rotulo: "Dias estoque médio", rotuloExcel: "Dias Estoque Médio", campo: "diasEstoqueMedio", fmt: "int" },
+  { rotulo: "Margem gerencial", rotuloExcel: "Margem Líquida", campo: "margemLiquidaTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
+  { rotulo: "Dias em estoque (média)", rotuloExcel: "Dias Estoque Médio", campo: "diasEstoqueMedio", fmt: "int" },
 ];
 
 const PONTO: Record<CorColunaMargem, string> = {
@@ -94,7 +94,7 @@ function CoberturaCustos({ linhasMes }: { linhasMes: LinhaVendaMatriz[] }) {
         {CUSTOS_LINHA.map((k) => `${ROTULO_CUSTO[k]} ${formatInt(c.porCusto[k])}`).join(" · ")}
         {c.semNfEntrada > 0 && ` · ${formatInt(c.semNfEntrada)} sem NF de entrada (fora do lucro bruto)`}
       </p>
-      <p className="mt-1">Custo não lançado conta como zero, igual ao Excel: a margem líquida pode estar maior que a real.</p>
+      <p className="mt-1">Custo não lançado conta como zero, igual ao Excel: a Margem gerencial pode estar maior que a de fato.</p>
     </div>
   );
 }
@@ -115,7 +115,7 @@ function CabecalhoColuna({ c, foco, onFoco }: { c: ColunaMargem; foco: boolean; 
         <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", PONTO[c.cor])} aria-hidden="true" />
         {c.titulo}
       </span>
-      <span className="mt-0.5 block text-[10px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ?? "(fora do Excel)"}</span>
+      <span className="mt-0.5 block text-[11px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ?? "(fora do Excel)"}</span>
     </button>
   );
 }
@@ -219,7 +219,7 @@ export function AbaMargens({
                   ))}
                 </select>
               </label>
-              {foco.blocoExcel && <p className="text-[10px] text-[var(--text-muted)]">Excel: {foco.blocoExcel}</p>}
+              {foco.blocoExcel && <p className="text-[11px] text-[var(--text-muted)]">Excel: {foco.blocoExcel}</p>}
               <dl className="divide-y divide-[var(--border-soft)] text-sm">
                 {LINHAS_DRE.map((l) => {
                   const cel = valorCelula(l, foco.metricas);
@@ -243,7 +243,7 @@ export function AbaMargens({
                 <caption className="sr-only">Margens de {nomeMes} em formato DRE, visão {OPCOES_VISAO.find((o) => o.valor === visao)?.label}</caption>
                 <thead>
                   <tr className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)]">
-                    <th scope="col" className="sticky left-0 z-10 bg-[var(--bg-muted)] px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <th scope="col" className="sticky left-0 z-10 bg-[var(--bg-muted)] px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                       <span className="sr-only">Linha</span>
                     </th>
                     {v.colunas.map((c) => (

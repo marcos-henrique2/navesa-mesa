@@ -264,7 +264,7 @@ export function AbaVendedores({
                           key={c.col}
                           scope="col"
                           aria-sort={ativo ? (ord.dir === "asc" ? "ascending" : "descending") : "none"}
-                          className={cn("whitespace-nowrap px-2 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-body)]", c.dir ? "text-right" : "text-left")}
+                          className={cn("whitespace-nowrap px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)]", c.dir ? "text-right" : "text-left")}
                         >
                           <button
                             type="button"
@@ -397,7 +397,7 @@ function MatrizComoExcel({ matriz, ano }: { matriz: MatrizMediaVendedor; ano: nu
   const { mesesBlocoA, mesesBlocoB, temBlocoA, vendedores } = matriz;
   const totalMes = (m: number) => vendedores.reduce((s, v) => s + v.meses[m - 1], 0);
   const totalBloco = (meses: number[]) => meses.reduce((s, m) => s + totalMes(m), 0);
-  const thBase = "whitespace-nowrap px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide";
+  const thBase = "whitespace-nowrap px-2 py-1.5 text-right text-[11px] font-semibold uppercase tracking-wide";
   const separador = "border-l-2 border-[var(--border-base)]";
   return (
     <div className="overflow-x-auto">
@@ -405,7 +405,7 @@ function MatrizComoExcel({ matriz, ano }: { matriz: MatrizMediaVendedor; ano: nu
         <caption className="sr-only">Vendas por vendedor e mês fechado de {ano}, como na aba MEDIA do Excel</caption>
         <thead className="bg-[var(--brand-700)] text-white dark:bg-[var(--brand-800)]">
           <tr>
-            <th scope="col" className="sticky left-0 z-10 bg-[var(--brand-700)] px-2 py-1.5 text-left text-[10px] font-semibold uppercase dark:bg-[var(--brand-800)]">
+            <th scope="col" className="sticky left-0 z-10 bg-[var(--brand-700)] px-2 py-1.5 text-left text-[11px] font-semibold uppercase dark:bg-[var(--brand-800)]">
               Vendedor · {ano}
             </th>
             {temBlocoA && mesesBlocoA.map((m) => <th key={`a${m}`} scope="col" className={thBase}>{NOMES_MESES_ABREV[m - 1]}</th>)}
