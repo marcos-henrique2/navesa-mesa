@@ -41,6 +41,8 @@ import { cn, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+import { FaixaErro } from "@/components/ui/EstadoCarga";
+import { estadoDaLista, mensagemDeErro } from "@/lib/ui/estado-lista";
 
 /**
  * Explicação do "~" nos dias em repasse. Os dias contam desde a data de subida;
@@ -57,6 +59,8 @@ export function RelatorioAnuncio() {
   /** C16 — último snapshot de decisão por repasse. Vazio = comportamento antigo. */
   const [snapshots, setSnapshots] = useState<ReadonlyMap<number, SnapshotRecente>>(new Map());
   const [carregando, setCarregando] = useState(true);
+  // Falha da carga: mostra faixa com "Tentar de novo", nunca "Nenhum carro em anúncio".
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
 
   // Filtros (Story 1.2)
@@ -64,17 +68,29 @@ export function RelatorioAnuncio() {
   const [modelo, setModelo] = useState("");
   const [ano, setAno] = useState("");
 
-  useEffect(() => {
+  function buscar() {
     listCarrosEmAnuncio()
       .then((r) => {
         setItens(r.itens);
         setSnapshots(r.snapshots);
+        setErroCarga(null);
       })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = mensagemDeErro(err);
+        setErroCarga(msg);
         showErrorToast(`Erro ao carregar carros em anúncio: ${msg}`);
       })
       .finally(() => setCarregando(false));
+  }
+
+  /** "Tentar de novo": volta ao "carregando" e busca de novo, sem recarregar a página. */
+  function carregar() {
+    setCarregando(true);
+    buscar();
+  }
+
+  useEffect(() => {
+    buscar();
   }, []);
 
   const filtrados = useMemo(() => {
@@ -130,10 +146,35 @@ export function RelatorioAnuncio() {
     }
   }
 
-  if (carregando) {
+  const estado = estadoDaLista({
+    carregando,
+    erro: erroCarga,
+    total: itens.length,
+    totalFiltrado: filtrados.length,
+  });
+
+  if (estado === "carregando") {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando carros em anúncio…
+      </div>
+    );
+  }
+
+  if (estado === "erro") {
+    // Sem alertas nem tabela: com a lista indisponível, "nenhum carro" seria falso.
+    return (
+      <div className="space-y-5">
+        <Link
+          href="/repasses"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar pro fluxo de repasse
+        </Link>
+        <FaixaErro
+          mensagem={`Não consegui carregar os carros em anúncio. A lista não está vazia: ela não pôde ser lida agora. (${erroCarga})`}
+          onTentar={carregar}
+        />
       </div>
     );
   }

@@ -94,6 +94,8 @@ import {
   type ResumoMargemReal,
 } from "@/lib/repasses/kpis";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
+import { FaixaErro } from "@/components/ui/EstadoCarga";
+import { estadoDaLista, mensagemDeErro } from "@/lib/ui/estado-lista";
 import { MarcarRepasseModal } from "./MarcarRepasseModal";
 import { MarcarVendidoModal } from "./MarcarVendidoModal";
 import { MarcarNaoVendidoModal } from "./MarcarNaoVendidoModal";
@@ -164,6 +166,9 @@ export function RepassesLista() {
   // pintado de verde — o null obriga cada consumidor a tratar "indisponível".
   const [gastosPorRepasse, setGastosPorRepasse] = useState<Map<number, number[]> | null>(new Map());
   const [carregando, setCarregando] = useState(true);
+  // Falha da LISTA (não dos gastos). Com erro, a tela mostra a faixa com
+  // "Tentar de novo" e NUNCA o "Nenhum carro marcado" — zero aqui não é confiável.
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [statusFiltro, setStatusFiltro] = usePersistedState<StatusFiltro>(
     "repasses:status:v3",
     "subido",
@@ -193,6 +198,7 @@ export function RepassesLista() {
     try {
       const lista = await listRepasses();
       setRepasses(lista);
+      setErroCarga(null);
       // Gastos alimentam o custo_real da margem — só faz sentido depois da lista.
       try {
         setGastosPorRepasse(await listGastosPorRepasse(lista.map((r) => r.id)));
@@ -205,7 +211,8 @@ export function RepassesLista() {
         showErrorToast(`Erro ao carregar gastos dos repasses — margens indisponíveis: ${msg}`);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = mensagemDeErro(err);
+      setErroCarga(msg);
       showErrorToast(`Erro ao carregar repasses: ${msg}`);
     } finally {
       setCarregando(false);
@@ -598,11 +605,33 @@ export function RepassesLista() {
     }
   }
 
-  if (carregando) {
+  function tentarDeNovo() {
+    setCarregando(true);
+    void recarregar();
+  }
+
+  const estado = estadoDaLista({
+    carregando,
+    erro: erroCarga,
+    total: repasses.length,
+    totalFiltrado: filtrados.length,
+  });
+
+  if (estado === "carregando") {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando repasses…
       </div>
+    );
+  }
+
+  if (estado === "erro") {
+    // Sem KPIs nem tabela: com a lista indisponível, qualquer número seria falso.
+    return (
+      <FaixaErro
+        mensagem={`Não consegui carregar os repasses. A lista não está vazia: ela não pôde ser lida agora. (${erroCarga})`}
+        onTentar={tentarDeNovo}
+      />
     );
   }
 
@@ -850,14 +879,14 @@ export function RepassesLista() {
       )}
 
       {/* Tabela */}
-      {filtrados.length === 0 ? (
+      {estado === "vazio" || estado === "vazio-filtro" ? (
         <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
           <p className="text-[var(--text-muted)]">
-            {repasses.length === 0
+            {estado === "vazio"
               ? "Nenhum carro marcado pra subir ainda."
               : "Nenhum carro com esses filtros."}
           </p>
-          {repasses.length === 0 && (
+          {estado === "vazio" && (
             <button
               type="button"
               onClick={() => setEscolherVeiculo(true)}

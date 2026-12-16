@@ -23,6 +23,7 @@ import {
   type VendedorInfo,
 } from "@/lib/data/preparar-datasets";
 import { decidirAcaoSessao, type EventoAuth } from "./sessao-inventario";
+import { cargaSuspeita, vendasSuspeitasAposRetry } from "./carga-suspeita";
 
 export type { LojaInfo, VendedorInfo };
 
@@ -56,6 +57,7 @@ const DADOS_VAZIOS = {
   isHydrated: false,
   loadingState: "loading",
   loadError: null,
+  vendasSuspeitas: false,
 } satisfies Partial<InventoryStoreState>;
 
 export type InventoryStoreState = {
@@ -75,6 +77,12 @@ export type InventoryStoreState = {
   isHydrated: boolean;
   loadingState: LoadingState;
   loadError: string | null;
+  /**
+   * Vendas e custos vieram zerados com o estoque cheio, mesmo depois do retry
+   * ("carga falsa" do RLS). Zero aqui NÃO é confiável: a tela de Vendas mostra
+   * erro com "Tentar de novo" em vez de "nenhuma venda".
+   */
+  vendasSuspeitas: boolean;
   /** Usuário da sessão atual (vem do onAuthStateChange — sem ida ao servidor de Auth). */
   usuario: UsuarioSessao | null;
   /** Usuário cuja carga está pronta ou em curso (dedup de SIGNED_IN repetido). */
@@ -133,6 +141,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   isHydrated: false,
   loadingState: "loading",
   loadError: null,
+  vendasSuspeitas: false,
   usuario: null,
   usuarioCarregado: null,
 
@@ -196,11 +205,16 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
       let custosDb = custosInicial;
 
       // 3. Detecta "carga falsa" (RLS race condition) e faz retry único após 1s
-      const isSuspiciousResult =
-        vendasDb.length === 0 && custosDb.length === 0 && veiculosDb.length > 0;
-      if (isSuspiciousResult) {
+      const contagemInicial = {
+        vendas: vendasDb.length,
+        custos: custosDb.length,
+        veiculos: veiculosDb.length,
+      };
+      let contagemRetry: { vendas: number; custos: number } | null = null;
+      if (cargaSuspeita(contagemInicial)) {
         await new Promise<void>((resolve) => setTimeout(resolve, 1000));
         const [vendasRetry, custosRetry] = await Promise.all([listVendas(), listCustos()]);
+        contagemRetry = { vendas: vendasRetry.length, custos: custosRetry.length };
         if (vendasRetry.length > 0 || custosRetry.length > 0) {
           console.warn(
             "[inventoryStore] Sessão race detectado — retry recuperou dados de vendas/custos",
@@ -243,6 +257,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
         lojas: ds.lojas,
         isHydrated: true,
         loadingState: "ready",
+        vendasSuspeitas: vendasSuspeitasAposRetry(contagemInicial, contagemRetry),
       });
     } catch (err) {
       if (!vigente()) return;
