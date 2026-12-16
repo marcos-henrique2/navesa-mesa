@@ -1,7 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { AlertCircle, RefreshCw, Cloud, Loader2 } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { rotaUsaInventario } from "@/lib/store/rotas-inventario";
 import { SkeletonBar as Bar, SkeletonCard } from "@/components/ui/Skeleton";
 
 /**
@@ -9,10 +11,14 @@ import { SkeletonBar as Bar, SkeletonCard } from "@/components/ui/Skeleton";
  *  - Enquanto carrega: skeleton elaborado com 3 KPIs + cards animados
  *  - Em caso de erro: mensagem clara + botão "Tentar de novo"
  *  - Quando pronto: renderiza children normalmente
+ *  - Rota que não lê o inventário (ver `rotaUsaInventario`): renderiza direto,
+ *    sem esperar a carga (que segue em segundo plano)
  */
 export function DataGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const { loadingState, loadError, retry } = useInventory();
 
+  if (!rotaUsaInventario(pathname)) return <>{children}</>;
   if (loadingState === "loading") return <CarregandoSkeleton />;
   if (loadingState === "error") return <ErroDeCarregamento mensagem={loadError ?? "?"} onRetry={retry} />;
   return <>{children}</>;
