@@ -12,15 +12,15 @@ const CONFIG: Record<Identidade, { titulo: string; tooltip: string; borda: strin
     titulo: "Pessoa física",
     tooltip:
       "Compradores com CPF, conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar. Margens sem consignados.",
-    borda: "border-t-blue-500",
-    ponto: "bg-blue-500",
+    borda: "border-t-lj1",
+    ponto: "bg-lj1",
   },
   pj: {
     titulo: "Pessoa jurídica",
     tooltip:
       "Compradores com CNPJ (empresas e lojistas), conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar. Margens sem consignados.",
-    borda: "border-t-purple-500",
-    ponto: "bg-purple-500",
+    borda: "border-t-lj3",
+    ponto: "bg-lj3",
   },
 };
 
@@ -53,11 +53,11 @@ function CardComprador({
   return (
     <section
       aria-labelledby={idTitulo}
-      className={cn("rounded-xl border border-t-[3px] border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-sm)]", cfg.borda)}
+      className={cn("rounded-superficie border border-t-[3px] border-line bg-[var(--bg-surface)] p-5", cfg.borda)}
     >
       <header className="flex items-center gap-2">
         <span className={cn("h-2.5 w-2.5 rounded-full", cfg.ponto)} aria-hidden="true" />
-        <h2 id={idTitulo} className="text-sm font-semibold text-[var(--text-strong)]">
+        <h2 id={idTitulo} className="text-secao font-bold text-[var(--text-strong)]">
           {cfg.titulo}
         </h2>
         <InfoTooltip texto={cfg.tooltip} rotulo={cfg.titulo} />
@@ -77,15 +77,15 @@ function CardComprador({
         <>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem gerencial</p>
-              <p className={cn("mt-0.5 text-base font-semibold tabular-nums", (m.margem ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-strong)]")}>
+              <p className="text-rotulo font-semibold text-[var(--text-muted)]">Margem gerencial</p>
+              <p className={cn("mt-0.5 text-base font-semibold tabular-nums", (m.margem ?? 0) < 0 ? "text-neg" : "text-[var(--text-strong)]")}>
                 {formatBRL(m.margem)}
               </p>
               <DeltaMoM delta={calcularDelta(m.margem, ant(anterior.metricas.margem), "valor")} formato="money" motivoSemBase={motivo} />
             </div>
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem %</p>
-              <p className={cn("mt-0.5 text-base font-semibold tabular-nums", (m.margemPct ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-strong)]")}>
+              <p className="text-rotulo font-semibold text-[var(--text-muted)]">Margem %</p>
+              <p className={cn("mt-0.5 text-base font-semibold tabular-nums", (m.margemPct ?? 0) < 0 ? "text-neg" : "text-[var(--text-strong)]")}>
                 {fmtMargemPct(m.margemPct)}
               </p>
               <DeltaMoM delta={calcularDelta(m.margemPct, ant(anterior.metricas.margemPct), "pontos")} motivoSemBase={motivo} />
@@ -96,7 +96,7 @@ function CardComprador({
           )}
 
           <div className="mt-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">De onde veio</p>
+            <p className="text-rotulo font-bold text-[var(--text-muted)]">De onde veio</p>
             <div className="mt-2">
               <BarraEmpilhada100
                 segmentos={origens.map((k) => ({ origem: k, valor: atual.origem[k].qtd }))}
@@ -112,8 +112,8 @@ function CardComprador({
                     <span className="font-medium">{ROTULO_ORIGEM_CURTO[k]}</span>
                     <span className="text-[var(--text-muted)]">
                       {formatInt(o.qtd)} ·{" "}
-                      <span className={cn((o.margem ?? 0) < 0 && "text-red-700 dark:text-red-400")}>{formatBRL(o.margem)}</span> ·{" "}
-                      <span className={cn((o.margemPct ?? 0) < 0 && "text-red-700 dark:text-red-400")}>{fmtMargemPct(o.margemPct)}</span>
+                      <span className={cn((o.margem ?? 0) < 0 && "text-neg")}>{formatBRL(o.margem)}</span> ·{" "}
+                      <span className={cn((o.margemPct ?? 0) < 0 && "text-neg")}>{fmtMargemPct(o.margemPct)}</span>
                     </span>
                     <LinkVerVendas
                       qtd={o.qtd}
@@ -130,7 +130,7 @@ function CardComprador({
           </div>
         </>
       )}
-      <div className="mt-3 border-t border-[var(--border-soft)] pt-2">
+      <div className="mt-3 border-t border-line pt-2">
         <LinkVerVendas qtd={m.qtd} descricao={`para ${cfg.titulo.toLowerCase()}`} filtro={{ comprador: [tipo] }} onFiltrar={onFiltrar} />
       </div>
     </section>

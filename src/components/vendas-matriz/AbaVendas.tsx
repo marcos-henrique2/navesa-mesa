@@ -85,6 +85,7 @@ export function AbaVendas({
   filtros,
   onFiltros,
   focoToken,
+  onAbrirConta,
 }: {
   linhasMes: LinhaVendaMatriz[];
   codEmpresa: number;
@@ -95,6 +96,7 @@ export function AbaVendas({
   onFiltros: (f: FiltrosVendas) => void;
   /** Muda a cada cross-filter: rola até a lista e foca a linha "Mostrando…". */
   focoToken: number;
+  onAbrirConta?: (l: LinhaVendaMatriz) => void;
 }) {
   const [ordenacao, setOrdenacao] = useState<Ordenacao>(ORDENACAO_PADRAO);
   const [preset, setPresetState] = useState<PresetColunas>(lerPreset);
@@ -286,7 +288,7 @@ export function AbaVendas({
     <div className="space-y-3">
       <div ref={topoRef} className="scroll-mt-16" />
       {/* Barra de filtros (sticky) */}
-      <div className="sticky top-12 z-20 space-y-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)]/95 p-3 shadow-[var(--shadow-sm)] backdrop-blur">
+      <div className="sticky top-12 z-20 space-y-2 rounded-superficie border border-line bg-[var(--bg-surface)]/95 p-3 backdrop-blur">
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-0 flex-1 basis-56">
             <span className="sr-only">Buscar venda</span>
@@ -321,7 +323,7 @@ export function AbaVendas({
       </div>
 
       {filtradas.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-8 text-center">
+        <div className="rounded-superficie border border-dashed border-line2 bg-[var(--bg-surface)] p-8 text-center">
           <p className="text-sm font-medium text-[var(--text-strong)]">Nenhuma venda com esses filtros</p>
           {linhaChips && <div className="mt-3 flex justify-center">{linhaChips}</div>}
           <button
@@ -342,6 +344,7 @@ export function AbaVendas({
           codEmpresa={codEmpresa}
           caption={`Vendas de ${nomeMes}, ${formatInt(filtradas.length)} filtradas`}
           tooltipRodape={tooltipRodape}
+          onAbrirConta={onAbrirConta}
         />
       )}
 
@@ -396,7 +399,7 @@ export function AbaVendas({
 function CampoSheet({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{rotulo}</p>
+      <p className="text-rotulo font-bold text-[var(--text-muted)]">{rotulo}</p>
       {children}
     </div>
   );

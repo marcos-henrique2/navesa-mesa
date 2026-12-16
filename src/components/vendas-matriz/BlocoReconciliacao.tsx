@@ -25,10 +25,10 @@ function CardCompacto({
 }) {
   const nota = notaConsignadas(m.qtdConsignadas);
   return (
-    <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-3">
+    <div className="rounded-superficie border border-line bg-[var(--bg-surface)] p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 text-sm text-[var(--text-body)]">
-          <span className="h-2.5 w-2.5 rounded-full border-2 border-slate-400" aria-hidden="true" />
+          <span className="h-2.5 w-2.5 rounded-full border-2 border-o-nao" aria-hidden="true" />
           {titulo}
           <InfoTooltip texto={tooltip} rotulo={titulo} />
         </span>
@@ -41,11 +41,11 @@ function CardCompacto({
       </div>
       <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
         Margem{" "}
-        <span className={cn("font-semibold", (m.margem ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-body)]")}>
+        <span className={cn("font-semibold", (m.margem ?? 0) < 0 ? "text-neg" : "text-[var(--text-body)]")}>
           {formatBRL(m.margem)}
         </span>{" "}
         ·{" "}
-        <span className={cn("font-semibold", (m.margemPct ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-body)]")}>
+        <span className={cn("font-semibold", (m.margemPct ?? 0) < 0 ? "text-neg" : "text-[var(--text-body)]")}>
           {fmtMargemPct(m.margemPct)}
         </span>
         {nota && <span> · {nota}</span>}
