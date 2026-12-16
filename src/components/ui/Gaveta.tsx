@@ -43,6 +43,7 @@ export function Gaveta({
   const idTitulo = useId();
   const painelRef = useRef<HTMLElement | null>(null);
   const fecharRef = useRef<HTMLButtonElement | null>(null);
+  const voltarRef = useRef<HTMLButtonElement | null>(null);
   const corpoRef = useRef<HTMLDivElement | null>(null);
   const onFecharRef = useRef(onFechar);
 
@@ -68,7 +69,11 @@ export function Gaveta({
       if (els.length === 0) return;
       const primeiro = els[0];
       const ultimo = els[els.length - 1];
-      if (e.shiftKey && document.activeElement === primeiro) {
+      // Foco fora da gaveta (ex.: o item clicado saiu da tela ao trocar a pilha): volta para dentro.
+      if (!painel.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? ultimo : primeiro).focus();
+      } else if (e.shiftKey && document.activeElement === primeiro) {
         e.preventDefault();
         ultimo.focus();
       } else if (!e.shiftKey && document.activeElement === ultimo) {
@@ -85,10 +90,15 @@ export function Gaveta({
     };
   }, [aberta]);
 
-  // Troca de tela na pilha: volta ao topo do conteúdo.
+  // Troca de tela na pilha: volta ao topo do conteúdo. O botão clicado (item da lista, "Voltar"
+  // que some no 1º nível) sai do DOM e o foco cairia no body: põe no cabeçalho da gaveta.
   useEffect(() => {
     corpoRef.current?.scrollTo({ top: 0 });
-  }, [chaveConteudo]);
+    const painel = painelRef.current;
+    if (aberta && painel && !painel.contains(document.activeElement)) {
+      (voltarRef.current ?? fecharRef.current)?.focus({ preventScroll: true });
+    }
+  }, [chaveConteudo, aberta]);
 
   if (typeof document === "undefined") return null;
   return createPortal(
@@ -116,6 +126,7 @@ export function Gaveta({
         <header className="flex items-start gap-2.5 border-b border-line bg-[var(--bg-surface)] py-4 pl-5 pr-4">
           {onVoltar && (
             <button
+              ref={voltarRef}
               type="button"
               onClick={onVoltar}
               aria-label={rotuloVoltar ?? "Voltar"}

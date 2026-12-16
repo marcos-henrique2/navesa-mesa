@@ -252,6 +252,8 @@ function ListaDegrau({
 
 function Diferenca({ v, fmt, menosEhMelhor = false }: { v: number | null; fmt: (n: number) => string; menosEhMelhor?: boolean }) {
   if (v == null || v === 0) return null;
+  // Diferença que some no arredondamento da tela (resto de float) não vira "+R$ 0,00" colorido.
+  if (fmt(Math.abs(v)) === fmt(0)) return null;
   const bom = menosEhMelhor ? v < 0 : v > 0;
   return (
     <span className={cn("font-semibold tabular-nums", bom ? "text-pos" : "text-neg")}>
@@ -299,6 +301,15 @@ function PainelVendedor({ chave, ctx, onAbrirConta }: { chave: string; ctx: Cont
           apoio={<>Loja {loja.diasEstoque != null ? NF1.format(loja.diasEstoque) : "—"} <Diferenca v={sub(dias, loja.diasEstoque)} fmt={(n) => NF1.format(n)} menosEhMelhor /></>}
         />
       </div>
+      {/* Caminho de 1 clique que o ranking tinha antes (ia direto à aba Vendas), no topo do painel.
+          `origem: null` anula a origem do recorte: a lista devolve as N vendas do mês inteiro. */}
+      <button
+        type="button"
+        onClick={() => ctx.onFiltrar({ vendedor: chave, origem: null })}
+        className="inline-flex items-center gap-1 justify-self-start text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
+      >
+        Ver as {formatInt(m.qtd)} vendas na aba Vendas <ArrowRight className="size-3.5" aria-hidden="true" />
+      </button>
       <p className="text-rotulo text-[var(--text-muted)]">
         Média da loja = total dos {formatInt(loja.vendedores)} vendedores da Ford Aeroporto no mês ÷ {formatInt(loja.vendedores)} (sem Auto Avaliar). Margem %, ticket e
         dias da loja são os do total, sem consignadas. Em dias em estoque, menos é melhor.
@@ -330,13 +341,6 @@ function PainelVendedor({ chave, ctx, onAbrirConta }: { chave: string; ctx: Cont
             }}
           />
         )}
-        <button
-          type="button"
-          onClick={() => ctx.onFiltrar({ vendedor: chave })}
-          className="mt-3 inline-flex items-center gap-1 text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
-        >
-          Ver as {formatInt(m.qtd)} vendas na aba Vendas <ArrowRight className="size-3.5" aria-hidden="true" />
-        </button>
       </Painel>
     </>
   );

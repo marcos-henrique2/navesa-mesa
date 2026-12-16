@@ -104,6 +104,13 @@ describe("Filtro rápido (recorte)", () => {
     assert.equal(todas.length, recorte.length);
   });
 
+  it("'Ver as N vendas' do painel do vendedor com recorte de origem: anula a origem e devolve o mês inteiro dele", () => {
+    const r = { vendedor: null, origem: "outras" as const };
+    const doAna = MES.filter((l) => chaveVendedor(l) === "ANA").length;
+    const lista = filtrarVendas(MES, { ...FILTROS_VAZIOS, ...filtroVendasComRecorte(r, { vendedor: "ANA", origem: null }) }, COD);
+    assert.equal(lista.length, doAna);
+  });
+
   it("URL ida e volta, separada dos filtros da aba Vendas", () => {
     const r = { vendedor: "JOÃO DA SILVA", origem: "naoIdentificada" as const };
     const q = comRecorteNaUrl("?aba=margens", r);
