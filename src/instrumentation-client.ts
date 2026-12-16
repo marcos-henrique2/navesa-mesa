@@ -13,7 +13,7 @@
  */
 
 import * as Sentry from "@sentry/nextjs";
-import { filtrarBreadcrumb } from "@/lib/sentry/breadcrumbs";
+import { filtrarBreadcrumb, limparSpanSupabase } from "@/lib/sentry/breadcrumbs";
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -50,6 +50,8 @@ if (dsn) {
 
     // Query string do Supabase (filtros com placa/nome) e console < warning fora.
     beforeBreadcrumb: filtrarBreadcrumb,
+    // Mesma limpeza nos spans de tracing (http.client pro Supabase).
+    beforeSendSpan: limparSpanSupabase,
   });
 }
 
