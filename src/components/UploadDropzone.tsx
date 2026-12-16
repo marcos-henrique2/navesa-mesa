@@ -190,10 +190,10 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
         {...getRootProps()}
         className={cn(
           "rounded-xl border-2 border-dashed p-8 text-center transition cursor-pointer",
-          isDragActive && tone === "blue" && "border-blue-500 bg-blue-50",
-          isDragActive && tone === "purple" && "border-purple-500 bg-purple-50",
-          isDragActive && tone === "emerald" && "border-emerald-500 bg-emerald-50",
-          isDragActive && tone === "amber" && "border-amber-500 bg-amber-50",
+          isDragActive && tone === "blue" && "border-blue-500 bg-blue-50 dark:bg-blue-950/40",
+          isDragActive && tone === "purple" && "border-purple-500 bg-purple-50 dark:bg-purple-950/40",
+          isDragActive && tone === "emerald" && "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40",
+          isDragActive && tone === "amber" && "border-amber-500 bg-amber-50 dark:bg-amber-950/40",
           !isDragActive && "border-[var(--border-base)] bg-[var(--bg-surface)]",
           status === "parsing" && "cursor-wait opacity-60",
         )}
