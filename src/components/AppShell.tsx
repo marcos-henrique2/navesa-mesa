@@ -93,6 +93,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)]">
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--bg-surface)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--text-strong)] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-600)]">Pular para o conteúdo</a>
       {/* Sidebar desktop */}
       <aside
         suppressHydrationWarning
@@ -134,7 +135,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
         {/* Alerta global: sync NBS parado/falhando (fora do DataGate — aparece mesmo carregando) */}
         <SyncAlertaBanner />
 
-        <main className="flex-1 min-w-0"><DataGate>{children}</DataGate></main>
+        <main id="conteudo" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none"><DataGate>{children}</DataGate></main>
       </div>
 
       {/* Toasts globais — montado 1x no shell, fora do <main> pra não afetar layout/scroll */}
@@ -336,6 +337,8 @@ function SidebarContent({
           <img
             src="/logo-navesa.png"
             alt="Grupo Navesa"
+            width={1081}
+            height={261}
             className={cn(
               "shrink-0 object-contain dark:brightness-0 dark:invert",
               collapsed ? "h-9 w-9" : "h-10 w-auto max-w-[170px]",

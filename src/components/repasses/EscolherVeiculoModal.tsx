@@ -42,13 +42,13 @@ export function EscolherVeiculoModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-20" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="escolher-veiculo-titulo">
       <div
         className="w-full max-w-2xl rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--border-soft)] p-4">
-          <h2 className="text-lg font-bold text-[var(--text-strong)]">Escolher veículo do estoque</h2>
+          <h2 id="escolher-veiculo-titulo" className="text-lg font-bold text-[var(--text-strong)]">Escolher veículo do estoque</h2>
           <button
             type="button"
             onClick={onClose}

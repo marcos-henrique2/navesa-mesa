@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, X, ClipboardCheck, BarChart3, Repeat, BadgeAlert, FileSpreadsheet } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { classificarPatio } from "@/lib/inventory/status";
 import { normalizarIdentificador } from "@/lib/utils/placa";
 import { estaReservado } from "@/lib/inventory/reservado";
@@ -180,7 +181,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         const reservado = estaReservado(row.original);
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="font-mono text-xs">{placa}</span>
+            <Link href={`/veiculos/${row.original.chassi}`} onClick={(e) => e.stopPropagation()} className="rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{placa}</Link>
             {reservado && (
               <span
                 className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"

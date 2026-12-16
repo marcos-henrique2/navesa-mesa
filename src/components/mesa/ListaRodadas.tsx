@@ -239,7 +239,7 @@ export function ListaRodadas() {
                     onClick={() => router.push(passoDaRodada(r))}
                     className="cursor-pointer border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--bg-muted)]"
                   >
-                    <td className="px-3 py-2.5 font-mono font-semibold text-[var(--text-strong)]">{rotuloRodada(r.numero)}</td>
+                    <td className="px-3 py-2.5 font-mono font-semibold text-[var(--text-strong)]"><Link href={passoDaRodada(r)} onClick={(e) => e.stopPropagation()} className="rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{rotuloRodada(r.numero)}</Link></td>
                     <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-[var(--text-body)]">{dataHoraCurta(r.criado_em)}</td>
                     <td className="max-w-[22rem] truncate px-3 py-2.5 text-[var(--text-body)]" title={resumoFiltros(r)}>{resumoFiltros(r)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{formatInt(r.total_itens)}</td>

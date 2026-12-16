@@ -130,14 +130,14 @@ export function MarcarVendidoModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="marcar-vendido-titulo">
       <div
         className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[var(--text-strong)]">Registrar venda</h2>
+            <h2 id="marcar-vendido-titulo" className="text-lg font-bold text-[var(--text-strong)]">Registrar venda</h2>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {repasse.modelo} · <span className="font-mono">{repasse.placa}</span>
             </p>

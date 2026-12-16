@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Trophy, TrendingDown, TrendingUp, AlertCircle, Download, RefreshCw, Loader2, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { formatBRL, formatInt, cn } from "@/lib/utils";
 import { ComposicaoCustos } from "./ComposicaoCustos";
 import { MixClientes } from "./MixClientes";
@@ -66,7 +67,7 @@ export function VendasAnalise() {
       return <span className="text-xs">{d ? new Date(d).toLocaleDateString("pt-BR") : "—"}</span>;
     } },
     { accessorKey: "empresa_nome", header: "Loja", cell: (info) => <span className="text-xs">{info.getValue<string | null>() ?? "—"}</span> },
-    { accessorKey: "placa", header: "Placa", cell: (info) => <span className="font-mono text-xs">{info.getValue<string>()}</span> },
+    { accessorKey: "placa", header: "Placa", cell: (info) => <Link href={`/vendas/${info.row.original.chassi}`} onClick={(e) => e.stopPropagation()} className="rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{info.getValue<string>()}</Link> },
     { accessorKey: "marca", header: "Marca" },
     { accessorKey: "modelo", header: "Modelo", cell: (info) => <span className="text-xs">{info.getValue<string>()}</span> },
     { accessorKey: "km", header: "KM", cell: (info) => {
