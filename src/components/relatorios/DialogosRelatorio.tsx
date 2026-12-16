@@ -208,15 +208,20 @@ export function ImportarAADialog({
   async function ler(f: File) {
     setErro(null);
     setLido(null);
-    const buf = await f.arrayBuffer();
-    const { lerAvaliacoesAA, resumirImportAA, sha256Hex } = await import("@/lib/aa/parser-avaliacoes");
-    const r = lerAvaliacoesAA(buf);
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
+    try {
+      const buf = await f.arrayBuffer();
+      const { lerAvaliacoesAA, resumirImportAA, sha256Hex } = await import("@/lib/aa/parser-avaliacoes");
+      const r = lerAvaliacoesAA(buf);
+      if (!r.ok) {
+        setErro(r.erro);
+        return;
+      }
+      const sha = await sha256Hex(buf);
+      setLido({ nome: f.name, sha, linhas: r.linhas, ignoradas: r.ignoradas.length, avisos: r.avisos, resumo: resumirImportAA(r.linhas, placasRelatorio, vigente) });
+    } catch (err) {
+      console.error("[relatorios] falha ao ler arquivo do Auto Avaliar:", err);
+      setErro("Não foi possível ler o arquivo. Tente de novo.");
     }
-    const sha = await sha256Hex(buf);
-    setLido({ nome: f.name, sha, linhas: r.linhas, ignoradas: r.ignoradas.length, avisos: r.avisos, resumo: resumirImportAA(r.linhas, placasRelatorio, vigente) });
   }
 
   async function gravar() {

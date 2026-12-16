@@ -5,7 +5,6 @@ import { Download, Loader2 } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { useCautelares } from "@/lib/inventory/cautelar";
-import { gerarExcelConsolidado } from "@/lib/export/excel-consolidado";
 
 /**
  * Botão "Baixar Excel consolidado" — gera 1 .xlsx com 4 abas (Resumo, Estoque,
@@ -27,6 +26,7 @@ export function ExportExcelButton() {
       // Pequeno delay pra o spinner aparecer (evita freeze visual perceptível
       // quando o cálculo é síncrono e bloqueia o main thread brevemente).
       await new Promise((r) => setTimeout(r, 16));
+      const { gerarExcelConsolidado } = await import("@/lib/export/excel-consolidado");
       const blob = gerarExcelConsolidado({
         veiculos,
         vendas,
