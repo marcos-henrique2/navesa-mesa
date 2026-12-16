@@ -37,6 +37,14 @@ export function ComposicaoEstoque({ segmentos, revelar = false }: { segmentos: S
     return ((antes + s.qt / 2) / total) * 100;
   });
 
+  // Nome acessível do clique: quando o Estoque não tem filtro exato, diz o que abre e quantos vêm.
+  const rotuloAcao = (s: SegmentoComposicao) =>
+    !s.destino
+      ? ""
+      : s.destino.qtNoEstoque === s.qt
+        ? "Ver no Estoque"
+        : `Abre o Estoque em "${s.destino.descricao}" (${formatInt(s.destino.qtNoEstoque)} carros)`;
+
   const dica = (s: SegmentoComposicao) => (
     <>
       <b>{s.chave === "outros" ? "Parados (bloqueado, oficina, documentação)" : s.rotulo}</b>
@@ -75,7 +83,7 @@ export function ComposicaoEstoque({ segmentos, revelar = false }: { segmentos: S
             };
             const rotulo = `${s.rotulo}: ${formatInt(s.qt)} carros`;
             return s.destino ? (
-              <button key={s.chave} type="button" aria-label={`${rotulo}. Ver no Estoque`} onClick={() => abrir(s)} {...props} className={cn(props.className, "cursor-pointer")} />
+              <button key={s.chave} type="button" aria-label={`${rotulo}. ${rotuloAcao(s)}`} onClick={() => abrir(s)} {...props} className={cn(props.className, "cursor-pointer")} />
             ) : (
               <span key={s.chave} role="img" aria-label={rotulo} tabIndex={0} {...props} />
             );
@@ -97,6 +105,8 @@ export function ComposicaoEstoque({ segmentos, revelar = false }: { segmentos: S
               key={s.chave}
               type="button"
               onClick={() => abrir(s)}
+              title={rotuloAcao(s)}
+              aria-label={`${s.rotulo}: ${formatInt(s.qt)} carros. ${rotuloAcao(s)}`}
               className={cn(classe, "cursor-pointer hover:bg-surf2 hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-acc")}
             >
               {conteudo}
