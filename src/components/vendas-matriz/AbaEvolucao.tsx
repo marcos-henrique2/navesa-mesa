@@ -20,6 +20,7 @@ import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { SkeletonBar } from "@/components/ui/Skeleton";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { ROTULO_ORIGEM_CURTO } from "./Barras";
+import { useVerDados } from "./VerDados";
 import { CLASSE_NEGATIVO, Cartao, ErroNoCartao, fmtBRLAbrev, fmtFrac, type AoFiltrarVendas } from "./comum";
 import { mesCurto, nomeMesAno, nomeMesAnoCapitalizado } from "./formato";
 import {
@@ -75,6 +76,7 @@ function GraficoRitmoDiario({
 }) {
   const [modo, setModo] = useState<ModoDia>("qtd");
   const semAnimacao = useMenosMovimento();
+  const dadosRitmo = useVerDados("ritmo");
   const ant = corte.mesAnterior;
   const nomeAnt = nomeMesAnoCapitalizado(ant.mes, ant.ano);
   const nomeAtual = nomeMesAnoCapitalizado(mes, ano);
@@ -118,11 +120,16 @@ function GraficoRitmoDiario({
     <Cartao
       idTitulo="titulo-ritmo"
       titulo="Ritmo do mês"
-      acoes={<SegmentedToggle opcoes={[{ valor: "qtd", label: "Vendas" }, { valor: "margem", label: "Margem R$" }] as const} valor={modo} onChange={setModo} ariaLabel="Medida do ritmo do mês" />}
+      acoes={
+        <>
+          <SegmentedToggle opcoes={[{ valor: "qtd", label: "Vendas" }, { valor: "margem", label: "Margem R$" }] as const} valor={modo} onChange={setModo} ariaLabel="Medida do ritmo do mês" />
+          {dadosRitmo.botao}
+        </>
+      }
     >
       <p className="text-sm tabular-nums text-[var(--text-body)]">{frase}</p>
       {margem && atual.qtdConsignadas > 0 && <p className="text-[11px] text-[var(--text-muted)]">Sem as {formatInt(atual.qtdConsignadas)} consignadas.</p>}
-      <div className={cn("mt-3", CLASSE_VARS_GRAFICO)}>
+      <div id={dadosRitmo.idGrafico} hidden={dadosRitmo.ver} className={cn("mt-3", CLASSE_VARS_GRAFICO)}>
         <div role="img" aria-label={aria} className="h-56 w-full sm:h-72">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
@@ -199,9 +206,9 @@ function GraficoRitmoDiario({
           ]}
         />
       </div>
-      <details className="mt-3 text-xs">
-        <summary className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-body)]">Ver números por dia</summary>
-        <div className="mt-2 max-h-72 overflow-y-auto">
+      {dadosRitmo.ver && (
+      <div id={dadosRitmo.idTabela} className="mt-3 text-xs">
+        <div className="max-h-72 overflow-y-auto">
           <table className="w-full tabular-nums">
             <caption className="sr-only">Vendas por dia de {nomeMesAno(mes, ano)}</caption>
             <thead className="sticky top-0 bg-[var(--bg-surface)] text-[var(--text-muted)]">
@@ -214,10 +221,10 @@ function GraficoRitmoDiario({
             </thead>
             <tbody>
               {dados.filter((p) => p.acum != null).map((p) => (
-                <tr key={p.dia} className="border-t border-[var(--border-soft)]">
+                <tr key={p.dia} className="border-t border-line">
                   <th scope="row" className="py-1 text-left font-normal">
                     {(p.qtdDia ?? 0) > 0 ? (
-                      <button type="button" onClick={() => onDia(p.dia)} className="rounded text-[var(--brand-700)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] dark:text-[var(--brand-300)]" aria-label={`Ver as vendas de ${dd(p.dia)}/${dd(mes)}`}>
+                      <button type="button" onClick={() => onDia(p.dia)} className="rounded text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc" aria-label={`Ver as vendas de ${dd(p.dia)}/${dd(mes)}`}>
                         {dd(p.dia)}/{dd(mes)}
                       </button>
                     ) : (
@@ -232,7 +239,8 @@ function GraficoRitmoDiario({
             </tbody>
           </table>
         </div>
-      </details>
+      </div>
+      )}
     </Cartao>
   );
 }
@@ -264,6 +272,7 @@ function valorModo(m: MetricasRecorte, modo: ModoMes): number | null {
 function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensal; diaHoje: number | null; onSelecionarMes: (mes: number) => void }) {
   const [modo, setModo] = useState<ModoMes>("qtd");
   const [quebra, setQuebra] = useState<Quebra>("nenhuma");
+  const dadosMes = useVerDados("mes-a-mes");
   const semAnimacao = useMenosMovimento();
   const grupos = gruposDe(quebra);
   const { ano, meses, media } = serie;
@@ -305,12 +314,13 @@ function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensa
             Quebra
             <SegmentedToggle opcoes={[{ valor: "nenhuma", label: "Nenhuma" }, { valor: "origem", label: "Origem" }, { valor: "comprador", label: "Comprador" }] as const} valor={quebra} onChange={setQuebra} ariaLabel="Quebra do mês a mês" />
           </span>
+          {dadosMes.botao}
         </>
       }
     >
       {media == null && <p className="mb-2 text-xs text-[var(--text-muted)]">Ainda não há meses fechados em {ano} para comparar.</p>}
       {modo !== "qtd" && <p className="mb-1 text-[11px] text-[var(--text-muted)]">Margens sem consignadas.</p>}
-      <div className={CLASSE_VARS_GRAFICO}>
+      <div id={dadosMes.idGrafico} hidden={dadosMes.ver} className={CLASSE_VARS_GRAFICO}>
         <div role="img" aria-label={aria} className="h-56 w-full sm:h-72">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={dados} margin={{ top: 16, right: 16, bottom: 0, left: 4 }} onClick={clique} className="cursor-pointer" stackOffset="sign">
@@ -414,9 +424,9 @@ function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensa
         )}
         {selecionado && <p className="sr-only">Mês selecionado: {nomeMesAno(selecionado.mes, ano)}</p>}
       </div>
-      <details className="mt-3 text-xs">
-        <summary className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-body)]">Ver números</summary>
-        <div className="mt-2 overflow-x-auto">
+      {dadosMes.ver && (
+      <div id={dadosMes.idTabela} className="mt-3 text-xs">
+        <div className="overflow-x-auto">
           <table className="w-full tabular-nums">
             <caption className="sr-only">{ano} mês a mês: vendas, receita, margem e ticket</caption>
             <thead className="text-[var(--text-muted)]">
@@ -436,7 +446,7 @@ function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensa
                     {p.selecionado ? (
                       nomeMesAnoCapitalizado(p.mes, ano)
                     ) : (
-                      <button type="button" onClick={() => onSelecionarMes(p.mes)} className="rounded text-[var(--brand-700)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] dark:text-[var(--brand-300)]">
+                      <button type="button" onClick={() => onSelecionarMes(p.mes)} className="rounded text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc">
                         {nomeMesAnoCapitalizado(p.mes, ano)}
                       </button>
                     )}
@@ -452,7 +462,8 @@ function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensa
             </tbody>
           </table>
         </div>
-      </details>
+      </div>
+      )}
     </Cartao>
   );
 }

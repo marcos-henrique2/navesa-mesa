@@ -81,6 +81,7 @@ export function AbaVendedores({
   estadoAno,
   onRetryAno,
   onFiltrar,
+  onAbrirVendedor,
 }: {
   linhasMes: LinhaVendaMatriz[];
   ano: number;
@@ -89,6 +90,8 @@ export function AbaVendedores({
   estadoAno: EstadoAno;
   onRetryAno: () => void;
   onFiltrar: AoFiltrarVendas;
+  /** Abre o painel do vendedor na gaveta (sem ele, o clique leva à aba Vendas, como antes). */
+  onAbrirVendedor?: (chave: string) => void;
 }) {
   const [metrica, setMetrica] = useState<MetricaRanking>("vendas");
   const [verMatriz, setVerMatriz] = useState(false);
@@ -174,15 +177,15 @@ export function AbaVendedores({
                 <li key={v.chave}>
                   <button
                     type="button"
-                    onClick={() => onFiltrar({ vendedor: v.chave })}
-                    aria-label={`${v.nome}: ${textoMetrica(v, metrica)}${pctTotal ? `, ${pctTotal} do total` : ""}${marcador != null ? `, média dos últimos 3 meses ${fmt2(v.mediaUltimos3)}` : ""}. Ver as vendas deste vendedor`}
-                    className="grid w-full grid-cols-[minmax(6rem,10rem)_1fr_auto] items-center gap-3 rounded-md px-1 py-1 text-left text-sm hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]"
+                    onClick={() => (onAbrirVendedor ? onAbrirVendedor(v.chave) : onFiltrar({ vendedor: v.chave }))}
+                    aria-label={`${v.nome}: ${textoMetrica(v, metrica)}${pctTotal ? `, ${pctTotal} do total` : ""}${marcador != null ? `, média dos últimos 3 meses ${fmt2(v.mediaUltimos3)}` : ""}. ${onAbrirVendedor ? "Abrir o painel do vendedor" : "Ver as vendas deste vendedor"}`}
+                    className="grid w-full grid-cols-[minmax(6rem,10rem)_1fr_auto] items-center gap-3 rounded-lg px-1 py-1 text-left text-corpo hover:bg-hov focus-visible:outline-2 focus-visible:outline-acc"
                   >
                     <span className="truncate text-[var(--text-body)]" title={v.nome}>
                       {nomeCurto(v.nome)}
                     </span>
-                    <span className="relative h-5 rounded bg-[var(--bg-muted)]">
-                      <span className={cn("absolute inset-y-0 left-0 rounded", neg ? "bg-red-600 dark:bg-red-500" : "bg-[var(--brand-700)] dark:bg-[var(--brand-400)]")} style={{ width: `${largura}%` }} />
+                    <span className="relative h-5 rounded bg-surf2">
+                      <span className={cn("absolute inset-y-0 left-0 rounded", neg ? "bg-neg" : "bg-accfill")} style={{ width: `${largura}%` }} />
                       {marcador != null && (
                         <span className="absolute -inset-y-0.5 w-0.5 rounded bg-slate-500 dark:bg-slate-300" style={{ left: `calc(${Math.min(100, marcador)}% - 1px)` }} aria-hidden="true" />
                       )}
@@ -198,6 +201,7 @@ export function AbaVendedores({
           </ul>
         )}
         <div className="mt-3 space-y-1 text-xs text-[var(--text-muted)]">
+          {onAbrirVendedor && ranking.length > 0 && <p>Clique num vendedor para abrir o painel dele: mês a mês, vendas com lucro e prejuízo e a média da loja.</p>}
           {(r.autoAvaliar || r.semVendedor) && (
             <p className="flex flex-wrap gap-x-3">
               {r.autoAvaliar && (

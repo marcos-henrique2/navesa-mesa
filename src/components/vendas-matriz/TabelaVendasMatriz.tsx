@@ -2,7 +2,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, ChevronDown, ChevronUp, ChevronsUpDown, Landmark, Repeat } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, ChevronsUpDown, Landmark, PanelRightOpen, Repeat } from "lucide-react";
 import {
   chaveVendedor,
   derivadosVenda,
@@ -385,7 +385,8 @@ function LinhaConta({ rotulo, valor, pct, forte, negativo }: { rotulo: string; v
   );
 }
 
-export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; codEmpresa: number }) {
+/** `empilhada` = dentro da gaveta "Conta do carro" (2 colunas no máximo, a conta primeiro). */
+export function LinhaVendaExpandida({ l, codEmpresa, empilhada = false }: { l: LinhaVendaMatriz; codEmpresa: number; empilhada?: boolean }) {
   const d = derivadosVenda(l);
   const venda = l.valorVenda;
   const pct = (v: number | null): string | undefined => (v == null || venda == null || venda <= 0 ? undefined : fmtFrac(v / venda));
@@ -396,9 +397,9 @@ export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; co
     <LinhaConta key={campo} rotulo={`(−) ${ROTULO_CUSTO[campo]}`} valor={naoLancado(l[campo])} pct={pct(l[campo])} />
   );
   return (
-    <div className="grid gap-5 text-xs text-[var(--text-body)] md:grid-cols-3">
+    <div className={cn("grid gap-5 text-xs text-[var(--text-body)]", empilhada ? "sm:grid-cols-2 [&>*:nth-child(2)]:sm:col-span-2 [&>*:nth-child(2)]:order-first" : "md:grid-cols-3")}>
       <div className="space-y-1">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Veículo</h4>
+        <h4 className="text-rotulo font-bold text-[var(--text-muted)]">Veículo</h4>
         <p className="font-medium text-[var(--text-strong)]">{l.descricaoVeiculo}</p>
         <p>{[l.marca, l.cor, l.anoModelo].filter(Boolean).join(" · ")}</p>
         <p className="tabular-nums">
@@ -411,7 +412,7 @@ export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; co
         </p>
       </div>
       <div>
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Conta do carro</h4>
+        <h4 className="text-rotulo font-bold text-[var(--text-muted)]">Conta do carro</h4>
         <dl className="mt-1 space-y-0.5">
           <LinhaConta rotulo="NF entrada" valor={formatBRLCents(l.nfEntrada)} />
           <LinhaConta rotulo="(−) Valoriza" valor={formatBRLCents(l.valoriza)} />
@@ -432,7 +433,7 @@ export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; co
         {l.consignado && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Consignada: fora das margens do painel.</p>}
       </div>
       <div className="space-y-1">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Negócio</h4>
+        <h4 className="text-rotulo font-bold text-[var(--text-muted)]">Negócio</h4>
         <p>
           Cliente <span className="font-medium text-[var(--text-strong)]">{l.clienteNome || "—"}</span> ({comprador})
         </p>
@@ -477,6 +478,7 @@ export function TabelaVendasMatriz({
   codEmpresa,
   caption,
   tooltipRodape,
+  onAbrirConta,
 }: {
   linhas: LinhaVendaMatriz[];
   totais: TotaisFiltro;
@@ -486,6 +488,8 @@ export function TabelaVendasMatriz({
   codEmpresa: number;
   caption: string;
   tooltipRodape: string;
+  /** Abre a gaveta "Conta do carro" (clique na linha ou no botão da linha). */
+  onAbrirConta?: (l: LinhaVendaMatriz) => void;
 }) {
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const [limite, setLimite] = useState(PASSO);
@@ -510,11 +514,11 @@ export function TabelaVendasMatriz({
   return (
     <>
       {/* ≥ md: tabela */}
-      <div className="hidden overflow-hidden rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] md:block">
+      <div className="hidden overflow-hidden rounded-superficie border border-line bg-[var(--bg-surface)] md:block">
         <div className="overflow-x-auto">
           <table className="w-full text-[13px] tabular-nums">
             <caption className="sr-only">{caption}</caption>
-            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)]">
+            <thead className="border-b border-line bg-surf2">
               <tr>
                 {colunas.map((c) => {
                   const ativo = c.ordenar != null && ordenacao.chave === c.ordenar;
@@ -526,7 +530,7 @@ export function TabelaVendasMatriz({
                       scope="col"
                       aria-sort={ariaSort}
                       className={cn(
-                        "whitespace-nowrap bg-[var(--bg-muted)] px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)]",
+                        "h-10 whitespace-nowrap bg-surf2 px-2 text-rotulo font-bold text-[var(--text-muted)]",
                         alinhamento(c),
                         classeTablet(c),
                         classeSticky(c),
@@ -537,7 +541,7 @@ export function TabelaVendasMatriz({
                           type="button"
                           onClick={() => onOrdenar(c.ordenar as ChaveOrdenacao)}
                           className={cn(
-                            "inline-flex items-center gap-1 rounded uppercase hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]",
+                            "inline-flex items-center gap-1 rounded hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]",
                             c.alinhar === "dir" && "flex-row-reverse",
                           )}
                         >
@@ -554,7 +558,7 @@ export function TabelaVendasMatriz({
                     </th>
                   );
                 })}
-                <th scope="col" className="w-8 bg-[var(--bg-muted)] px-1">
+                <th scope="col" className="w-8 bg-surf2 px-1">
                   <span className="sr-only">Detalhes</span>
                 </th>
               </tr>
@@ -567,13 +571,35 @@ export function TabelaVendasMatriz({
                 const idDetalhe = `detalhe-venda-${i}`;
                 return (
                   <Fragment key={id}>
-                    <tr className={cn("border-b border-[var(--border-soft)] bg-[var(--bg-surface)] hover:bg-[var(--bg-muted)]", aberta && "bg-[var(--bg-muted)]")}>
+                    <tr
+                      onClick={
+                        onAbrirConta
+                          ? (e) => {
+                              // Botões/links da linha (expandir, ficha) mantêm a ação deles.
+                              if (e.target instanceof Element && e.target.closest("button,a,input")) return;
+                              onAbrirConta(l);
+                            }
+                          : undefined
+                      }
+                      className={cn("border-b border-line bg-[var(--bg-surface)] hover:bg-hov", onAbrirConta && "cursor-pointer", aberta && "bg-selrow")}
+                    >
                       {colunas.map((c) => (
                         <td key={c.id} className={cn("px-2 py-1.5 align-middle", alinhamento(c), classeTablet(c), classeSticky(c))}>
                           {c.celula(l, d, ctx)}
                         </td>
                       ))}
-                      <td className="px-1 text-center">
+                      <td className="whitespace-nowrap px-1 text-center">
+                        {onAbrirConta && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirConta(l)}
+                            aria-label={`Abrir a conta do carro ${l.placa}`}
+                            title="Conta do carro"
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-surf2 hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-acc"
+                          >
+                            <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => alternar(id)}

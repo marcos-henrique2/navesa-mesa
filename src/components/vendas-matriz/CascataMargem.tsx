@@ -2,7 +2,8 @@
 
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ColunaMargem } from "@/lib/export/vendas-matriz/visoes-margens";
-import { formatBRL, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatInt } from "@/lib/utils";
+import { Tabela, Td, Th } from "@/components/ui/Tabela";
 import { fmtBRLAbrev, fmtFrac } from "./comum";
 import { CLASSE_VARS_GRAFICO, ChartTooltip, GRID, Legenda, TICK, useMenosMovimento } from "./graficos-comum";
 
@@ -49,7 +50,18 @@ function cor(p: Passo): string {
   return p.valor < 0 ? "var(--danger)" : "var(--c-resultado)";
 }
 
-export function CascataMargem({ coluna }: { coluna: ColunaMargem }) {
+export function CascataMargem({
+  coluna,
+  verDados = false,
+  idGrafico,
+  idTabela,
+}: {
+  coluna: ColunaMargem;
+  /** "Ver dados": mostra a tabela com os mesmos passos no lugar do gráfico. */
+  verDados?: boolean;
+  idGrafico?: string;
+  idTabela?: string;
+}) {
   const semAnimacao = useMenosMovimento();
   const passos = passosCascata(coluna);
   const venda = coluna.metricas.valorVendaTotal;
@@ -57,8 +69,38 @@ export function CascataMargem({ coluna }: { coluna: ColunaMargem }) {
   const margem = coluna.metricas.margemLiquidaTotal;
   const aria = `Cascata da margem — ${coluna.titulo}: venda ${formatBRL(venda)}, lucro bruto ${formatBRL(coluna.metricas.lucroBrutoTotal)}, Margem gerencial ${formatBRL(margem)}${pct(margem)}.`;
 
+  if (verDados) {
+    return (
+      <div id={idTabela}>
+        <Tabela rotulo={`Da venda à margem — ${coluna.titulo}`}>
+          <thead>
+            <tr>
+              <Th>Passo</Th>
+              <Th alinhar="direita">Valor</Th>
+              <Th alinhar="direita">% da venda</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {passos.map((p) => (
+              <tr key={p.rotulo} className={cn(p.tipo !== "desconto" && "font-semibold text-[var(--text-strong)]")}>
+                <Td>
+                  {p.tipo === "desconto" ? "(−) " : ""}
+                  {p.detalhe}
+                </Td>
+                <Td alinhar="direita" className={cn(p.tipo === "resultado" && p.valor < 0 && "text-neg")}>
+                  {formatBRL(p.valor)}
+                </Td>
+                <Td alinhar="direita">{venda > 0 ? fmtFrac(p.valor / venda) : "—"}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Tabela>
+      </div>
+    );
+  }
+
   return (
-    <div className={CLASSE_VARS_GRAFICO}>
+    <div id={idGrafico} className={CLASSE_VARS_GRAFICO}>
       <div role="img" aria-label={aria} className="h-56 w-full sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={passos} margin={{ top: 8, right: 8, bottom: 0, left: 8 }} barCategoryGap="18%">

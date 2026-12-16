@@ -47,11 +47,11 @@ export function BlocoOrigem({
   return (
     <section
       aria-labelledby="titulo-origem"
-      className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-sm)]"
+      className="rounded-superficie border border-line bg-[var(--bg-surface)] p-5"
     >
       <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-1.5">
-          <h2 id="titulo-origem" className="text-sm font-semibold text-[var(--text-strong)]">
+          <h2 id="titulo-origem" className="text-secao font-bold text-[var(--text-strong)]">
             Origem do estoque
           </h2>
           <InfoTooltip
@@ -119,7 +119,7 @@ export function BlocoOrigem({
         })}
 
         {modo !== "margemPct" && (
-          <div className="flex items-center justify-between gap-3 border-t border-[var(--border-soft)] pt-3 text-sm">
+          <div className="flex items-center justify-between gap-3 border-t border-line pt-3 text-corpo">
             <span className="font-semibold text-[var(--text-strong)]">
               Total
               {modo === "qtd" && notaConsignadas(total.qtdConsignadas) && (
@@ -129,7 +129,7 @@ export function BlocoOrigem({
             <span
               className={cn(
                 "tabular-nums font-bold",
-                modo === "margem" && (total.margem ?? 0) < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-strong)]",
+                modo === "margem" && (total.margem ?? 0) < 0 ? "text-neg" : "text-[var(--text-strong)]",
               )}
             >
               {modo === "qtd" ? formatInt(total.qtd) : formatBRL(total.margem)}

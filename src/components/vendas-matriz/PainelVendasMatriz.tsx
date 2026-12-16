@@ -29,6 +29,7 @@ import {
   type BaseVendasMatriz,
 } from "@/lib/export/vendas-matriz/coletar-dados";
 import { resumirPainelMatriz, type PainelMatriz } from "@/lib/export/vendas-matriz/resumir-painel";
+import type { ChaveDegrau } from "@/lib/export/vendas-matriz/graficos-painel";
 import {
   FILTROS_VAZIOS,
   escreverEstadoUrl,
@@ -39,13 +40,26 @@ import {
 } from "@/lib/export/vendas-matriz/filtrar-vendas";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { cn, formatInt } from "@/lib/utils";
+import { Botao } from "@/components/ui/Botao";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { usePrimeiraVisita } from "@/lib/hooks/useNumeroRolando";
+import { BarraRecorte } from "@/components/vendas-matriz/BarraRecorte";
+import type { ContextoGaveta, VistaGaveta } from "@/components/vendas-matriz/GavetaVendasMatriz";
+import {
+  comRecorteNaUrl,
+  filtrarRapido,
+  filtroVendasComRecorte,
+  lerRecorteUrl,
+  recorteAtivo,
+  type RecorteRapido,
+} from "@/lib/export/vendas-matriz/filtro-rapido";
 
 // Recharts só carrega quando a aba que usa gráfico é aberta.
 function SkeletonAba({ cards = 2 }: { cards?: number }) {
   return (
     <div aria-busy="true" className="space-y-4">
       {Array.from({ length: cards }, (_, i) => (
-        <div key={i} className="h-72 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
+        <div key={i} className="h-72 rounded-superficie border border-line bg-[var(--bg-surface)] p-5">
           <SkeletonBar w="30%" delay={i * 80} />
           <div className="mt-4">
             <SkeletonBar h="h-52" delay={i * 80 + 60} />
@@ -63,6 +77,16 @@ const AbaVendedores = dynamic(() => import("@/components/vendas-matriz/AbaVended
   ssr: false,
   loading: () => <SkeletonAba />,
 });
+// Gráficos interativos do Resumo (kit SVG) e a gaveta: chunks próprios, fora do carregamento inicial.
+const BlocoPonte = dynamic(() => import("@/components/vendas-matriz/GraficosResumo").then((m) => m.BlocoPonte), {
+  ssr: false,
+  loading: () => <SkeletonAba cards={1} />,
+});
+const BlocoLucroPrejuizo = dynamic(() => import("@/components/vendas-matriz/GraficosResumo").then((m) => m.BlocoLucroPrejuizo), {
+  ssr: false,
+  loading: () => <SkeletonAba cards={1} />,
+});
+const GavetaVendasMatriz = dynamic(() => import("@/components/vendas-matriz/GavetaVendasMatriz").then((m) => m.GavetaVendasMatriz), { ssr: false });
 const AbaMargens = dynamic(() => import("@/components/vendas-matriz/AbaMargens").then((m) => m.AbaMargens), {
   ssr: false,
   loading: () => <SkeletonAba />,
@@ -188,6 +212,8 @@ export function PainelVendasMatriz() {
   const mesAno = estadoUrl.mes != null && estadoUrl.mes <= mesMax ? estadoUrl.mes : mesMax; // "YYYY-MM"
   const aba = estadoUrl.aba;
   const filtros = estadoUrl.filtros;
+  const recorte = useMemo(() => lerRecorteUrl(new URLSearchParams(searchParams.toString())), [searchParams]);
+  const primeiraVisita = usePrimeiraVisita("vendas-matriz");
 
   const [tentativa, setTentativa] = useState(0);
   const [tentativaAno, setTentativaAno] = useState(0);
@@ -202,6 +228,8 @@ export function PainelVendasMatriz() {
   const [painelFocavel, setPainelFocavel] = useState(false);
   const baseRef = useRef<CacheBase | null>(null);
   const cacheAnoRef = useRef<CacheAno>(new WeakMap());
+  const [pilhaGaveta, setPilhaGaveta] = useState<VistaGaveta[]>([]);
+  const [gavetaAberta, setGavetaAberta] = useState(false);
 
   const chave = `${mesAno}#${tentativa}#${recarga}`;
   const sel = parseMesAno(mesAno);
@@ -210,17 +238,19 @@ export function PainelVendasMatriz() {
 
   // ─── URL = fonte única de mês, aba e filtros (replace pra ajuste, push pra cross-filter) ───
   const navegar = useCallback(
-    (novo: Partial<EstadoUrlPainel>, modo: "push" | "replace") => {
-      const prox: EstadoUrlPainel = { mes: mesAno === mesMax ? null : mesAno, aba, filtros, ...novo };
+    (novo: Partial<EstadoUrlPainel> & { recorte?: RecorteRapido }, modo: "push" | "replace") => {
+      const { recorte: novoRecorte, ...resto } = novo;
+      const prox: EstadoUrlPainel = { mes: mesAno === mesMax ? null : mesAno, aba, filtros, ...resto };
       // Cross-filter (push) grava SEMPRE o mês: o link "PJ de outubro" não pode abrir novembro.
       // Ajustes (replace) omitem o mês corrente pra a URL "sem mês" continuar = mês corrente.
       if (modo === "push") prox.mes = prox.mes ?? mesAno;
       else if (prox.mes === mesMax) prox.mes = null;
-      const url = `${window.location.pathname}${escreverEstadoUrl(prox)}`;
+      // O recorte (filtro rápido) fica na URL junto, em chaves próprias (rv/ro).
+      const url = `${window.location.pathname}${comRecorteNaUrl(escreverEstadoUrl(prox), novoRecorte ?? recorte)}`;
       if (modo === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
-    [mesAno, mesMax, aba, filtros],
+    [mesAno, mesMax, aba, filtros, recorte],
   );
 
   useEffect(() => {
@@ -282,7 +312,40 @@ export function PainelVendasMatriz() {
   const exibido = atualizado && "dados" in atualizado ? atualizado.dados : carregando ? ultimo : null;
   const painelExibido = exibido?.painel ?? null;
   const vazio = atualizado != null && "dados" in atualizado && atualizado.dados.painel.atual.total.qtd === 0;
-  const estadoAno: EstadoAno = resultadoAno?.chave === chaveAno ? resultadoAno.estado : { status: "carregando" };
+  const estadoAno: EstadoAno = useMemo(
+    () => (resultadoAno?.chave === chaveAno ? resultadoAno.estado : { status: "carregando" }),
+    [resultadoAno, chaveAno],
+  );
+
+  // ─── Filtro rápido: só escolhe linhas; os números saem das MESMAS contas (recorte vazio = mesmos objetos) ───
+  const comRecorte = recorteAtivo(recorte);
+  const exibidoRecorte = useMemo((): DadosMes | null => {
+    if (exibido == null || !comRecorte) return exibido;
+    const { painel } = exibido;
+    const linhasMes = filtrarRapido(exibido.linhasMes, recorte, COD_EMPRESA_MATRIZ);
+    const linhasMesAnterior = filtrarRapido(exibido.linhasMesAnterior, recorte, COD_EMPRESA_MATRIZ);
+    return {
+      linhasMes,
+      linhasMesAnterior,
+      painel: resumirPainelMatriz({ codEmpresa: COD_EMPRESA_MATRIZ, mes: painel.mes, ano: painel.ano, linhasMes, linhasMesAnterior, hoje: hojeLocal() }),
+    };
+  }, [exibido, comRecorte, recorte]);
+  const estadoAnoRecorte = useMemo(
+    (): EstadoAno =>
+      estadoAno.status === "ok" && comRecorte ? { status: "ok", linhasAno: filtrarRapido(estadoAno.linhasAno, recorte, COD_EMPRESA_MATRIZ) } : estadoAno,
+    [estadoAno, comRecorte, recorte],
+  );
+  const onRecorte = useCallback((r: RecorteRapido) => navegar({ recorte: r }, "replace"), [navegar]);
+
+  // ─── Gaveta (conta do carro, degrau da ponte, painel do vendedor) ───
+  const abrirGaveta = useCallback((v: VistaGaveta) => {
+    setPilhaGaveta([v]);
+    setGavetaAberta(true);
+  }, []);
+  const empilharGaveta = useCallback((v: VistaGaveta) => setPilhaGaveta((p) => [...p, v]), []);
+  const voltarGaveta = useCallback(() => setPilhaGaveta((p) => (p.length > 1 ? p.slice(0, -1) : p)), []);
+  // Mantém o conteúdo enquanto desliza para fora; a próxima abertura troca a pilha.
+  const fecharGaveta = useCallback(() => setGavetaAberta(false), []);
 
   const selecionarMes = useCallback(
     (v: string) => {
@@ -302,10 +365,12 @@ export function PainelVendasMatriz() {
 
   const onFiltrar: AoFiltrarVendas = useCallback(
     (f) => {
-      navegar({ aba: "vendas", filtros: { ...FILTROS_VAZIOS, ...f } }, "push");
+      // No recorte, o "Ver vendas" de um card leva o recorte junto: a lista devolve a quantidade do card.
+      navegar({ aba: "vendas", filtros: { ...FILTROS_VAZIOS, ...filtroVendasComRecorte(recorte, f) } }, "push");
       setFocoVendas((n) => n + 1);
+      setGavetaAberta(false);
     },
-    [navegar],
+    [navegar, recorte],
   );
   const onFiltrosVendas = useCallback((f: FiltrosVendas) => navegar({ filtros: f }, "replace"), [navegar]);
 
@@ -347,39 +412,36 @@ export function PainelVendasMatriz() {
       ? `Baixa o relatório completo de ${nomeMesAnoCapitalizado(sel.mes, sel.ano)} com todas as abas e fórmulas — para a contabilidade.`
       : "";
 
-  const botaoChevron =
-    "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] disabled:cursor-not-allowed disabled:opacity-40";
 
   const acoes = (
     <div className="flex flex-wrap items-center gap-2">
       {carregando && ultimo && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
-      <button type="button" className={botaoChevron} aria-label="Mês anterior" onClick={() => selecionarMes(deslocarMes(mesAno, -1))}>
-        <ChevronLeft className="h-4 w-4" />
-      </button>
+      <Botao tamanho="sm" className="w-[34px] px-0" aria-label="Mês anterior" onClick={() => selecionarMes(deslocarMes(mesAno, -1))}>
+        <ChevronLeft />
+      </Botao>
       <input
         type="month"
         value={mesAno}
         max={mesMax}
         aria-label="Mês de referência"
         onChange={(e) => selecionarMes(e.target.value)}
-        className="h-9 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-strong)] focus:border-[var(--brand-700)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]"
+        className="h-[34px] rounded-controle border border-line2 bg-[var(--bg-surface)] px-3 text-apoio font-semibold text-[var(--text-strong)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
       />
-      <button type="button" className={botaoChevron} aria-label="Próximo mês" disabled={mesAno >= mesMax} onClick={() => selecionarMes(deslocarMes(mesAno, 1))}>
-        <ChevronRight className="h-4 w-4" />
-      </button>
+      <Botao tamanho="sm" className="w-[34px] px-0" aria-label="Próximo mês" disabled={mesAno >= mesMax} onClick={() => selecionarMes(deslocarMes(mesAno, 1))}>
+        <ChevronRight />
+      </Botao>
       {/* Um só ponto de foco: o Tooltip não vira botão em volta do botão; o texto vai em aria-describedby. */}
       <Tooltip content={tooltipExcel} side="bottom" focavel={false}>
-        <button
-          type="button"
+        <Botao
+          tamanho="sm"
           onClick={handleGerar}
           disabled={gerando || vazio}
           aria-label={gerando ? "Gerando relatório Excel (.xlsx)…" : "Baixar relatório Excel (.xlsx)"}
           aria-describedby="descricao-botao-excel"
-          className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {gerando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <FileSpreadsheet className="h-4 w-4" />}
+          {gerando ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <FileSpreadsheet />}
           <span className="hidden sm:inline">{gerando ? "Gerando…" : "Excel (.xlsx)"}</span>
-        </button>
+        </Botao>
       </Tooltip>
       <span id="descricao-botao-excel" className="sr-only">
         {tooltipExcel}
@@ -400,8 +462,9 @@ export function PainelVendasMatriz() {
   const conteudoAba = (): ReactNode => {
     if (aba === "playplan") return <PlayPlanReferencia />;
     if (erroMes != null) return <ErroCarregamento nomeMes={nomeSel} mensagem={erroMes} onRetry={() => setTentativa((t) => t + 1)} />;
-    if (exibido == null || painelExibido == null) return <CarregandoPainel nomeMes={nomeSel} aba={aba} />;
-    const { painel, linhasMes, linhasMesAnterior } = exibido;
+    if (exibido == null || painelExibido == null || exibidoRecorte == null) return <CarregandoPainel nomeMes={nomeSel} aba={aba} />;
+    // Vendas usa o mês inteiro (filtros próprios); as outras abas seguem o filtro rápido.
+    const { painel, linhasMes, linhasMesAnterior } = aba === "vendas" ? exibido : exibidoRecorte;
     const vazioCard = (
       <EstadoVazioMes
         nomeMes={nomeMesAno(painel.mes, painel.ano)}
@@ -421,7 +484,7 @@ export function PainelVendasMatriz() {
           atual={painel.atual.total}
           anterior={painel.anterior.total}
           hoje={hojeLocal()}
-          estadoAno={estadoAno}
+          estadoAno={estadoAnoRecorte}
           onRetryAno={() => setTentativaAno((t) => t + 1)}
           onFiltrar={onFiltrar}
           onSelecionarMes={onSelecionarMesDoAno}
@@ -429,6 +492,7 @@ export function PainelVendasMatriz() {
       );
     }
     if (vazioExibido) return vazioCard;
+    if (comRecorte && linhasMes.length === 0 && aba !== "vendas") return <RecorteVazio onLimpar={() => onRecorte({ vendedor: null, origem: null })} />;
     if (aba === "vendedores") {
       return (
         <AbaVendedores
@@ -436,9 +500,10 @@ export function PainelVendasMatriz() {
           ano={painel.ano}
           mes={painel.mes}
           parcial={painel.corte.parcial}
-          estadoAno={estadoAno}
+          estadoAno={estadoAnoRecorte}
           onRetryAno={() => setTentativaAno((t) => t + 1)}
           onFiltrar={onFiltrar}
+          onAbrirVendedor={(chave) => abrirGaveta({ tipo: "vendedor", chave })}
         />
       );
     }
@@ -453,39 +518,67 @@ export function PainelVendasMatriz() {
           filtros={filtros}
           onFiltros={onFiltrosVendas}
           focoToken={focoVendas}
+          onAbrirConta={(l) => abrirGaveta({ tipo: "conta", linha: l })}
         />
       );
     }
-    return <ConteudoResumo painel={painel} onFiltrar={onFiltrar} />;
+    return (
+      <ConteudoResumo
+        painel={painel}
+        linhasMes={linhasMes}
+        onFiltrar={onFiltrar}
+        contarDoZero={primeiraVisita}
+        onAbrirDegrau={(chave) => abrirGaveta({ tipo: "degrau", chave })}
+        onAbrirConta={(l) => abrirGaveta({ tipo: "conta", linha: l })}
+      />
+    );
   };
+
+  const mostraRecorte = aba !== "vendas" && aba !== "playplan" && erroMes == null && exibido != null && exibido.linhasMes.length > 0;
+  const ctxGaveta: ContextoGaveta | null =
+    exibido && exibidoRecorte
+      ? {
+          codEmpresa: COD_EMPRESA_MATRIZ,
+          mes: exibido.painel.mes,
+          ano: exibido.painel.ano,
+          parcial: exibido.painel.corte.parcial,
+          linhasRecorte: exibidoRecorte.linhasMes,
+          recorteAtivo: comRecorte,
+          linhasMes: exibido.linhasMes,
+          estadoAno,
+          onFiltrar,
+        }
+      : null;
 
   return (
     <>
-      <PageHeader title="Vendas usados matriz" subtitle="Ford Aeroporto · vendas de usados do mês, margens e canais" action={acoes} />
+      <PageHeader
+        title="Vendas usados matriz"
+        subtitle="Ford Aeroporto · vendas de usados do mês, margens e canais"
+        contexto={baseCarregadaEm != null ? `dados carregados às ${format(baseCarregadaEm, "HH:mm", { locale: ptBR })}` : undefined}
+        action={acoes}
+      />
 
       <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
         {/* Barra de contexto */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-[var(--text-strong)]">
+            <h2 className="text-[20px] font-bold tracking-[-0.01em] text-[var(--text-strong)]">
               {painelExibido ? nomeMesAnoCapitalizado(painelExibido.mes, painelExibido.ano) : sel ? nomeMesAnoCapitalizado(sel.mes, sel.ano) : ""}
             </h2>
             {painelExibido?.corte.parcial && painelExibido.corte.diaHoje != null && (
-              <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-body)]">
+              <StatusChip tom="info" className="tabular-nums">
                 Parcial até {String(painelExibido.corte.diaHoje).padStart(2, "0")}/{String(painelExibido.mes).padStart(2, "0")}
-              </span>
+              </StatusChip>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {baseCarregadaEm != null && (
-              <span className="text-[11px] tabular-nums text-[var(--text-muted)]">dados carregados às {format(baseCarregadaEm, "HH:mm", { locale: ptBR })}</span>
-            )}
             {/* Consulta o sync_log no mount, a cada carga de base e a cada "Tentar de novo" — inclusive se a base falhar. */}
             <SyncIndicator recarga={`${tentativa}:${baseCarregadaEm ?? ""}`} />
           </div>
         </div>
 
-        <div className="sticky top-0 z-30 -mx-4 border-b border-[var(--border-soft)] bg-[var(--bg-app)] px-4 sm:-mx-6 sm:px-6">
+        <div className="sticky top-0 z-30 -mx-4 border-b border-line bg-[var(--bg-app)] px-4 sm:-mx-6 sm:px-6">
           <Tabs itens={itensAbas} ativa={aba} onChange={trocarAba} ariaLabel="Seções do painel" idBase={ID_TABS} />
         </div>
 
@@ -497,19 +590,65 @@ export function PainelVendasMatriz() {
           aria-busy={carregando && aba !== "playplan"}
           className={cn("space-y-6 pt-2 transition-opacity focus:outline-none", carregando && exibido != null && aba !== "playplan" && "opacity-60")}
         >
+          {mostraRecorte && exibidoRecorte && (
+            <BarraRecorte linhasMes={exibido.linhasMes} qtdRecorte={exibidoRecorte.linhasMes.length} recorte={recorte} onRecorte={onRecorte} />
+          )}
           {conteudoAba()}
         </div>
       </div>
+      {/* Só monta depois da 1ª abertura: o HTML do servidor fica igual ao do navegador. */}
+      {pilhaGaveta.length > 0 && ctxGaveta && (
+        <GavetaVendasMatriz
+          aberta={gavetaAberta}
+          pilha={pilhaGaveta}
+          ctx={ctxGaveta}
+          onEmpilhar={empilharGaveta}
+          onVoltar={voltarGaveta}
+          onFechar={fecharGaveta}
+        />
+      )}
     </>
   );
 }
 
-function ConteudoResumo({ painel, onFiltrar }: { painel: PainelMatriz; onFiltrar: AoFiltrarVendas }) {
+function RecorteVazio({ onLimpar }: { onLimpar: () => void }) {
+  return (
+    <div className="rounded-superficie border border-line bg-[var(--bg-surface)] px-4 py-7 text-center">
+      <h3 className="text-[15px] font-bold text-[var(--text-strong)]">Nenhuma venda neste recorte</h3>
+      <p className="mt-1 text-apoio text-[var(--text-muted)]">Troque o vendedor ou a origem no filtro rápido acima.</p>
+      <Botao tamanho="sm" className="mt-3" onClick={onLimpar}>
+        Limpar recorte
+      </Botao>
+    </div>
+  );
+}
+
+function ConteudoResumo({
+  painel,
+  linhasMes,
+  onFiltrar,
+  contarDoZero,
+  onAbrirDegrau,
+  onAbrirConta,
+}: {
+  painel: PainelMatriz;
+  linhasMes: LinhaVendaMatriz[];
+  onFiltrar: AoFiltrarVendas;
+  contarDoZero: boolean;
+  onAbrirDegrau: (chave: ChaveDegrau) => void;
+  onAbrirConta: (l: LinhaVendaMatriz) => void;
+}) {
   const ctx = contextoDe(painel);
   const { atual, anterior } = painel;
   return (
     <>
-      <BlocoKpis atual={atual.total} anterior={anterior.total} ctx={ctx} onFiltrar={onFiltrar} />
+      <BlocoKpis atual={atual.total} anterior={anterior.total} ctx={ctx} onFiltrar={onFiltrar} contarDoZero={contarDoZero} />
+      {atual.total.qtdComMargem > 0 && (
+        <>
+          <BlocoPonte linhas={linhasMes} onAbrirDegrau={onAbrirDegrau} />
+          <BlocoLucroPrejuizo linhas={linhasMes} onAbrirConta={onAbrirConta} />
+        </>
+      )}
       <BlocoOrigem origem={atual.origem} total={atual.total} onFiltrar={onFiltrar} />
       <BlocoCompradores pf={atual.pf} pj={atual.pj} pfAnterior={anterior.pf} pjAnterior={anterior.pj} totalMes={atual.total.qtd} ctx={ctx} onFiltrar={onFiltrar} />
       <BlocoReconciliacao resumo={atual} onFiltrar={onFiltrar} />
@@ -540,7 +679,7 @@ function CarregandoPainel({ nomeMes, aba }: { nomeMes: string; aba: AbaPainel })
       ) : aba === "evolucao" ? (
         <SkeletonAba />
       ) : (
-        <div className="space-y-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
+        <div className="space-y-2 rounded-superficie border border-line bg-[var(--bg-surface)] p-5">
           {Array.from({ length: aba === "margens" ? 14 : aba === "vendedores" ? 6 : 8 }, (_, i) => (
             <SkeletonBar key={i} h="h-5" delay={i * 40} />
           ))}
@@ -554,22 +693,18 @@ function CarregandoPainel({ nomeMes, aba }: { nomeMes: string; aba: AbaPainel })
 function ErroCarregamento({ nomeMes, mensagem, onRetry }: { nomeMes: string; mensagem: string; onRetry: () => void }) {
   return (
     <div className="mx-auto max-w-2xl" role="alert">
-      <div className="rounded-2xl border-2 border-red-200 bg-red-50 p-8 text-center shadow-[var(--shadow-md)] dark:border-red-900 dark:bg-red-950/30">
-        <div className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
+      <div className="rounded-superficie border border-neg/40 bg-negbg p-8 text-center">
+        <div className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-superficie bg-negbg text-neg">
           <AlertCircle className="h-7 w-7" aria-hidden="true" />
         </div>
-        <h3 className="text-xl font-bold text-red-900 dark:text-red-200">Não consegui carregar as vendas de {nomeMes}</h3>
+        <h3 className="text-xl font-bold text-[var(--text-strong)]">Não consegui carregar as vendas de {nomeMes}</h3>
         <details className="mx-auto mt-3 max-w-md text-left">
-          <summary className="cursor-pointer text-xs text-red-700 hover:text-red-900 dark:text-red-300 dark:hover:text-red-100">Detalhes técnicos</summary>
+          <summary className="cursor-pointer text-xs text-neg hover:underline">Detalhes técnicos</summary>
           <p className="mt-2 rounded-md bg-[var(--bg-surface)]/70 p-2 font-mono text-[11px] text-[var(--text-body)]">{mensagem}</p>
         </details>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" /> Tentar de novo
-        </button>
+        <Botao variante="primario" className="mt-6" onClick={onRetry}>
+          <RefreshCw aria-hidden="true" /> Tentar de novo
+        </Botao>
       </div>
     </div>
   );

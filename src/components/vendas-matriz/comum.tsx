@@ -37,7 +37,7 @@ export function LinkVerVendas({
       onClick={() => onFiltrar(filtro)}
       aria-label={`Ver ${qtd === 1 ? "a venda" : `as ${formatInt(qtd)} vendas`} ${descricao}`}
       className={cn(
-        "inline-flex items-center gap-1 rounded text-xs font-medium text-[var(--brand-700)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] dark:text-[var(--brand-300)]",
+        "inline-flex items-center gap-1 rounded text-apoio font-semibold text-acc underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-acc",
         className,
       )}
     >
@@ -63,15 +63,15 @@ export function Cartao({
   return (
     <section
       aria-labelledby={idTitulo}
-      className={cn("rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)] sm:p-5", className)}
+      className={cn("rounded-superficie border border-line bg-[var(--bg-surface)] p-4 sm:p-5", className)}
     >
       <header className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <h2 id={idTitulo} className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-strong)]">
+        <h2 id={idTitulo} className="flex items-center gap-1.5 text-secao font-bold text-[var(--text-strong)]">
           {titulo}
         </h2>
         {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}
       </header>
-      <div className="mt-4">{children}</div>
+      <div className="mt-3.5">{children}</div>
     </section>
   );
 }
@@ -86,14 +86,14 @@ export function EstadoVazioMes({
   onVerAnterior: () => void;
 }) {
   return (
-    <div className="mx-auto max-w-lg rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-8 text-center shadow-[var(--shadow-sm)]">
+    <div className="mx-auto max-w-lg rounded-superficie border border-line bg-[var(--bg-surface)] p-8 text-center">
       <CalendarX2 className="mx-auto h-10 w-10 text-[var(--text-subtle)]" aria-hidden="true" />
       <h3 className="mt-3 text-base font-semibold text-[var(--text-strong)]">Nenhuma venda de usado em {nomeMes}</h3>
       <p className="mt-1 text-sm text-[var(--text-muted)]">Se você esperava ver vendas aqui, confira o horário da última atualização acima.</p>
       <button
         type="button"
         onClick={onVerAnterior}
-        className="mt-5 inline-flex items-center gap-2 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]"
+        className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-controle border border-line2 bg-[var(--bg-surface)] px-4 text-corpo font-semibold text-[var(--text-strong)] transition-colors duration-[120ms] hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
       >
         Ver {nomeMesAnterior}
       </button>
@@ -104,18 +104,18 @@ export function EstadoVazioMes({
 /** Erro só no cartão que depende dos dados do ano (o resto da aba continua). */
 export function ErroNoCartao({ mensagem, detalhe, onRetry }: { mensagem: string; detalhe: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm dark:border-red-900 dark:bg-red-950/30">
-      <p className="flex items-center gap-2 font-medium text-red-900 dark:text-red-200">
+    <div role="alert" className="rounded-controle border border-neg/40 bg-negbg p-4 text-sm">
+      <p className="flex items-center gap-2 font-semibold text-[var(--text-strong)]">
         <AlertCircle className="h-4 w-4" aria-hidden="true" /> {mensagem}
       </p>
-      <details className="mt-1 text-xs text-red-700 dark:text-red-300">
+      <details className="mt-1 text-xs text-neg">
         <summary className="cursor-pointer">Detalhes técnicos</summary>
         <p className="mt-1 font-mono">{detalhe}</p>
       </details>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+        className="mt-3 inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-accfill bg-accfill px-3 text-xs font-semibold text-white hover:bg-accfillh focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
       >
         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Tentar de novo
       </button>
@@ -142,4 +142,4 @@ export function fmtBRLAbrev(v: number): string {
 }
 
 /** Classe de valor negativo (sempre acompanhada do sinal "−" no texto). */
-export const CLASSE_NEGATIVO = "text-red-700 dark:text-red-400";
+export const CLASSE_NEGATIVO = "text-neg";

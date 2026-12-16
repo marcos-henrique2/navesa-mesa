@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Info } from "lucide-react";
 import { calcularDelta, type MetricasRecorte } from "@/lib/export/vendas-matriz/resumir-painel";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { Kpi } from "@/components/ui/Kpi";
+import { NumeroRolando } from "@/components/ui/NumeroRolando";
 import { formatBRL, formatInt, cn } from "@/lib/utils";
 import { DeltaMoM, fmtMargemPct, type ContextoComparacao } from "./formato";
 import { LinkVerVendas, type AoFiltrarVendas } from "./comum";
@@ -18,37 +20,54 @@ function textoConsignadas(n: number): string {
   return `Vendas consignadas entram na contagem de vendas, mas ficam fora da margem e do ticket: o carro não era da Navesa, então não há lucro de estoque a medir. Neste mês: ${n} consignada${n === 1 ? "" : "s"}.`;
 }
 
+/**
+ * Card de KPI da repaginada (peça `Kpi`): rótulo em caixa normal, número que conta na 1ª
+ * visita da sessão e rola do antigo ao novo na troca de mês/recorte. O texto renderizado já
+ * é o valor final (print e leitor de tela nunca veem número intermediário).
+ */
 function KpiCard({
   rotulo,
   tooltip,
   valor,
+  formatar,
+  contarDoZero,
   negativo = false,
   children,
 }: {
   rotulo: string;
   tooltip: string;
-  valor: string;
+  valor: number | null;
+  formatar: (n: number | null) => string;
+  contarDoZero: boolean;
   negativo?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)]">
-      <div className="flex items-center gap-1.5">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{rotulo}</h3>
-        <InfoTooltip texto={tooltip} rotulo={rotulo} />
-      </div>
-      <p className={cn("mt-1 text-xl font-bold tabular-nums sm:text-2xl", negativo ? "text-red-700 dark:text-red-400" : "text-[var(--text-strong)]")}>
-        {valor}
-      </p>
-      {children}
-    </div>
+    <Kpi
+      tamanho="lg"
+      rotulo={
+        <>
+          <span role="heading" aria-level={3}>
+            {rotulo}
+          </span>
+          <InfoTooltip texto={tooltip} rotulo={rotulo} />
+        </>
+      }
+      valor={
+        <span className={cn(negativo && "text-neg")}>
+          {valor == null ? formatar(null) : <NumeroRolando valor={valor} formatar={formatar} contarDoZero={contarDoZero} />}
+        </span>
+      }
+      variacao={children}
+      className="max-md:[&_.text-numero]:text-[1.5rem]"
+    />
   );
 }
 
 function LinhaVs({ ctx, valor }: { ctx: ContextoComparacao; valor: string | null }) {
   if (valor == null || ctx.semBaseMes) return null;
   return (
-    <p className="mt-0.5 text-[11px] tabular-nums text-[var(--text-muted)]">
+    <p className="mt-0.5 text-rotulo tabular-nums text-[var(--text-muted)]">
       vs. {ctx.rotuloBase}: {valor}
     </p>
   );
@@ -58,8 +77,8 @@ function NotaConsignadas({ n, onFiltrar }: { n: number; onFiltrar?: AoFiltrarVen
   if (n < 1) return null;
   const texto = `${n} consignada${n === 1 ? "" : "s"} fora da margem`;
   return (
-    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-      {onFiltrar ? <LinkVerVendas qtd={n} descricao="consignadas" filtro={{ consig: "so" }} onFiltrar={onFiltrar} rotulo={texto} className="text-[11px]" /> : texto}
+    <p className="mt-1 text-rotulo text-[var(--text-muted)]">
+      {onFiltrar ? <LinkVerVendas qtd={n} descricao="consignadas" filtro={{ consig: "so" }} onFiltrar={onFiltrar} rotulo={texto} className="text-rotulo" /> : texto}
     </p>
   );
 }
@@ -72,11 +91,14 @@ export function BlocoKpis({
   anterior,
   ctx,
   onFiltrar,
+  contarDoZero = false,
 }: {
   atual: MetricasRecorte;
   anterior: MetricasRecorte;
   ctx: ContextoComparacao;
   onFiltrar?: AoFiltrarVendas;
+  /** 1ª visita da sessão (`usePrimeiraVisita`): os números contam a partir do zero. */
+  contarDoZero?: boolean;
 }) {
   const motivo = `Não houve vendas em ${ctx.recorteAnterior}`;
   const motivoMargem = ctx.semBaseMes ? motivo : `Sem margem calculável em ${ctx.recorteAnterior}`;
@@ -89,7 +111,9 @@ export function BlocoKpis({
       <KpiCard
         rotulo="Vendas"
         tooltip="Total de usados vendidos pela Ford Aeroporto no mês, incluindo consignados e Auto Avaliar."
-        valor={formatInt(atual.qtd)}
+        valor={atual.qtd}
+        formatar={(n) => formatInt(n)}
+        contarDoZero={contarDoZero}
       >
         <DeltaMoM delta={calcularDelta(atual.qtd, ant(anterior.qtd), "valor")} motivoSemBase={motivo} />
         <LinhaVs ctx={ctx} valor={formatInt(anterior.qtd)} />
@@ -98,9 +122,9 @@ export function BlocoKpis({
         </div>
       </KpiCard>
 
-      <KpiCard rotulo="Margem gerencial" tooltip={tooltipConsig} valor={formatBRL(atual.margem)} negativo={(atual.margem ?? 0) < 0}>
+      <KpiCard rotulo="Margem gerencial" tooltip={tooltipConsig} valor={atual.margem} formatar={formatBRL} contarDoZero={contarDoZero} negativo={(atual.margem ?? 0) < 0}>
         {soConsignadas ? (
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
+          <p className="mt-1 text-rotulo text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
         ) : (
           <>
             <DeltaMoM delta={calcularDelta(atual.margem, ant(anterior.margem), "valor")} formato="money" motivoSemBase={motivoMargem} />
@@ -110,9 +134,9 @@ export function BlocoKpis({
         )}
       </KpiCard>
 
-      <KpiCard rotulo="Margem %" tooltip={tooltipConsig} valor={fmtMargemPct(atual.margemPct)} negativo={(atual.margemPct ?? 0) < 0}>
+      <KpiCard rotulo="Margem %" tooltip={tooltipConsig} valor={atual.margemPct} formatar={fmtMargemPct} contarDoZero={contarDoZero} negativo={(atual.margemPct ?? 0) < 0}>
         {soConsignadas ? (
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
+          <p className="mt-1 text-rotulo text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
         ) : (
           <>
             <DeltaMoM delta={calcularDelta(atual.margemPct, ant(anterior.margemPct), "pontos")} motivoSemBase={motivoMargem} />
@@ -122,9 +146,9 @@ export function BlocoKpis({
         )}
       </KpiCard>
 
-      <KpiCard rotulo="Ticket médio" tooltip={tooltipConsig} valor={formatBRL(atual.ticket)}>
+      <KpiCard rotulo="Ticket médio" tooltip={tooltipConsig} valor={atual.ticket} formatar={formatBRL} contarDoZero={contarDoZero}>
         {soConsignadas ? (
-          <p className="mt-1 text-[11px] text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
+          <p className="mt-1 text-rotulo text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
         ) : (
           <>
             <DeltaMoM delta={calcularDelta(atual.ticket, ant(anterior.ticket), "valor")} formato="money" motivoSemBase={motivoMargem} />

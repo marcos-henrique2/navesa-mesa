@@ -19,6 +19,7 @@ import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
 import { InfoTooltip } from "./BlocoKpis";
 import { CLASSE_NEGATIVO, Cartao, LinkVerVendas, fmtFrac, type AoFiltrarVendas } from "./comum";
 import { CascataMargem } from "./CascataMargem";
+import { useVerDados } from "./VerDados";
 import { nomeMesAnoCapitalizado } from "./formato";
 
 const OPCOES_VISAO = [
@@ -140,6 +141,7 @@ export function AbaMargens({
   const [visao, setVisao] = useState<VisaoMargensChave>("origem");
   const [abrirPorOrigem, setAbrirPorOrigem] = useState(false);
   const [focoId, setFocoId] = useState("total");
+  const dadosCascata = useVerDados("cascata");
   const v = useMemo(() => visaoMargens(visao, linhasMes, codEmpresa, abrirPorOrigem), [visao, linhasMes, codEmpresa, abrirPorOrigem]);
   const foco = v.colunas.find((c) => c.id === focoId) ?? v.colunas[0];
 
@@ -298,6 +300,7 @@ export function AbaMargens({
       {!soConsignadas && foco.metricas.qtdeFaturados > 0 && (
         <Cartao
           idTitulo="titulo-cascata"
+          acoes={dadosCascata.botao}
           titulo={
             <>
               Da venda à margem · {foco.titulo}
@@ -307,7 +310,7 @@ export function AbaMargens({
             </>
           }
         >
-          <CascataMargem coluna={foco} />
+          <CascataMargem coluna={foco} verDados={dadosCascata.ver} idGrafico={dadosCascata.idGrafico} idTabela={dadosCascata.idTabela} />
         </Cartao>
       )}
     </div>
