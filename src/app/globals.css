@@ -1,62 +1,115 @@
 @import "tailwindcss";
 
 /* Modo dark: variant dark: ativa quando o <html> tem classe .dark
-   (controlado pelo ThemeToggle / script anti-flicker no layout.tsx). */
-@custom-variant dark (&:where(.dark, .dark *));
+   (controlado pelo ThemeToggle / script anti-flicker no layout.tsx).
+   Só na TELA: como o escuro é o padrão (<html class="dark">), a impressão
+   (Ctrl+P / PDF) ignora o escuro e sai sempre no claro, em papel branco. */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
-/* Navesa Mesa — Design System
-   Paleta corporativa azul-marinho + cinzas claros. Light por default. */
+/* Navesa Mesa — Design System (repaginada)
+   Valores do protótipo aprovado (prototipo-aprovado.html). Os NOMES antigos
+   (--bg-*, --text-*, --border-*, --brand-*, --success/--warning/--danger)
+   continuam valendo e recebem os valores novos; os tokens novos (--acc, --pos,
+   --line, --r1, curvas, escala tipográfica…) são para as telas repaginadas.
+   Escuro é o tema padrão (ver src/lib/tema.ts); :root guarda o claro. */
 
 :root {
   /* Esquema de cor nativo: faz o navegador renderizar controles nativos
-     (<select>/<option>, date inputs, scrollbars) no esquema CLARO por default. */
+     (<select>/<option>, date inputs, scrollbars) no esquema CLARO. */
   color-scheme: light;
 
-  /* Brand */
-  --brand-50:  #EFF4FB;
-  --brand-100: #DBE5F2;
-  --brand-200: #B7CBE5;
-  --brand-300: #8FAFD4;
-  --brand-400: #6792C2;
-  --brand-500: #4476B0;
-  --brand-600: #2F5E96;
-  --brand-700: #234876;
-  --brand-800: #18345A;
-  --brand-900: #0F2542;
-  --brand-950: #081933;
+  /* Brand — escala Navesa com #1F4E8C no 600. Igual nos dois temas
+     (as telas antigas já trocam de degrau com dark:). */
+  --brand-50:  #E8EEF6;
+  --brand-100: #D2DEEE;
+  --brand-200: #B0C6E4;
+  --brand-300: #8FB4EC;
+  --brand-400: #5A86C8;
+  --brand-500: #2D62AA;
+  --brand-600: #1F4E8C;
+  --brand-700: #1A4379;
+  --brand-800: #143661;
+  --brand-900: #0E2747;
+  --brand-950: #081A33;
 
   /* Surfaces */
-  --bg-app:    #F6F8FC;
+  --bg-app:    #F1F3F6;
   --bg-surface:#FFFFFF;
-  --bg-muted:  #F1F4FA;
+  --bg-muted:  #F5F7FA;
 
   /* Text */
-  --text-strong: #0F172A;
-  --text-body:   #334155;
-  --text-muted:  #64748B;
-  --text-subtle: #94A3B8;
+  --text-strong: #131922;
+  --text-body:   #2A3340;
+  --text-muted:  #596373;
+  /* subtle ≥ 4,5:1 (AA) sobre --bg-app 4,57 · --bg-surface 5,08 · --bg-muted 4,73;
+     abaixo do --text-muted (5,46 / 6,07) para manter a hierarquia. */
+  --text-subtle: #656F7F;
 
   /* Borders */
-  --border-soft: #E2E8F0;
-  --border-base: #CBD5E1;
+  --border-soft: #E1E6ED;
+  --border-base: #CDD4DE;
 
-  /* Status */
-  --success: #047857;
-  --success-bg: #ECFDF5;
-  --warning: #B45309;
-  --warning-bg: #FFFBEB;
-  --danger:  #B91C1C;
-  --danger-bg: #FEF2F2;
+  /* Status (= --pos / --warn / --neg do protótipo) */
+  --success: #1E7A4C;
+  --success-bg: #E3F3EA;
+  --warning: #9A5B00;
+  --warning-bg: #FBF1DE;
+  --danger:  #B4372B;
+  --danger-bg: #FBEAE8;
 
-  /* Shadows (sutis pra parecer premium) */
-  --shadow-sm:  0 1px 2px 0 rgba(15, 37, 66, 0.04);
-  --shadow:     0 1px 3px 0 rgba(15, 37, 66, 0.06), 0 1px 2px -1px rgba(15, 37, 66, 0.04);
-  --shadow-md:  0 4px 8px -2px rgba(15, 37, 66, 0.08), 0 2px 4px -2px rgba(15, 37, 66, 0.04);
-  --shadow-lg:  0 12px 24px -8px rgba(15, 37, 66, 0.12), 0 4px 8px -4px rgba(15, 37, 66, 0.06);
+  /* Shadows (--shadow e --popsh do protótipo) */
+  --shadow-sm:  0 1px 2px rgba(19, 25, 34, 0.06);
+  --shadow:     0 1px 2px rgba(19, 25, 34, 0.06), 0 4px 14px -6px rgba(19, 25, 34, 0.12);
+  --shadow-md:  0 2px 4px rgba(19, 25, 34, 0.06), 0 8px 20px -8px rgba(19, 25, 34, 0.18);
+  --shadow-lg:  0 12px 32px -12px rgba(19, 25, 34, 0.28);
+
+  /* ---- Tokens novos (nomes do protótipo) — só para telas repaginadas ---- */
+  --acc: #1F4E8C;       /* texto/ícone de destaque */
+  --accfill: #1F4E8C;   /* fundo de botão primário / pílula ativa */
+  --accfillh: #1A4379;  /* hover do accfill */
+  --acc2: #6E8DBA;
+  --acc3: #B4C3D8;
+  --accbg: #E8EEF6;
+  --pos: #1E7A4C;  --posbg: #E3F3EA;
+  --neg: #B4372B;  --negbg: #FBEAE8;
+  --warn: #9A5B00; --warnbar: #C98A1E; --warnbg: #FBF1DE;
+  --surf2: #F5F7FA;
+  --line: #E1E6ED;
+  --line2: #CDD4DE;
+  --tipbg: #141A22; --tipline: transparent; --tiptx: #FFFFFF; --tipsoft: #C9D1DC; --tipacc: #9DB6DB;
+  --lj1: #1F5BB5; --lj2: #0A94A5; --lj3: #A07EE8; --cst: #8B96A6;
+  --o-pro: #1E7A4C; --o-out: #C98A1E; --o-nao: #8994A3;
+  --popsh: 0 12px 32px -12px rgba(19, 25, 34, 0.28);
+
+  /* Gráficos: séries categóricas (lojas primeiro) + sinal */
+  --chart-1: var(--lj1);
+  --chart-2: var(--lj2);
+  --chart-3: var(--lj3);
+  --chart-4: var(--warnbar);
+  --chart-5: var(--acc2);
+  --chart-6: var(--cst);
+  --chart-pos: var(--pos);
+  --chart-neg: var(--neg);
+
+  /* Raios: controle (botão, input, pílula) e superfície (card, gaveta) */
+  --r1: 10px;
+  --r2: 14px;
+
+  /* Curvas de movimento (aliases curtos do protótipo: --ease, --io, --drawer) */
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --io: cubic-bezier(0.77, 0, 0.175, 1);
+  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Paleta dark — override de variáveis quando .dark no <html>.
-   Brand permanece intacto: azul-marinho funciona em ambos modos. */
+/* Paleta escura — override quando .dark no <html> (padrão do app).
+   Só na tela (ver @custom-variant acima): a impressão usa a paleta clara. */
+@media screen {
 .dark {
   /* Esquema de cor nativo ESCURO: faz o navegador renderizar o popup dos
      <select>, as <option>, date inputs e scrollbars no esquema dark — sem isso
@@ -65,39 +118,60 @@
   color-scheme: dark;
 
   /* Surfaces */
-  --bg-app:     #0A0E16;
-  --bg-surface: #111827;
-  --bg-muted:   #1F2937;
+  --bg-app:     #0A0F18;
+  --bg-surface: #111826;
+  --bg-muted:   #162031;
 
   /* Text */
-  --text-strong: #F1F5F9;
-  --text-body:   #CBD5E1;
-  --text-muted:  #94A3B8;
-  --text-subtle: #64748B;
+  --text-strong: #E7ECF3;
+  --text-body:   #C9D1DC;
+  --text-muted:  #9AA5B5;
+  /* subtle ≥ 4,5:1 (AA) sobre --bg-app 5,34 · --bg-surface 4,94 · --bg-muted 4,55;
+     abaixo do --text-muted (7,70 / 7,12) para manter a hierarquia. */
+  --text-subtle: #7C889A;
 
   /* Borders */
-  --border-soft: #1F2937;
-  --border-base: #334155;
+  --border-soft: #1E293A;
+  --border-base: #2C3A4F;
 
-  /* Status (saturação alta — chama atenção em dark) */
-  --success:    #10B981;
-  --success-bg: #064E3B;
-  --warning:    #F59E0B;
-  --warning-bg: #78350F;
-  --danger:     #EF4444;
-  --danger-bg:  #7F1D1D;
+  /* Status */
+  --success:    #4CC38A;
+  --success-bg: rgba(76, 195, 138, 0.13);
+  --warning:    #E8A94A;
+  --warning-bg: rgba(232, 169, 74, 0.14);
+  --danger:     #F2766A;
+  --danger-bg:  rgba(242, 118, 106, 0.13);
 
-  /* Shadows mais sutis em dark */
-  --shadow-sm:  0 1px 2px 0 rgba(0, 0, 0, 0.2);
-  --shadow:     0 1px 3px 0 rgba(0, 0, 0, 0.3), 0 1px 2px -1px rgba(0, 0, 0, 0.2);
-  --shadow-md:  0 4px 8px -2px rgba(0, 0, 0, 0.4);
-  --shadow-lg:  0 12px 24px -8px rgba(0, 0, 0, 0.5);
+  /* Shadows */
+  --shadow-sm:  0 0 0 1px rgba(255, 255, 255, 0.03), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow:     0 0 0 1px rgba(255, 255, 255, 0.03), 0 6px 18px -8px rgba(0, 0, 0, 0.6);
+  --shadow-md:  0 0 0 1px rgba(255, 255, 255, 0.03), 0 10px 24px -10px rgba(0, 0, 0, 0.65);
+  --shadow-lg:  0 16px 40px -12px rgba(0, 0, 0, 0.7);
+
+  /* Tokens novos */
+  --acc: #8FB4EC;
+  --accfill: #2D62AA;
+  --accfillh: #3570BF;
+  --acc2: #5A80B8;
+  --acc3: #33507B;
+  --accbg: rgba(143, 180, 236, 0.13);
+  --pos: #4CC38A;  --posbg: rgba(76, 195, 138, 0.13);
+  --neg: #F2766A;  --negbg: rgba(242, 118, 106, 0.13);
+  --warn: #E8A94A; --warnbar: #D39130; --warnbg: rgba(232, 169, 74, 0.14);
+  --surf2: #162031;
+  --line: #1E293A;
+  --line2: #2C3A4F;
+  --tipbg: #202C40; --tipline: #33445E; --tiptx: #F1F4F8; --tipsoft: #B7C2D2; --tipacc: #9CBDF0;
+  --lj1: #2A63C4; --lj2: #1FA0B2; --lj3: #A07EE8; --cst: #56647A;
+  --o-pro: #3FB57D; --o-out: #E0A040; --o-nao: #7F8B9C;
+  --popsh: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
 }
 
 @theme inline {
   --color-background: var(--bg-app);
   --color-foreground: var(--text-strong);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
 
   --color-brand-50:  var(--brand-50);
@@ -111,17 +185,82 @@
   --color-brand-800: var(--brand-800);
   --color-brand-900: var(--brand-900);
   --color-brand-950: var(--brand-950);
+
+  /* Tokens novos como utilitários (bg-accfill, text-pos, border-line…) */
+  --color-acc: var(--acc);
+  --color-accfill: var(--accfill);
+  --color-accfillh: var(--accfillh);
+  --color-acc2: var(--acc2);
+  --color-acc3: var(--acc3);
+  --color-accbg: var(--accbg);
+  --color-pos: var(--pos);
+  --color-posbg: var(--posbg);
+  --color-neg: var(--neg);
+  --color-negbg: var(--negbg);
+  --color-warn: var(--warn);
+  --color-warnbar: var(--warnbar);
+  --color-warnbg: var(--warnbg);
+  --color-surf2: var(--surf2);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-tipbg: var(--tipbg);
+  --color-tipline: var(--tipline);
+  --color-tiptx: var(--tiptx);
+  --color-tipsoft: var(--tipsoft);
+  --color-tipacc: var(--tipacc);
+  --color-lj1: var(--lj1);
+  --color-lj2: var(--lj2);
+  --color-lj3: var(--lj3);
+  --color-cst: var(--cst);
+  --color-o-pro: var(--o-pro);
+  --color-o-out: var(--o-out);
+  --color-o-nao: var(--o-nao);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-pos: var(--chart-pos);
+  --color-chart-neg: var(--chart-neg);
+
+  /* Raios (rounded-controle / rounded-superficie) */
+  --radius-controle: var(--r1);
+  --radius-superficie: var(--r2);
+
+  /* Curvas (ease-out / ease-in-out / ease-drawer). Atenção: redefine as
+     curvas padrão do Tailwind para as do protótipo. */
+  --ease-out: var(--ease);
+  --ease-in-out: var(--io);
+  --ease-drawer: var(--drawer);
+
+  /* Escala tipográfica: 5 tamanhos de texto + 1 para número de KPI.
+     text-rotulo 12 · text-apoio 13 · text-corpo 14 · text-secao 16 ·
+     text-titulo 26 · text-numero 30 (só números de painel). */
+  --text-rotulo: 0.75rem;
+  --text-rotulo--line-height: 1.4;
+  --text-apoio: 0.8125rem;
+  --text-apoio--line-height: 1.45;
+  --text-corpo: 0.875rem;
+  --text-corpo--line-height: 1.5;
+  --text-secao: 1rem;
+  --text-secao--line-height: 1.3;
+  --text-titulo: 1.625rem;
+  --text-titulo--line-height: 1.15;
+  --text-numero: 1.875rem;
+  --text-numero--line-height: 1.15;
 }
 
 html {
   background: var(--bg-app);
   color: var(--text-body);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 body {
   background: var(--bg-app);
   color: var(--text-body);
+  /* Algarismos tabulares em todo o app (preço, km, placa, datas alinham). */
+  font-variant-numeric: tabular-nums;
 }
 
 /* Tabular nums por default em qualquer .tabular-nums (já tem no Tailwind, reforço aqui) */

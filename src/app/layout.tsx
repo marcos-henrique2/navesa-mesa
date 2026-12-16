@@ -1,13 +1,26 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { InventoryProvider } from "@/lib/store/inventory";
 import { AppShell } from "@/components/AppShell";
 import { chatHabilitado } from "@/lib/chat/cerebro-client";
+import { THEME_INIT_SCRIPT } from "@/lib/tema";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Fonte variável (400–800 num arquivo só), auto-hospedada no build: o CSP
+// `font-src 'self'` continua valendo. O subset latin já cobre ç/ã/õ/é.
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
+});
+
+// Itálico variável (o 800 é o do logotipo; o resto serve aos `italic` que já
+// existem, que ficariam todos em 800 se só houvesse a face 800). Mesma família,
+// sem preload: o arquivo só baixa na página que tiver texto em itálico.
+const plusJakartaItalico = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta-italico",
+  subsets: ["latin"],
+  style: "italic",
+  preload: false,
 });
 
 const geistMono = Geist_Mono({
@@ -23,18 +36,19 @@ export const metadata: Metadata = {
   description: "Plataforma interna de precificação e análise de vendas de seminovos do Grupo Navesa.",
 };
 
-// Script inline que aplica o tema ANTES do React montar — evita flash light → dark.
-// Lê localStorage e media query; se resultado for dark, adiciona .dark no <html>.
-// Em try/catch porque localStorage pode lançar em modo privado.
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('navesa-mesa:tema')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    // SSR já sai com .dark (tema padrão) para não piscar claro; o script do
+    // <head> tira a classe antes da pintura para quem escolheu Claro/Sistema.
+    <html
+      lang="pt-BR"
+      suppressHydrationWarning
+      className={`dark ${plusJakarta.variable} ${plusJakartaItalico.variable} ${geistMono.variable} h-full antialiased`}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

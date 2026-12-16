@@ -2,25 +2,28 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { Sun, Moon, Monitor } from "lucide-react";
-
-type Tema = "system" | "light" | "dark";
-
-const TEMA_KEY = "navesa-mesa:tema";
+import {
+  ROTULO_TEMA,
+  TEMA_EVENTO,
+  TEMA_KEY,
+  TEMA_PADRAO,
+  normalizarTema,
+  proximoTema,
+  temaEhEscuro,
+  type Tema,
+} from "@/lib/tema";
 
 function aplicarTema(tema: Tema) {
-  const root = document.documentElement;
-  const ehDark =
-    tema === "dark" ||
-    (tema === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  root.classList.toggle("dark", ehDark);
+  const escuro = temaEhEscuro(tema, window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.classList.toggle("dark", escuro);
 }
 
 function lerTema(): Tema {
   try {
-    const v = localStorage.getItem(TEMA_KEY);
-    if (v === "light" || v === "dark" || v === "system") return v;
-  } catch {}
-  return "system";
+    return normalizarTema(localStorage.getItem(TEMA_KEY));
+  } catch {
+    return TEMA_PADRAO;
+  }
 }
 
 // Listener pro useSyncExternalStore — escuta evento "storage" + evento custom
@@ -28,15 +31,16 @@ function lerTema(): Tema {
 function subscrever(cb: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener("storage", cb);
-  window.addEventListener("navesa-mesa:tema-mudou", cb);
+  window.addEventListener(TEMA_EVENTO, cb);
   return () => {
     window.removeEventListener("storage", cb);
-    window.removeEventListener("navesa-mesa:tema-mudou", cb);
+    window.removeEventListener(TEMA_EVENTO, cb);
   };
 }
 
 /**
- * Toggle de tema com 3 estados: Sistema → Light → Dark → Sistema.
+ * Toggle de tema com 3 estados: Escuro → Claro → Sistema → Escuro.
+ * Escuro é o padrão de quem nunca escolheu; quem já salvou uma escolha mantém.
  * Persiste preferência no localStorage e sincroniza com a media query
  * `prefers-color-scheme` quando o modo "system" está ativo.
  *
@@ -45,12 +49,10 @@ function subscrever(cb: () => void): () => void {
  *
  * Usa useSyncExternalStore pra ler localStorage como fonte da verdade externa —
  * evita anti-pattern de setState dentro de useEffect. Server snapshot retorna
- * "system" (mesmo default do script anti-flicker, então sem hydration mismatch).
+ * o padrão ("dark"), o mesmo do SSR (<html class="dark">).
  */
 export function ThemeToggle() {
-  // SSR retorna "system" — bate com o estado inicial assumido pelo script
-  // anti-flicker no head. No client, lê localStorage de verdade.
-  const tema = useSyncExternalStore<Tema>(subscrever, lerTema, () => "system");
+  const tema = useSyncExternalStore<Tema>(subscrever, lerTema, () => TEMA_PADRAO);
 
   // Re-aplica DOM quando tema=system e o SO muda
   useEffect(() => {
@@ -62,19 +64,17 @@ export function ThemeToggle() {
   }, [tema]);
 
   const ciclar = () => {
-    const proximo: Tema =
-      tema === "system" ? "light" : tema === "light" ? "dark" : "system";
+    const proximo = proximoTema(tema);
     try {
       localStorage.setItem(TEMA_KEY, proximo);
     } catch {}
     aplicarTema(proximo);
     // Notifica useSyncExternalStore pra re-render (storage event não dispara
     // na mesma aba que escreveu).
-    window.dispatchEvent(new Event("navesa-mesa:tema-mudou"));
+    window.dispatchEvent(new Event(TEMA_EVENTO));
   };
 
-  const label =
-    tema === "system" ? "Sistema" : tema === "light" ? "Claro" : "Escuro";
+  const label = ROTULO_TEMA[tema];
 
   return (
     <button
@@ -82,7 +82,7 @@ export function ThemeToggle() {
       onClick={ciclar}
       aria-label={`Tema atual: ${label}. Clique pra alternar.`}
       title={`Tema: ${label}`}
-      // SSR sempre renderiza o ícone de Monitor (tema=system).
+      // SSR sempre renderiza o ícone da Lua (tema padrão = escuro).
       // Após hydration, useSyncExternalStore re-renderiza com o tema real do
       // localStorage. O suppressHydrationWarning previne warning do React
       // quando o ícone difere entre SSR e client.

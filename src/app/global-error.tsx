@@ -20,7 +20,8 @@ export default function ErroGlobal({
   }, [error]);
 
   return (
-    <html lang="pt-BR">
+    // Sem o layout raiz não há script de tema: abre no escuro (o padrão).
+    <html lang="pt-BR" className="dark">
       <body className="min-h-full bg-[var(--bg-app)] text-[var(--text-body)] antialiased">
         <title>Erro · Navesa Mesa</title>
         <div className="flex min-h-screen items-center justify-center px-6 py-12">
