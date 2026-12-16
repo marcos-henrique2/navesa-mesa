@@ -1,14 +1,14 @@
 /**
  * Gerador de planilha XLSX profissional pra carros marcados pra repasse.
  *
- * Caminho B (Sprint nova): Marcos preenche IPVA/Doc/Cautelar/Valor pra subir/
- * Observação INLINE no /repasses. Esse XLSX agora vem PRÉ-PREENCHIDO com o
+ * Caminho B (Sprint nova): Marcos preenche IPVA/Doc/Cautelar/Observação
+ * INLINE no /repasses. Esse XLSX agora vem PRÉ-PREENCHIDO com o
  * que ele já colocou no sistema. Cells vazias mantêm o dropdown como fallback
  * caso ele queira preencher no Excel.
  *
  * Layout: 1 aba só ("Carros pra Repasse").
  *   - Linhas 1-3: cabeçalho com título, data de geração, total + capital travado
- *   - Linha 4: header da tabela (22 colunas)
+ *   - Linha 4: header da tabela (20 colunas)
  *   - Linha 5+: dados dos carros (snapshot + campos manuais já preenchidos)
  *   - Cells preenchidas: SEM dataValidation, COM cor de fundo de status
  *   - Cells vazias: COM dataValidation apontando pra `_Listas`
@@ -47,7 +47,6 @@ const COR_OK = "FFD1FAE5"; // emerald-100
 const COR_WARN = "FFFEF3C7"; // amber-100
 const COR_BAD = "FFFEE2E2"; // red-100
 const COR_NEUTRO = "FFE5E7EB"; // gray-200
-const COR_BONUS_FG = "FF047857"; // emerald-700 — texto do bônus (destaque positivo)
 
 const BORDA_FINA: Partial<ExcelJS.Borders> = {
   top: { style: "thin", color: { argb: "FFD1D5DB" } },
@@ -62,9 +61,6 @@ const BORDA_FINA: Partial<ExcelJS.Borders> = {
  * como capital travado mesmo se aparecem no export (filtro "Todos").
  *
  * Consistente com o KPI da tela de /repasses.
- *
- * NOTA: continua usando `preco_atual` (snapshot do estoque) e não `valor_subir`
- * (decisão manual mutável). KPI = capital travado real, não palpite.
  */
 function somarPrecoAtualMarcados(repasses: ReadonlyArray<Repasse>): number {
   let total = 0;
@@ -91,24 +87,18 @@ const COLUNAS: ReadonlyArray<{ key: string; header: string; width: number }> = [
   // "Custo" no NBS já é o valor que o Auto Avaliar usa como referência — por
   // isso não há coluna separada de comparação. Mantém só Custo + Preço atual.
   { key: "custo", header: "Custo", width: 14 },
-  { key: "valor_subir", header: "Valor pra subir", width: 15 },
-  // Bônus de fábrica = Custo − Valor pra subir. Fórmula viva do Excel (recalcula
-  // se editarem Custo/Valor pra subir; fica vazio quando ≤0 ou falta dado).
-  { key: "bonus", header: "Bônus", width: 14 },
   { key: "ipva", header: "IPVA", width: 16 },
   { key: "doc", header: "Doc", width: 16 },
   { key: "cautelar", header: "Cautelar", width: 16 },
   // Desfecho da venda. "Margem real" é fórmula viva (= Valor vendido − Custo)
-  // só quando vendido; robusta com ISNUMBER igual o Bônus.
+  // só quando vendido; robusta com ISNUMBER.
   { key: "resultado", header: "Resultado", width: 14 },
   { key: "valor_vendido", header: "Valor vendido", width: 15 },
   { key: "margem_real", header: "Margem real", width: 15 },
   { key: "observacao", header: "Observação", width: 40 },
 ];
 
-const COL_VALOR_SUBIR = COLUNAS.findIndex((c) => c.key === "valor_subir") + 1; // 1-based
-const COL_BONUS = COLUNAS.findIndex((c) => c.key === "bonus") + 1;
-const COL_IPVA = COLUNAS.findIndex((c) => c.key === "ipva") + 1;
+const COL_IPVA = COLUNAS.findIndex((c) => c.key === "ipva") + 1; // 1-based
 const COL_DOC = COLUNAS.findIndex((c) => c.key === "doc") + 1;
 const COL_CAUTELAR = COLUNAS.findIndex((c) => c.key === "cautelar") + 1;
 const COL_OBS = COLUNAS.findIndex((c) => c.key === "observacao") + 1;
@@ -290,8 +280,6 @@ export async function gerarRelatorioRepasseProfissional(
       diasPatioPorChassi?.get(r.chassi) ?? "",
       r.preco_atual ?? "",
       r.valor_aquisicao ?? "",
-      r.valor_subir ?? "",
-      null, // Bônus — preenchido com fórmula viva após o loop de valores
       ipvaLabel,
       docLabel,
       cautelarLabel,
@@ -314,23 +302,13 @@ export async function gerarRelatorioRepasseProfissional(
     row.getCell(COL_CUSTO).numFmt = FMT_BRL;
     row.getCell(COL_KM).numFmt = FMT_INT;
 
-    if (r.valor_subir != null) {
-      row.getCell(COL_VALOR_SUBIR).numFmt = FMT_BRL;
-    }
-
-    // Bônus: fórmula viva (recalcula no Excel). Negrito + verde pra destacar.
-    const bonusCell = row.getCell(COL_BONUS);
-    bonusCell.value = { formula: formulaBonus(rowNum), result: undefined };
-    bonusCell.numFmt = FMT_BRL;
-    bonusCell.font = { name: "Calibri", size: 11, bold: true, color: { argb: COR_BONUS_FG } };
-
     // Valor vendido: formato BRL só quando vendido (senão fica vazio).
     if (r.status === "vendido" && r.valor_vendido != null) {
       row.getCell(COL_VALOR_VENDIDO).numFmt = FMT_BRL;
     }
 
     // Margem real: fórmula viva = Valor vendido − Custo. Só preenche quando
-    // vendido; senão célula vazia. Robusta com ISNUMBER (mesmo padrão do Bônus).
+    // vendido; senão célula vazia. Robusta com ISNUMBER.
     const margemCell = row.getCell(COL_MARGEM_REAL);
     if (r.status === "vendido") {
       margemCell.value = { formula: formulaMargemReal(rowNum), result: undefined };
@@ -468,29 +446,12 @@ function colLetter(col: number): string {
 }
 
 /**
- * Fórmula viva do Bônus pra uma linha de dados (1-based `rowNum`).
- *
- * Bônus = Custo − Valor pra subir. Fica vazio ("") quando falta algum dos dois
- * ou quando o resultado é ≤ 0 (carro sem bônus). Recalcula sozinho se Marcos
- * editar Custo/Valor pra subir direto no Excel.
- *
- * Usa ISNUMBER + AND pra ser robusta: só subtrai depois de garantir que ambos
- * são números. Com a versão antiga (OR + subtração inline) o Excel avaliava a
- * subtração mesmo com célula vazia/texto e devolvia #VALUE!, que propagava.
- * Aqui, célula vazia/texto → ISNUMBER false → AND false → "" (sem erro).
- */
-function formulaBonus(rowNum: number): string {
-  const custo = `${colLetter(COL_CUSTO)}${rowNum}`;
-  const subir = `${colLetter(COL_VALOR_SUBIR)}${rowNum}`;
-  return `IF(AND(ISNUMBER(${custo}),ISNUMBER(${subir}),${custo}>${subir}),${custo}-${subir},"")`;
-}
-
-/**
  * Fórmula viva da Margem real pra uma linha (1-based `rowNum`).
  *
  * Margem real = Valor vendido − Custo. Fica vazia ("") se algum dos dois não
  * for número (ex.: carro não vendido, célula em branco). Robusta com ISNUMBER
- * + AND igual o Bônus — evita #VALUE! propagando de célula vazia/texto.
+ * + AND — só subtrai depois de garantir que ambos são números, evitando
+ * #VALUE! propagando de célula vazia/texto.
  */
 function formulaMargemReal(rowNum: number): string {
   const vendido = `${colLetter(COL_VALOR_VENDIDO)}${rowNum}`;

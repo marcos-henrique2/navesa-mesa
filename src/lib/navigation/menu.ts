@@ -1,8 +1,9 @@
 /**
  * Modelo do menu lateral + atalhos do Ctrl+K (puro, sem React — testável).
  *
- * Menu enxuto (decisão do Marcos, 07/12/2026): Visão geral, Estoque, Relatórios, Vendas ▾,
- * Repasses ▾, Leads; depois Chat IA (se ligado) e Configurações. Insights,
+ * Menu enxuto (decisão do Marcos, 07/12/2026; grupos achatados em 15/12/2026): Visão geral,
+ * Estoque, Relatórios, Vendas Matriz, Vendas (todas as lojas), Repasses, Mesa de precificação,
+ * Conferência Auto Avaliar, Leads; depois Chat IA (se ligado) e Configurações. Insights,
  * Análise, Importação manual e Lojas saem da barra lateral mas continuam
  * acessíveis pelo Ctrl+K e pela página Configurações.
  *
@@ -59,27 +60,12 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   { tipo: "link", href: "/", label: "Visão geral", icone: "visao-geral", match: (p) => p === "/" },
   { tipo: "link", href: "/veiculos", label: "Estoque", icone: "estoque" },
   { tipo: "link", href: "/relatorios", label: "Relatórios", icone: "relatorios", dica: "Relatórios salvos do estoque, preenchíveis por vários admins" },
-  {
-    tipo: "grupo",
-    id: "vendas",
-    label: "Vendas",
-    icone: "vendas",
-    filhos: [
-      { tipo: "link", href: "/vendas-usados-matriz", label: "Painel Matriz", icone: "painel-matriz" },
-      { tipo: "link", href: "/vendas", label: "Todas as lojas", icone: "todas-lojas" },
-    ],
-  },
-  {
-    tipo: "grupo",
-    id: "repasses",
-    label: "Repasses",
-    icone: "repasses",
-    filhos: [
-      { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
-      { tipo: "link", href: "/mesa", label: "Mesa de precificação", icone: "mesa" },
-      { tipo: "link", href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icone: "conferencia" },
-    ],
-  },
+  // Sem grupos com seta (decisão do Marcos, 15/12/2026): tudo solto, um embaixo do outro.
+  { tipo: "link", href: "/vendas-usados-matriz", label: "Vendas Matriz", icone: "painel-matriz" },
+  { tipo: "link", href: "/vendas", label: "Vendas (todas as lojas)", icone: "todas-lojas" },
+  { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
+  { tipo: "link", href: "/mesa", label: "Mesa de precificação", icone: "mesa" },
+  { tipo: "link", href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icone: "conferencia" },
   { tipo: "link", href: "/leads", label: "Leads", icone: "leads" },
 ];
 
@@ -135,8 +121,8 @@ export type AtalhoPalette = { rota: string; label: string; icone: IconeMenu; ext
 
 /**
  * Atalhos do Ctrl+K: TODAS as rotas do menu (inclusive as que saíram da barra
- * lateral). Rótulo de filho leva o grupo ("Vendas · Painel Matriz") pra busca
- * por "vendas" achar os dois.
+ * lateral). Se voltar a existir grupo, o rótulo do filho leva o nome do grupo
+ * ("Grupo · Filho") pra busca pelo grupo achar todos.
  */
 export function atalhosPalette(chatHabilitado: boolean, chatLan = false): AtalhoPalette[] {
   const out: AtalhoPalette[] = [];
