@@ -26,6 +26,7 @@ import {
 } from "@/lib/leads/leads";
 import { alternarFiltroEtapa, montarFunilLeads, ROTULO_FUNIL } from "@/lib/leads/funil";
 import { cn } from "@/lib/utils";
+import { estadoDaLista, mensagemDeErro } from "@/lib/ui/estado-lista";
 import { usePrimeiraVisita } from "@/lib/hooks/useNumeroRolando";
 import { Botao, botaoClasses } from "@/components/ui/Botao";
 import { FiltroRapido, type OpcaoFiltroRapido } from "@/components/ui/FiltroRapido";
@@ -67,7 +68,7 @@ export function LeadsLista() {
       },
       (e: unknown) => {
         if (!vivo.current) return;
-        setErro(e instanceof Error ? e.message : String(e));
+        setErro(mensagemDeErro(e));
         setCarregando(false);
       },
     );
@@ -122,10 +123,17 @@ export function LeadsLista() {
     setSoComWhatsapp(false);
   }
 
+  // Troca de status otimista. Duas trocas seguidas no mesmo lead: só a resposta da ÚLTIMA vale
+  // (uma resposta atrasada da 1ª não sobrescreve a 2ª, nem o erro dela desfaz a 2ª).
+  const ultimaTroca = useRef(new Map<number, number>());
+
   const handlePatch = useCallback(
     async (id: number, patch: LeadPatch) => {
       const anterior = leads.find((l) => l.id === id);
       if (!anterior) return;
+      const seq = (ultimaTroca.current.get(id) ?? 0) + 1;
+      ultimaTroca.current.set(id, seq);
+      const valeAinda = () => ultimaTroca.current.get(id) === seq;
       setLeads((prev) =>
         prev.map((l) =>
           l.id === id
@@ -140,21 +148,35 @@ export function LeadsLista() {
       );
       try {
         const atualizado = await updateLead(id, patch);
+        if (!valeAinda()) return;
         setLeads((prev) =>
           prev.map((l) => (l.id === id ? { ...l, ...atualizado } : l)),
         );
         showSuccessToast(`${anterior.nome}: ${STATUS_RELACIONAMENTO_LABEL[atualizado.status_relacionamento]}`);
       } catch (e) {
-        setLeads((prev) => prev.map((l) => (l.id === id ? anterior : l)));
-        showErrorToast(`Erro ao salvar: ${e instanceof Error ? e.message : String(e)}`);
+        if (valeAinda()) {
+          setLeads((prev) =>
+            prev.map((l) => (l.id === id ? { ...l, status_relacionamento: anterior.status_relacionamento } : l)),
+          );
+        }
+        showErrorToast(`Erro ao salvar: ${mensagemDeErro(e)}`);
       }
     },
     [leads],
   );
 
-  if (carregando) return <LeadsCarregando />;
+  // Regra do PR 0: erro tem precedência sobre vazio (falha de carga nunca vira "Nenhum lead").
+  const estado = estadoDaLista({
+    carregando,
+    erro,
+    total: leads.length,
+    totalFiltrado: filtrados.length,
+    temDadosAnteriores: false,
+  });
 
-  if (erro) {
+  if (estado === "carregando") return <LeadsCarregando />;
+
+  if (estado === "erro" || estado === "erro-com-dados") {
     return (
       <div
         role="alert"
@@ -170,7 +192,7 @@ export function LeadsLista() {
     );
   }
 
-  if (leads.length === 0) {
+  if (estado === "vazio") {
     return (
       <div className="grid justify-items-center gap-2.5 rounded-superficie border border-line bg-[var(--bg-surface)] px-6 py-14 text-center">
         <Users aria-hidden="true" className="size-[34px] text-[var(--text-muted)]" />
@@ -297,7 +319,7 @@ export function LeadsLista() {
 
         {/* Tabela */}
         <div className="overflow-hidden rounded-superficie border border-line bg-[var(--bg-surface)]">
-          {filtrados.length === 0 ? (
+          {estado === "vazio-filtro" ? (
             <div className="grid justify-items-center gap-2.5 px-6 py-14 text-center">
               <Users aria-hidden="true" className="size-[30px] text-[var(--text-muted)]" />
               <p className="text-[var(--text-muted)]">Nenhum lead com esses filtros.</p>
@@ -370,14 +392,16 @@ export function LeadsLista() {
  * 768 px, layout fixo com as larguras do protótipo (27/16/17/9/17/14%) para "Relacionamento"
  * e "Último contato" não serem cortados. Abaixo disso, cada lead vira um cartão de 2 colunas.
  */
+// O cartão é só de tela: no papel (A4 com margem ≈ 680 px, abaixo de 768) continua tabela com
+// cabeçalho, como antes da repaginada.
 const TABELA_LEADS = cn(
   "[&_td]:h-14 [&_td]:whitespace-normal",
   "md:table-fixed md:[&_th:nth-child(1)]:w-[27%] md:[&_th:nth-child(2)]:w-[16%] md:[&_th:nth-child(3)]:w-[17%]",
   "md:[&_th:nth-child(4)]:w-[9%] md:[&_th:nth-child(5)]:w-[17%] md:[&_th:nth-child(6)]:w-[14%]",
-  "max-md:block max-md:[&_thead]:hidden max-md:[&_tbody]:block",
-  "max-md:[&_tr]:grid max-md:[&_tr]:grid-cols-[minmax(0,1fr)_auto] max-md:[&_tr]:gap-x-3 max-md:[&_tr]:gap-y-1.5",
-  "max-md:[&_tr]:border-b max-md:[&_tr]:border-line max-md:[&_tr]:px-3.5 max-md:[&_tr]:py-3 max-md:[&_tbody_tr:last-child]:border-b-0",
-  "max-md:[&_td]:block max-md:[&_td]:h-auto max-md:[&_td]:border-0 max-md:[&_td]:p-0!",
+  "max-md:not-print:block max-md:not-print:[&_thead]:hidden max-md:not-print:[&_tbody]:block",
+  "max-md:not-print:[&_tr]:grid max-md:not-print:[&_tr]:grid-cols-[minmax(0,1fr)_auto] max-md:not-print:[&_tr]:gap-x-3 max-md:not-print:[&_tr]:gap-y-1.5",
+  "max-md:not-print:[&_tr]:border-b max-md:not-print:[&_tr]:border-line max-md:not-print:[&_tr]:px-3.5 max-md:not-print:[&_tr]:py-3 max-md:not-print:[&_tbody_tr:last-child]:border-b-0",
+  "max-md:not-print:[&_td]:block max-md:not-print:[&_td]:h-auto max-md:not-print:[&_td]:border-0 max-md:not-print:[&_td]:p-0!",
 );
 
 // ─── Subcomponentes ───────────────────────────────────────────────────────────
@@ -385,7 +409,7 @@ const TABELA_LEADS = cn(
 function LeadsCarregando() {
   return (
     <div aria-busy="true">
-      <p className="mb-3 text-[var(--text-muted)]">Carregando leads…</p>
+      <p role="status" className="mb-3 text-[var(--text-muted)]">Carregando leads…</p>
       <div aria-hidden="true" className="mb-4 flex rounded-superficie border border-line bg-[var(--bg-surface)] p-1.5">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="grid flex-[1_0_112px] gap-2 px-3.5 py-3">
@@ -394,7 +418,7 @@ function LeadsCarregando() {
           </div>
         ))}
       </div>
-      <div aria-label="Carregando leads" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+      <div aria-hidden="true" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
         {Array.from({ length: 7 }, (_, i) => (
           <div
             key={i}
