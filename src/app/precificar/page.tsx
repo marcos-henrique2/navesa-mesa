@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/AppShell";
 import { PrecificarAba } from "@/components/repasses/PrecificarAba";
+
+export const metadata: Metadata = { title: "Precificar" };
 
 /**
  * `/precificar` — sugestão de preço de repasse por placa (Story 3.1a).

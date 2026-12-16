@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Upload } from "lucide-react";
 import { RepassesLista } from "@/components/repasses/RepassesLista";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Repasses" };
 
 export default function RepassesPage() {
   return (

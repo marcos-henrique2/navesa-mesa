@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/AppShell";
 import { ConfiguracoesIndex } from "@/components/ConfiguracoesIndex";
+
+export const metadata: Metadata = { title: "Configurações" };
 
 export default function ConfiguracoesPage() {
   return (

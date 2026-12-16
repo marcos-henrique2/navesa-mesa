@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { ConferenciaAutoAvaliar } from "@/components/conferencia-auto-avaliar/ConferenciaAutoAvaliar";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Conferência Auto Avaliar" };
 
 export default function ConferenciaAutoAvaliarPage() {
   return (

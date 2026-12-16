@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { LeadsLista } from "@/components/leads/LeadsLista";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Leads" };
 
 export default function LeadsPage() {
   return (

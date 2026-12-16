@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/AppShell";
 import { ListaRodadas } from "@/components/mesa/ListaRodadas";
+
+export const metadata: Metadata = { title: "Mesa de precificação" };
 
 export default function MesaPage() {
   return (
