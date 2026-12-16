@@ -13,7 +13,6 @@ import { useDropzone } from "react-dropzone";
 import { AlertTriangle, CheckCircle2, ChevronRight, Circle, Loader2, MessageSquare, SearchX, UploadCloud } from "lucide-react";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
-import { mensagemErroArquivo, parseAutoAvaliarOfertasXls } from "@/lib/parsers/auto-avaliar-ofertas-xls";
 import { sha256Hex } from "@/lib/mesa/arquivo";
 import { conferirMesa, STATUS_DIVERGENCIA, type StatusConferenciaMesa } from "@/lib/mesa/conferir";
 import { carregarConferencia, explicarDivergencia, registrarConferencia, type ConferenciaGravada } from "@/lib/mesa/queries";
@@ -86,6 +85,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
     setLendo(file.name);
     try {
       const buf = await file.arrayBuffer();
+      const { mensagemErroArquivo, parseAutoAvaliarOfertasXls } = await import("@/lib/parsers/auto-avaliar-ofertas-xls");
       const parse = parseAutoAvaliarOfertasXls(buf, file.name);
       if (!parse.ok) {
         setErroArquivo(mensagemErroArquivo(parse.erro));

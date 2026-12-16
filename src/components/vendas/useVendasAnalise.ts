@@ -5,8 +5,6 @@ import { useInventory } from "@/lib/store/inventory";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { indexarClientes, chaveCliente } from "@/lib/analytics/clientes";
 import { agregarMargem, calcMargemVenda } from "@/lib/analytics/margem";
-import { baixarAnaliseNavesa } from "@/lib/export/analise-navesa";
-import { baixarAnaliseNavesaPdf } from "@/lib/export/analise-navesa-pdf";
 import { showSuccessToast, showErrorToast } from "../ui/Toast";
 import {
   runFipeBatch,
@@ -295,6 +293,7 @@ export function useVendasAnalise() {
           }
         }
       }
+      const { baixarAnaliseNavesa } = await import("@/lib/export/analise-navesa");
       await baixarAnaliseNavesa({
         vendas: filtered,
         todasVendas: vendas,
@@ -316,6 +315,7 @@ export function useVendasAnalise() {
     if (exportando) return;
     setExportando(true);
     try {
+      const { baixarAnaliseNavesaPdf } = await import("@/lib/export/analise-navesa-pdf");
       await baixarAnaliseNavesaPdf({
         vendas: filtered,
         todasVendas: vendas,

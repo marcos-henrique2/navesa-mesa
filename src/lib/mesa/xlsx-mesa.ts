@@ -15,10 +15,12 @@
  * leria como carro) e sem rodapé de texto (ordenar o arrastaria para o meio).
  */
 
-import ExcelJS from "exceljs";
+// Só tipos do ExcelJS aqui: o renderer (que carrega o exceljs) entra via import()
+// na hora de gerar, pra constantes/`construirDefMesa` não puxarem o exceljs pro
+// bundle das telas da Mesa.
+import type ExcelJS from "exceljs";
 import { fmtAno, getColuna, type ColunaKey } from "@/lib/export/colunas-estoque";
 import { montarRelatorio } from "@/lib/export/relatorio/motor";
-import { blobXlsx, montarWorkbookRelatorio } from "@/lib/export/relatorio/renderer-xlsx";
 import {
   RELATORIO_DEF_VERSION,
   type ColunaDef,
@@ -209,6 +211,7 @@ export async function montarWorkbookMesa(
   const ordenados = [...itens].sort((a, b) => a.ordem - b.ordem);
   const montado = montarRelatorio<ItemRodada>(def, ordenados, CATALOGO_MESA);
   const titulo = `${def.nome} · RODADA ${rotuloRodada(cab.numero)}`;
+  const { montarWorkbookRelatorio } = await import("@/lib/export/relatorio/renderer-xlsx");
   const wb = montarWorkbookRelatorio(montado, {
     sheetName: ABA_DADOS_MESA,
     titulo,
@@ -339,6 +342,7 @@ export async function gerarXlsxMesa(
   itens: readonly ItemRodada[],
 ): Promise<Blob> {
   const wb = await montarWorkbookMesa(cab, def, itens);
+  const { blobXlsx } = await import("@/lib/export/relatorio/renderer-xlsx");
   return blobXlsx(await wb.xlsx.writeBuffer());
 }
 

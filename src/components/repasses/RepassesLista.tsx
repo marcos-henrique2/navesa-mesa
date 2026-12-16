@@ -90,7 +90,6 @@ import {
   IPVA_VALUES,
   STATUS_LABEL,
 } from "@/lib/repasses/types";
-import { gerarRelatorioRepasseProfissional } from "@/lib/export/relatorio-repasse-xlsx";
 import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
@@ -589,6 +588,7 @@ export function RepassesLista() {
     if (exportando || lista.length === 0) return;
     setExportando(true);
     try {
+      const { gerarRelatorioRepasseProfissional } = await import("@/lib/export/relatorio-repasse-xlsx");
       const buf = await gerarRelatorioRepasseProfissional(lista, diasPatioPorChassi);
       const blob = new Blob([new Uint8Array(buf)], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

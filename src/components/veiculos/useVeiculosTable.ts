@@ -15,10 +15,6 @@ import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { computarDiagnosticoLista, type DiagnosticoStatus } from "@/lib/pricing/diagnostico";
 import { calcularMedianasKm } from "@/lib/pricing/medianas";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
-import { baixarConferenciaEstoque } from "@/lib/export/conferencia-estoque";
-import { baixarConferenciaEstoquePdf } from "@/lib/export/conferencia-estoque-pdf";
-import { baixarRelatorioGerencial } from "@/lib/export/relatorio-gerencial-estoque";
-import { baixarRelatorioGerencialPdf } from "@/lib/export/relatorio-gerencial-estoque-pdf";
 import { showSuccessToast, showErrorToast } from "../ui/Toast";
 import type { SortingState, RowSelectionState } from "@tanstack/react-table";
 import { aplicarLimparFiltros } from "./filtros-iniciais";
@@ -259,12 +255,14 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
         empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? "—",
       }));
       if (formato === "xlsx") {
+        const { baixarConferenciaEstoque } = await import("@/lib/export/conferencia-estoque");
         await baixarConferenciaEstoque({
           veiculos: veiculosComLoja,
           filtroLoja: filtroLojaNome,
         });
         showSuccessToast(`conferencia-estoque-${todayISOLocal()}.xlsx baixada`);
       } else {
+        const { baixarConferenciaEstoquePdf } = await import("@/lib/export/conferencia-estoque-pdf");
         await baixarConferenciaEstoquePdf({
           veiculos: veiculosComLoja,
           filtroLoja: filtroLojaNome,
@@ -292,12 +290,14 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
         empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
       }));
       if (formato === "xlsx") {
+        const { baixarRelatorioGerencial } = await import("@/lib/export/relatorio-gerencial-estoque");
         await baixarRelatorioGerencial({
           veiculos: veiculosComLoja,
           filtroLoja: filtroLojaNome,
         });
         showSuccessToast(`relatorio-gerencial-estoque-${todayISOLocal()}.xlsx baixado`);
       } else {
+        const { baixarRelatorioGerencialPdf } = await import("@/lib/export/relatorio-gerencial-estoque-pdf");
         await baixarRelatorioGerencialPdf({
           veiculos: veiculosComLoja,
           filtroLoja: filtroLojaNome,
@@ -320,6 +320,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
         ...v,
         empresa_nome: lojas[v.cod_empresa]?.nome?.trim() ?? null,
       }));
+      const { baixarRelatorioGerencial } = await import("@/lib/export/relatorio-gerencial-estoque");
       await baixarRelatorioGerencial({ veiculos: enriched, filtroLoja: "selecionados" });
       showSuccessToast(`✓ ${selecionados.length} carro${selecionados.length === 1 ? "" : ""} exportado${selecionados.length === 1 ? "" : ""}`);
     } catch (err) {
