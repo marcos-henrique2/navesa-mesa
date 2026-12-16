@@ -1,15 +1,20 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
+import { aplicarFiltrosDrillDown } from "@/lib/navigation/drill-down";
+import { filtrosDrillEstoque, ordenarPor, type DirecaoOrdem } from "@/lib/visao/visao-geral";
 import { cn, formatDecimal } from "@/lib/utils";
+import { Tabela, Th, Td, type Ordenacao } from "@/components/ui/Tabela";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 
 type Tone = "good" | "warn" | "bad" | "neutral";
 
 type LojaStats = {
+  cod: number;
   loja: string;
   estoqueQt: number;
   estoqueValor: number;
@@ -22,8 +27,21 @@ type LojaStats = {
   subprecTone: Tone;
 };
 
+type ColunaOrdem = "loja" | "estoque" | "dias" | "margem" | "subprec";
+
+const VALOR_ORDEM: Record<ColunaOrdem, (s: LojaStats) => string | number | null> = {
+  loja: (s) => s.loja,
+  estoque: (s) => s.estoqueQt,
+  dias: (s) => (s.diasPatioMedio === 0 ? null : s.diasPatioMedio),
+  margem: (s) => (s.margemTone === "neutral" ? null : s.margemPct),
+  subprec: (s) => (s.estoqueQt === 0 ? null : s.subprecQt),
+};
+
 export function HeatmapLojas() {
   const { veiculos, vendas, custosPorPlaca, lojas } = useInventory();
+  const router = useRouter();
+  // null = ordem de sempre (custo do estoque, maior primeiro).
+  const [ordem, setOrdem] = useState<{ coluna: ColunaOrdem; direcao: DirecaoOrdem } | null>(null);
 
   const stats = useMemo<LojaStats[]>(() => {
     // Chave canônica: cod_empresa (estável entre vendas e veículos).
@@ -81,6 +99,7 @@ export function HeatmapLojas() {
         subprecPct < 25 ? "warn" : "bad";
 
       result.push({
+        cod,
         loja,
         estoqueQt,
         estoqueValor,
@@ -94,76 +113,101 @@ export function HeatmapLojas() {
     }
 
     return result.sort((a, b) => b.estoqueValor - a.estoqueValor);
-  }, [veiculos, vendas, custosPorPlaca]);
+  }, [veiculos, vendas, custosPorPlaca, lojas]);
 
   if (stats.length === 0) return null;
 
-  return (
-    <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
-      <h3 className="text-sm font-semibold text-[var(--text-strong)]">Visão por loja</h3>
-      <p className="mt-0.5 text-xs text-[var(--text-muted)]">Quanto mais vermelho, mais atenção precisa</p>
+  const linhas = ordem ? ordenarPor(stats, VALOR_ORDEM[ordem.coluna], ordem.direcao) : stats;
+  const ordenar = (coluna: ColunaOrdem) =>
+    setOrdem((o) =>
+      o?.coluna === coluna
+        ? { coluna, direcao: o.direcao === "asc" ? "desc" : "asc" }
+        : { coluna, direcao: coluna === "loja" ? "asc" : "desc" },
+    );
+  const th = (coluna: ColunaOrdem): { ordenacao: Ordenacao | null; onOrdenar: () => void } => ({
+    ordenacao: ordem?.coluna === coluna ? (ordem.direcao === "asc" ? "ascending" : "descending") : null,
+    onOrdenar: () => ordenar(coluna),
+  });
+  const abrirLoja = (s: LojaStats) => {
+    if (s.estoqueQt === 0) return;
+    router.push(aplicarFiltrosDrillDown("/veiculos", filtrosDrillEstoque({ filtroLoja: String(s.cod) })));
+  };
 
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-[var(--border-soft)] text-left text-xs font-medium text-[var(--text-muted)]">
-              <th className="pb-2 pr-3 font-normal">Loja</th>
-              <th className="pb-2 px-3 font-normal text-right">Estoque</th>
-              <th className="pb-2 px-3 font-normal text-center">Dias em estoque</th>
-              <th className="pb-2 px-3 font-normal text-center">Margem NBS</th>
-              <th className="pb-2 px-3 font-normal text-center">Subprec</th>
-            </tr>
-          </thead>
-          <tbody>
-            {stats.map((s) => (
-              <tr key={s.loja} className="border-b border-[var(--border-soft)] last:border-0">
-                <td className="py-2 pr-3 text-[var(--text-strong)]">{s.loja}</td>
-                <td className="py-2 px-3 text-right text-[var(--text-body)]">{s.estoqueQt} carros</td>
-                <Cell tone={s.diasPatioTone} label={s.diasPatioMedio === 0 ? "—" : `${Math.round(s.diasPatioMedio)}d`} />
-                <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${formatDecimal(s.margemPct, 1)}%`} />
-                <Cell tone={s.subprecTone} label={s.estoqueQt === 0 ? "—" : `${s.subprecQt}`} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
+  return (
+    <section aria-labelledby="h-lojas" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+      <div className="px-5 pt-4 pb-3">
+        <h2 id="h-lojas" className="text-secao font-bold text-[var(--text-strong)]">Visão por loja</h2>
+        <p className="mt-0.5 text-apoio text-[var(--text-muted)]">
+          Quanto mais vermelho, mais atenção precisa · clique numa loja para ver o estoque dela
+        </p>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-[var(--text-muted)]">
+      <Tabela clicavel rotulo="Visão por loja" className="[&_td]:px-2 [&_th]:px-2">
+        <thead>
+          <tr>
+            <Th {...th("loja")}>Loja</Th>
+            <Th alinhar="direita" {...th("estoque")}>Estoque</Th>
+            <Th alinhar="centro" {...th("dias")}>Dias em estoque</Th>
+            <Th alinhar="centro" {...th("margem")}>Margem NBS</Th>
+            <Th alinhar="centro" {...th("subprec")}>Subprec</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((s) => (
+            <tr
+              key={s.cod}
+              tabIndex={s.estoqueQt > 0 ? 0 : undefined}
+              aria-label={s.estoqueQt > 0 ? `Ver estoque da loja ${s.loja}` : undefined}
+              onClick={() => abrirLoja(s)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  abrirLoja(s);
+                }
+              }}
+              className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acc"
+            >
+              <Td className="font-semibold text-[var(--text-strong)]">{s.loja}</Td>
+              <Td alinhar="direita" className="text-[var(--text-body)]">{s.estoqueQt} carros</Td>
+              <Cell tone={s.diasPatioTone} label={s.diasPatioMedio === 0 ? "—" : `${Math.round(s.diasPatioMedio)}d`} />
+              <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${formatDecimal(s.margemPct, 1)}%`} />
+              <Cell tone={s.subprecTone} label={s.estoqueQt === 0 ? "—" : `${s.subprecQt}`} />
+            </tr>
+          ))}
+        </tbody>
+      </Tabela>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pt-3 pb-4 text-rotulo text-[var(--text-muted)]">
         <Legenda tone="good" label="OK" />
         <Legenda tone="warn" label="Atenção" />
         <Legenda tone="bad" label="Crítico" />
         <Legenda tone="neutral" label="Sem dados" />
       </div>
-    </div>
+    </section>
   );
 }
 
+const TOM_CELULA: Record<Tone, string> = {
+  good: "bg-posbg text-pos",
+  warn: "bg-warnbg text-warn",
+  bad: "bg-negbg text-neg",
+  neutral: "bg-surf2 text-[var(--text-muted)]",
+};
+
 function Cell({ tone, label }: { tone: Tone; label: string }) {
   return (
-    <td className="py-2 px-3 text-center">
-      <span className={cn(
-        "inline-flex min-w-[60px] items-center justify-center rounded-md px-2 py-0.5 text-xs font-medium",
-        tone === "good" && "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300",
-        tone === "warn" && "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-        tone === "bad" && "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300",
-        tone === "neutral" && "bg-[var(--bg-muted)] text-[var(--text-muted)]",
-      )}>
+    <Td alinhar="centro">
+      <span className={cn("inline-flex min-w-[52px] items-center justify-center rounded-[7px] px-2 py-[3px] text-[12.5px] font-bold", TOM_CELULA[tone])}>
         {label}
       </span>
-    </td>
+    </Td>
   );
 }
 
 function Legenda({ tone, label }: { tone: Tone; label: string }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={cn(
-        "h-2.5 w-2.5 rounded-full",
-        tone === "good" && "bg-emerald-500",
-        tone === "warn" && "bg-amber-500",
-        tone === "bad" && "bg-red-500",
-        tone === "neutral" && "bg-[var(--text-subtle)]",
-      )} />
+      <span className={cn("size-2.5 rounded-[3px]", TOM_CELULA[tone])} aria-hidden="true" />
       {label}
     </span>
   );

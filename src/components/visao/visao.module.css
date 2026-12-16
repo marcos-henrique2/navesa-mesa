@@ -1,0 +1,85 @@
+/*
+ * Movimento da Visão geral (repaginada, PR 3). Só CSS, sem biblioteca.
+ *
+ * - Entrada coreografada só na 1ª visita da sessão (a classe só é posta quando
+ *   `usePrimeiraVisita("visao")` é true): fade + 6 px, 220 ms, defasagem por --d
+ *   (0/35/60/80 ms) => tudo termina em até 300 ms (< 400 ms do plano).
+ * - Barras crescem da base na 1ª exibição; depois, troca de valor anima a altura/largura
+ *   do valor antigo para o novo (transição nos componentes), nunca do zero.
+ * - prefers-reduced-motion: nada se move.
+ */
+
+.bloco:empty {
+  display: none;
+}
+
+.entra {
+  animation: entra 220ms var(--ease) var(--d, 0ms) both;
+}
+
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.cresceY {
+  transform-origin: bottom;
+  animation: cresceY 300ms var(--ease) both;
+}
+
+@keyframes cresceY {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.cresceX {
+  transform-origin: left;
+  animation: cresceX 300ms var(--ease) both;
+}
+
+@keyframes cresceX {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Barra de composição: revela da esquerda para a direita (clip-path do protótipo). */
+.revela {
+  animation: revela 300ms var(--ease) both;
+}
+
+@keyframes revela {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Foco do gráfico: a barra sob o cursor/teclado fica, as outras escurecem a .35. */
+.grafico:has(> [data-item]:hover, > [data-item]:focus-visible) > [data-item]:not(:hover):not(:focus-visible) [data-barra],
+.grafico:has(> [data-item]:hover, > [data-item]:focus-visible) > [data-item][data-barra]:not(:hover):not(:focus-visible) {
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entra,
+  .cresceY,
+  .cresceX,
+  .revela {
+    animation: none;
+  }
+}
+
+@media print {
+  .entra,
+  .cresceY,
+  .cresceX,
+  .revela {
+    animation: none;
+  }
+}

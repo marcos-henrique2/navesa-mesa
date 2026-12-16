@@ -8,10 +8,11 @@
  */
 
 import { useMemo } from "react";
-import { Calendar, ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { resumoUltimosDias } from "@/lib/analytics/ultimos-dias";
-import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
+import { formatBRL, formatInt, formatDecimal } from "@/lib/utils";
+import { NumeroRolando } from "@/components/ui/NumeroRolando";
+import { Variacao, comSinal } from "@/components/visao/Variacao";
 
 const MESES_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -19,7 +20,7 @@ function fmtDataCurta(d: Date): string {
   return `${d.getDate()}/${MESES_PT[d.getMonth()]}`;
 }
 
-export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
+export function UltimosDiasCard({ dias = 7, contarDoZero = false }: { dias?: number; contarDoZero?: boolean }) {
   const { vendas, custosPorPlaca } = useInventory();
   const resumo = useMemo(
     () => resumoUltimosDias(vendas, custosPorPlaca, dias),
@@ -30,43 +31,52 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
   if (!resumo) return null;
 
   return (
-    <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--border-soft)] px-5 py-3">
-        <Calendar className="h-4 w-4 text-[var(--text-muted)]" />
-        <h3 className="text-sm font-semibold text-[var(--text-strong)]">Últimos {dias} dias</h3>
-        <span className="text-xs text-[var(--text-muted)]">
-          — {fmtDataCurta(resumo.inicio)} a {fmtDataCurta(resumo.fim)}
-        </span>
+    <section aria-labelledby="h-ultimos" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2.5 gap-y-1 px-5 pt-4">
+        <h2 id="h-ultimos" className="text-secao font-bold text-[var(--text-strong)]">
+          Últimos {dias} dias{" "}
+          <span className="text-apoio font-normal text-[var(--text-muted)]">
+            {fmtDataCurta(resumo.inicio)} a {fmtDataCurta(resumo.fim)}
+          </span>
+        </h2>
         {resumo.vsAnterior && (
-          <span className="ml-auto text-[11px] text-[var(--text-muted)]">vs. {dias} dias anteriores</span>
+          <span className="text-apoio text-[var(--text-muted)]">vs. os {dias} dias anteriores</span>
         )}
       </header>
 
-      <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-4 max-lg:grid-cols-2 max-[480px]:grid-cols-1 [&>div]:px-5 [&>div]:py-4 [&>div+div]:border-l [&>div+div]:border-line max-lg:[&>div:nth-child(3)]:border-l-0 max-lg:[&>div:nth-child(n+3)]:border-t max-[480px]:[&>div+div]:border-l-0 max-[480px]:[&>div+div]:border-t">
         <Kpi
           label="Vendas"
-          valor={formatInt(resumo.qt)}
+          valor={resumo.qt}
+          formatar={formatInt}
+          contarDoZero={contarDoZero}
           deltaAbs={resumo.vsAnterior?.qt.abs ?? null}
           deltaPct={resumo.vsAnterior?.qt.pct ?? null}
-          formatDelta={(v) => `${v >= 0 ? "+" : ""}${v}`}
+          formatDelta={(v) => comSinal(v, formatInt)}
         />
         <Kpi
           label="Faturamento"
-          valor={formatBRL(resumo.faturamento)}
+          valor={resumo.faturamento}
+          formatar={formatBRL}
+          contarDoZero={contarDoZero}
           deltaAbs={resumo.vsAnterior?.faturamento.abs ?? null}
           deltaPct={resumo.vsAnterior?.faturamento.pct ?? null}
-          formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatBRL(v)}`}
+          formatDelta={(v) => comSinal(v, formatBRL)}
         />
         <Kpi
           label="Margem NBS"
-          valor={formatBRL(resumo.margem)}
+          valor={resumo.margem}
+          formatar={formatBRL}
+          contarDoZero={contarDoZero}
           deltaAbs={resumo.vsAnterior?.margem.abs ?? null}
           deltaPct={resumo.vsAnterior?.margem.pct ?? null}
-          formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatBRL(v)}`}
+          formatDelta={(v) => comSinal(v, formatBRL)}
         />
         <Kpi
           label="Ticket médio"
-          valor={formatBRL(resumo.ticketMedio)}
+          valor={resumo.ticketMedio}
+          formatar={formatBRL}
+          contarDoZero={contarDoZero}
           sub={`Margem ${formatDecimal(resumo.margemPct, 2)}%`}
           deltaAbs={null}
           deltaPct={null}
@@ -80,41 +90,39 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
 function Kpi({
   label,
   valor,
+  formatar,
+  contarDoZero,
   sub,
   deltaAbs,
   deltaPct,
   formatDelta,
 }: {
   label: string;
-  valor: string;
+  valor: number;
+  formatar: (n: number) => string;
+  contarDoZero: boolean;
   sub?: string;
   deltaAbs: number | null;
   deltaPct: number | null;
   formatDelta: (v: number) => string;
 }) {
   const ehZero = deltaAbs != null && Math.abs(deltaAbs) < 0.005;
-  const ehBom = deltaAbs != null && !ehZero && deltaAbs > 0;
-  const tom = deltaAbs == null
-    ? "text-[var(--text-muted)]"
-    : ehZero
-      ? "text-[var(--text-muted)]"
-      : ehBom
-        ? "text-emerald-700 dark:text-emerald-400"
-        : "text-red-700 dark:text-red-400";
-  const Icon = deltaAbs == null || ehZero ? Minus : ehBom ? ArrowUpRight : ArrowDownRight;
 
   return (
-    <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
-      <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--text-strong)]">{valor}</p>
-      {sub && <p className="text-[11px] tabular-nums text-[var(--text-muted)]">{sub}</p>}
+    <div>
+      <p className="text-[12.5px] font-semibold text-[var(--text-muted)]">{label}</p>
+      <p className="mt-0.5 text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-[var(--text-strong)]">
+        <NumeroRolando valor={valor} formatar={formatar} contarDoZero={contarDoZero} />
+      </p>
+      {sub && <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">{sub}</p>}
       {deltaAbs != null && !ehZero && (
-        <p className={cn("mt-1 inline-flex items-center gap-1 text-xs tabular-nums font-medium", tom)}>
-          <Icon className="h-3 w-3" />
-          {formatDelta(deltaAbs)}
-          {deltaPct != null && Math.abs(deltaPct) >= 0.1 && (
-            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{formatDecimal(deltaPct, 1)}%)</span>
-          )}
+        <p className="mt-0.5 text-[12.5px]">
+          <Variacao delta={deltaAbs}>
+            {formatDelta(deltaAbs)}
+            {deltaPct != null && Math.abs(deltaPct) >= 0.1 && (
+              <span className="font-medium opacity-80">({deltaPct >= 0 ? "+" : "−"}{formatDecimal(Math.abs(deltaPct), 1)}%)</span>
+            )}
+          </Variacao>
         </p>
       )}
     </div>

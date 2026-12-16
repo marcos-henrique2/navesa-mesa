@@ -14,7 +14,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, ChevronRight, ArrowRight, Repeat } from "lucide-react";
+import { ArrowRightLeft, ArrowRight } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { useCautelares } from "@/lib/inventory/cautelar";
@@ -24,7 +24,10 @@ import {
   type MotivoRepasse,
 } from "@/lib/analytics/carros-pra-repassar";
 import { cn, formatBRL } from "@/lib/utils";
-import { MarcarRepasseModal } from "../repasses/MarcarRepasseModal";
+import { Botao } from "@/components/ui/Botao";
+import { Placa } from "@/components/ui/Placa";
+import { StatusChip } from "@/components/ui/StatusChip";
+import { MarcarRepasseModal } from "@/components/repasses/MarcarRepasseModal";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 
 // Sincroniza com `usePersistedState`: prefixo "navesa-mesa:filtros:" + sessionStorage
@@ -64,89 +67,83 @@ export function RepassesWidget() {
   }
 
   return (
-    <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--border-soft)] px-5 py-3">
-        <ArrowRightLeft className="h-4 w-4 text-[var(--text-muted)]" />
-        <h3 className="text-sm font-semibold text-[var(--text-strong)]">
+    <section aria-labelledby="h-repasse" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+      <header className="flex flex-wrap items-center gap-2 px-5 py-3.5">
+        <ArrowRightLeft className="size-4 text-[var(--text-muted)]" aria-hidden="true" />
+        <h2 id="h-repasse" className="text-secao font-bold text-[var(--text-strong)]">
           Carros pra repasse
-        </h3>
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-          {resumo.total}
-        </span>
+        </h2>
+        <StatusChip tom="aviso">{resumo.total}</StatusChip>
         {resumo.criticos > 0 && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300">
+          <StatusChip tom="erro">
             {resumo.criticos} crítico{resumo.criticos === 1 ? "" : "s"} (bate 3)
-          </span>
+          </StatusChip>
         )}
-        <span className="ml-auto text-[11px] tabular-nums text-[var(--text-muted)]">
-          Capital travado: <span className="font-semibold text-[var(--text-strong)]">{formatBRL(resumo.capitalTotal)}</span>
+        <span className="ml-auto text-apoio tabular-nums text-[var(--text-muted)]">
+          Capital travado: <b className="font-bold text-[var(--text-strong)]">{formatBRL(resumo.capitalTotal)}</b>
         </span>
       </header>
 
-      <ul className="divide-y divide-[var(--border-soft)]">
+      <ul>
         {resumo.topN.map((c) => {
-          const cor = c.score >= 85
-            ? "bg-red-200 text-red-900 dark:bg-red-950/60 dark:text-red-200"
-            : c.score >= 75
-              ? "bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300"
-              : "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300";
+          const cor = c.score >= 75 ? "bg-negbg text-neg" : "bg-warnbg text-warn";
           const top2Motivos = c.motivos.slice(0, 2);
           return (
-            <li key={c.chassi}>
-              <div className="flex items-center gap-3 px-5 py-3 transition hover:bg-[var(--bg-muted)]">
+            <li
+              key={c.chassi}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3.5 border-t border-line px-5 py-2.5 max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-x-3 max-md:gap-y-2"
+            >
+              <span
+                className={cn("grid h-7 w-[38px] place-items-center rounded-[7px] text-[13px] font-extrabold tabular-nums", cor)}
+                title={`Score ${c.score}`}
+              >
+                {c.score}
+              </span>
+              <div className="min-w-0">
                 <button
                   type="button"
                   onClick={() => router.push(`/veiculos/${c.chassi}`)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  className="max-w-full truncate text-left text-corpo font-semibold text-[var(--text-strong)] hover:text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
                   title="Ver detalhe do veículo"
                 >
-                  <span className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-bold tabular-nums", cor)}>
-                    {c.score}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-[var(--text-strong)]">
-                      {c.marca && <span className="text-[var(--text-muted)]">{c.marca}</span>} {c.modelo}{" "}
-                      <span className="font-mono text-xs text-[var(--text-muted)]">· {c.placa}</span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                      {top2Motivos.map((m, i) => (
-                        <span key={i}>
-                          {labelMotivo(m)}
-                          {i < top2Motivos.length - 1 ? " · " : ""}
-                        </span>
-                      ))}
-                    </p>
-                  </div>
-                  <span className="hidden text-right text-xs tabular-nums text-[var(--text-muted)] sm:block">
-                    {formatBRL(c.capitalTravado)}
-                  </span>
+                  {c.modelo}
                 </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const v = veiculosPorChassi.get(c.chassi);
-                    if (v) setVeiculoSubindo(v);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md bg-[var(--brand-700)] px-2 py-1 text-[11px] font-medium text-white hover:bg-[var(--brand-800)]"
-                  title="Marcar pra subir pra repasse"
-                >
-                  <Repeat className="h-3 w-3" /> Marcar pra subir
-                </button>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-subtle)]" />
+                <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--text-muted)]">
+                  {[
+                    c.marca ? <span key="m">{c.marca}</span> : null,
+                    c.placa ? <Placa key="p" placa={c.placa} /> : null,
+                    top2Motivos.length > 0 ? <span key="mo">{top2Motivos.map(labelMotivo).join(" · ")}</span> : null,
+                  ]
+                    .filter((x) => x != null)
+                    .flatMap((x, i) => (i === 0 ? [x] : [<span key={`s${i}`} aria-hidden="true">·</span>, x]))}
+                </p>
               </div>
+              <span className="text-right text-apoio tabular-nums text-[var(--text-muted)] max-md:hidden">
+                {formatBRL(c.capitalTravado)}
+              </span>
+              <Botao
+                tamanho="sm"
+                className="max-md:col-start-2 max-md:justify-self-start"
+                onClick={() => {
+                  const v = veiculosPorChassi.get(c.chassi);
+                  if (v) setVeiculoSubindo(v);
+                }}
+                title="Marcar pra subir pra repasse"
+              >
+                Marcar pra subir
+              </Botao>
             </li>
           );
         })}
       </ul>
 
-      <footer className="border-t border-[var(--border-soft)] px-5 py-2.5">
+      <footer className="border-t border-line px-3.5 py-1.5">
         <button
           type="button"
           onClick={navegarParaEstoqueFiltrado}
-          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]"
+          className="inline-flex min-h-7 items-center gap-1 text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
         >
-          Ver todos no estoque <ArrowRight className="h-3 w-3" />
+          Ver todos no estoque <ArrowRight className="size-[13px]" aria-hidden="true" />
         </button>
       </footer>
 

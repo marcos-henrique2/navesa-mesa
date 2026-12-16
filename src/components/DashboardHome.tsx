@@ -1,11 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Car, TrendingUp, ArrowRight, RefreshCw } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { classificarPatio, type StatusVeiculo } from "@/lib/inventory/status";
+import { aplicarFiltrosDrillDown } from "@/lib/navigation/drill-down";
+import { composicaoEstoque, contarFaixasDias } from "@/lib/visao/visao-geral";
+import { usePrimeiraVisita } from "@/lib/hooks/useNumeroRolando";
 import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
+import { Kpi } from "@/components/ui/Kpi";
+import { botaoClasses } from "@/components/ui/Botao";
+import { NumeroRolando } from "@/components/ui/NumeroRolando";
+import { ComposicaoEstoque } from "@/components/visao/ComposicaoEstoque";
+import { GraficoColunas, LinhaDica } from "@/components/visao/GraficoColunas";
+import estilos from "@/components/visao/visao.module.css";
 import { PageHeader } from "./AppShell";
 import { AlertasOperacionais } from "./AlertasOperacionais";
 import { ComparativoMesAnterior } from "./ComparativoMesAnterior";
@@ -49,59 +60,84 @@ export function DashboardHome() {
 
   const semDados = isHydrated && veiculos.length === 0 && vendas.length === 0;
 
+  // Repaginada: entrada, números contando e gráficos crescendo só na 1ª visita da sessão.
+  const animar = usePrimeiraVisita("visao");
+  const faixas = useMemo(() => contarFaixasDias(veiculos), [veiculos]);
+  const composicao = useMemo(() => composicaoEstoque(veiculos), [veiculos]);
+  const maxFaixa = Math.max(1, ...faixas.map((f) => f.qt));
+  const router = useRouter();
+
+  const dataNbs = meta?.data_geracao ?? null;
+  const rolar = (valor: number) => <NumeroRolando valor={valor} formatar={formatBRL} contarDoZero={animar} />;
+
   return (
     <>
       <PageHeader
         title="Visão geral"
         subtitle="Resumo do estoque, vendas e atalhos para análises detalhadas"
+        action={
+          dataNbs ? (
+            <p className="flex items-center gap-[7px] text-apoio text-[var(--text-muted)]">
+              <span className="size-[7px] shrink-0 rounded-full bg-pos" aria-hidden="true" />
+              Todas as lojas, dados do NBS de{" "}
+              {dataNbs.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+            </p>
+          ) : undefined
+        }
       />
 
-      <div className="mx-auto max-w-7xl px-6 py-8">
+      <div className="mx-auto max-w-7xl px-6 py-8 max-md:px-4">
         {semDados ? (
           <EmptyState />
         ) : (
-          <div className="space-y-6">
+          <div className="flex flex-col gap-4">
             {/* Alertas operacionais — no topo, sempre que houver algo */}
-            <AlertasOperacionais />
+            <Bloco animar={animar} atraso={0}>
+              <AlertasOperacionais />
+            </Bloco>
 
             {/* Resumo dos últimos 7 dias */}
-            <UltimosDiasCard dias={7} />
+            <Bloco animar={animar} atraso={35}>
+              <UltimosDiasCard dias={7} contarDoZero={animar} />
+            </Bloco>
 
             {/* Top 5 carros pra repasse — porta de entrada principal do fluxo */}
-            <RepassesWidget />
+            <Bloco animar={animar} atraso={60}>
+              <RepassesWidget />
+            </Bloco>
 
-            {/* Hero KPIs — Estoque */}
+            {/* Estoque: 4 números + composição + dias em estoque */}
             {isHydrated && veiculos.length > 0 && (
-              <section>
-                <SectionHeader title="Estoque atual (custo de fábrica)" link={{ href: "/veiculos", label: "Ver estoque completo" }} />
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                  <BigKpi
-                    accent="emerald"
-                    label="Disponível pra venda"
-                    value={formatBRL(status.disponivel.valor)}
-                    sublabel={`${formatInt(status.disponivel.qt)} carros · venda ${formatBRL(status.disponivel.venda)}`}
+              <Bloco animar={animar} atraso={80} as="section" aria-labelledby="h-estoque">
+                <SectionHeader id="h-estoque" title="Estoque atual (custo de fábrica)" link={{ href: "/veiculos", label: "Ver estoque completo" }} />
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <Kpi
+                    tom="pos"
+                    rotulo="Disponível pra venda"
+                    valor={rolar(status.disponivel.valor)}
+                    apoio={`${formatInt(status.disponivel.qt)} carros · venda ${formatBRL(status.disponivel.venda)}`}
                   />
-                  <BigKpi
-                    accent="amber"
-                    label="Em preparação"
-                    value={formatBRL(status.preparacao.valor)}
-                    sublabel={`${formatInt(status.preparacao.qt)} carros · venda ${formatBRL(status.preparacao.venda)}`}
+                  <Kpi
+                    tom="warn"
+                    rotulo="Em preparação"
+                    valor={rolar(status.preparacao.valor)}
+                    apoio={`${formatInt(status.preparacao.qt)} carros · venda ${formatBRL(status.preparacao.venda)}`}
                   />
-                  <BigKpi
-                    accent="slate"
-                    label="Em trânsito"
-                    value={formatBRL(status.transito.valor)}
-                    sublabel={`${formatInt(status.transito.qt)} carros · venda ${formatBRL(status.transito.venda)}`}
+                  <Kpi
+                    tom="neutro"
+                    rotulo="Em trânsito"
+                    valor={rolar(status.transito.valor)}
+                    apoio={`${formatInt(status.transito.qt)} carros · venda ${formatBRL(status.transito.venda)}`}
                   />
-                  <BigKpi
-                    accent="brand"
-                    label="Total (custo travado)"
-                    value={formatBRL(totalRs)}
-                    sublabel={`${formatInt(totalQt)} carros em ${formatInt(meta?.total_lojas ?? 0)} lojas`}
+                  <Kpi
+                    tom="acc"
+                    rotulo="Total (custo travado)"
+                    valor={rolar(totalRs)}
+                    apoio={`${formatInt(totalQt)} carros em ${formatInt(meta?.total_lojas ?? 0)} lojas`}
                   />
                 </div>
                 {outrosQt > 0 && (
-                  <p className="mt-3 text-xs text-[var(--text-muted)]">
+                  <p className="mt-3 text-[12.5px] text-[var(--text-muted)]">
                     {status.bloqueado.qt > 0 && <>+ {formatInt(status.bloqueado.qt)} bloqueado{status.bloqueado.qt === 1 ? "" : "s"} · </>}
                     {status.oficina.qt > 0 && <>{formatInt(status.oficina.qt)} em oficina externa · </>}
                     {status.documentacao.qt > 0 && <>{formatInt(status.documentacao.qt)} com pendência de documentação · </>}
@@ -109,36 +145,73 @@ export function DashboardHome() {
                     {formatBRL(outrosRs)} parados
                   </p>
                 )}
-              </section>
+                <div className="mt-3.5 grid gap-7 rounded-superficie border border-line bg-[var(--bg-surface)] p-5 lg:grid-cols-2">
+                  <div>
+                    <RotuloGrafico titulo="Composição do estoque" apoio="clique para ver no Estoque" />
+                    <ComposicaoEstoque segmentos={composicao} revelar={animar} />
+                  </div>
+                  <div>
+                    <RotuloGrafico titulo="Dias em estoque" apoio="clique numa faixa para ver os carros" />
+                    <GraficoColunas
+                      rotulo="Dias em estoque por faixa"
+                      altura={120}
+                      crescer={animar}
+                      colunas={faixas.map((f) => {
+                        const quente = f.id === "90+";
+                        return {
+                          chave: f.id,
+                          proporcao: f.qt / maxFaixa,
+                          rotuloValor: formatInt(f.qt),
+                          rotuloEixo: f.rotulo,
+                          cor: quente ? "var(--warnbar)" : "var(--accfill)",
+                          corValor: quente ? "var(--warn)" : undefined,
+                          ariaLabel: `${f.rotulo} dias: ${formatInt(f.qt)} carros. Ver no Estoque`,
+                          dica: (
+                            <>
+                              <b>{f.rotulo} dias</b>
+                              <LinhaDica rotulo="Carros" valor={formatInt(f.qt)} />
+                              <LinhaDica rotulo="Custo de fábrica" valor={formatBRL(f.custo)} />
+                              <em>Clique para ver no Estoque</em>
+                            </>
+                          ),
+                          onClick: () => router.push(aplicarFiltrosDrillDown("/veiculos", f.filtros)),
+                        };
+                      })}
+                    />
+                  </div>
+                </div>
+              </Bloco>
             )}
 
-            {/* Comparativo mês atual vs anterior — bate olho e vê se está melhorando */}
+            {/* Comparativo mês atual vs anterior + vendas por mês */}
             {isHydrated && vendas.length > 0 && (
-              <ComparativoMesAnterior />
+              <Bloco animar={animar} atraso={80}>
+                <ComparativoMesAnterior crescer={animar} />
+              </Bloco>
             )}
 
             {/* Vendas */}
             {isHydrated && vendas.length > 0 && (
-              <section>
-                <SectionHeader title="Vendas no período" link={{ href: "/vendas", label: "Ver análise completa" }} />
-                <div className="grid gap-4 md:grid-cols-3">
-                  <BigKpi
-                    accent="brand"
-                    label="Faturamento"
-                    value={formatBRL(vendasValor)}
-                    sublabel={`${formatInt(vendas.length)} vendas registradas`}
+              <Bloco animar={animar} atraso={80} as="section" aria-labelledby="h-vendas">
+                <SectionHeader id="h-vendas" title="Vendas no período" link={{ href: "/vendas", label: "Ver análise completa" }} />
+                <div className="grid gap-3.5 md:grid-cols-3">
+                  <Kpi
+                    tom="acc"
+                    rotulo="Faturamento"
+                    valor={rolar(vendasValor)}
+                    apoio={`${formatInt(vendas.length)} vendas registradas`}
                   />
-                  <BigKpi
-                    accent="slate"
-                    label="Custo total"
-                    value={formatBRL(vendasCusto)}
-                    sublabel="aquisição + floor plan + despesas"
+                  <Kpi
+                    tom="neutro"
+                    rotulo="Custo total"
+                    valor={rolar(vendasCusto)}
+                    apoio="aquisição + floor plan + despesas"
                   />
-                  <BigKpi
-                    accent={vendasMargem >= 0 ? "emerald" : "red"}
-                    label={vendasTemOficial ? "Margem NBS" : "Margem NBS (estimada)"}
-                    value={formatBRL(vendasMargem)}
-                    sublabel={(() => {
+                  <Kpi
+                    tom={vendasMargem >= 0 ? "pos" : "neg"}
+                    rotulo={vendasTemOficial ? "Margem NBS" : "Margem NBS (estimada)"}
+                    valor={rolar(vendasMargem)}
+                    apoio={(() => {
                       const pct = vendasValor > 0 ? formatDecimal(((vendasMargem / vendasValor) * 100), 2) : "—";
                       const cobertura = aggVendas.cobertura;
                       // Só mostra cobertura quando há custos oficiais
@@ -150,35 +223,30 @@ export function DashboardHome() {
                   />
                 </div>
                 {vendasMeta?.periodo_inicio && vendasMeta?.periodo_fim && (
-                  <p className="mt-3 text-xs text-[var(--text-muted)]">
-                    Período: <strong>{new Date(vendasMeta.periodo_inicio).toLocaleDateString("pt-BR")}</strong> → <strong>{new Date(vendasMeta.periodo_fim).toLocaleDateString("pt-BR")}</strong>
+                  <p className="mt-3 text-[12.5px] text-[var(--text-muted)]">
+                    Período: <strong className="text-[var(--text-strong)]">{new Date(vendasMeta.periodo_inicio).toLocaleDateString("pt-BR")}</strong> →{" "}
+                    <strong className="text-[var(--text-strong)]">{new Date(vendasMeta.periodo_fim).toLocaleDateString("pt-BR")}</strong>
                   </p>
                 )}
-              </section>
+              </Bloco>
             )}
 
-            {/* Heatmap por loja — visão consolidada de saúde operacional */}
-            {isHydrated && veiculos.length > 0 && (
-              <section>
-                <HeatmapLojas />
-              </section>
-            )}
-
-            {/* Participação de vendas por loja — quem está vendendo mais no período */}
-            {isHydrated && vendas.length > 0 && (
-              <section>
-                <ParticipacaoLojas />
-              </section>
+            {/* Por loja: mapa de calor (estoque) + participação nas vendas, lado a lado */}
+            {isHydrated && (veiculos.length > 0 || vendas.length > 0) && (
+              <Bloco animar={animar} atraso={80} className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                {veiculos.length > 0 && <HeatmapLojas />}
+                {vendas.length > 0 && <ParticipacaoLojas crescer={animar} />}
+              </Bloco>
             )}
 
             {/* Atalhos */}
-            <section>
-              <SectionHeader title="Atalhos" />
+            <Bloco animar={animar} atraso={80} as="section" aria-labelledby="h-atalhos">
+              <SectionHeader id="h-atalhos" title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
-                <QuickCard href="/veiculos" icon={<Car className="h-5 w-5" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Dias em estoque, Margem NBS e ranking"} />
+                <QuickCard href="/veiculos" icon={<Car aria-hidden="true" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
+                <QuickCard href="/vendas" icon={<TrendingUp aria-hidden="true" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Dias em estoque, Margem NBS e ranking"} />
               </div>
-            </section>
+            </Bloco>
           </div>
         )}
       </div>
@@ -186,56 +254,73 @@ export function DashboardHome() {
   );
 }
 
-function SectionHeader({ title, link }: { title: string; link?: { href: string; label: string } }) {
+/**
+ * Bloco da pilha: aplica a entrada coreografada (fade + 6 px, defasagem `atraso`) só quando
+ * `animar` (1ª visita da sessão). Sem conteúdo (filho devolveu null), some via `:empty`.
+ */
+function Bloco({
+  animar,
+  atraso,
+  as: Tag = "div",
+  className,
+  children,
+  ...rest
+}: {
+  animar: boolean;
+  atraso: number;
+  as?: "div" | "section";
+  className?: string;
+  children: ReactNode;
+  "aria-labelledby"?: string;
+}) {
   return (
-    <div className="mb-3 flex items-end justify-between">
-      <h2 className="text-base font-semibold text-[var(--text-strong)]">{title}</h2>
+    <Tag
+      className={cn(estilos.bloco, animar && estilos.entra, className)}
+      style={animar ? ({ "--d": `${atraso}ms` } as CSSProperties) : undefined}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+function SectionHeader({ id, title, link }: { id?: string; title: string; link?: { href: string; label: string } }) {
+  return (
+    <div className="mt-1.5 mb-2.5 flex items-center justify-between gap-2.5">
+      <h2 id={id} className="text-[0.9375rem] font-bold text-[var(--text-strong)]">{title}</h2>
       {link && (
-        <Link href={link.href} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]">
-          {link.label} <ArrowRight className="h-3 w-3" aria-hidden="true" />
+        <Link href={link.href} className="inline-flex min-h-7 items-center gap-1 text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc">
+          {link.label} <ArrowRight className="size-[13px]" aria-hidden="true" />
         </Link>
       )}
     </div>
   );
 }
 
-type Accent = "brand" | "emerald" | "amber" | "red" | "slate";
-
-// Gradiente termina em bg-surface (em light = branco; em dark = surface escuro).
-// Cores semânticas (emerald/amber/red) mantêm os tons -50 do Tailwind como overlay
-// — chama atenção em light, e em dark fica como um tint sutil no surface.
-const ACCENT_STYLES: Record<Accent, { ring: string; valueText: string; label: string }> = {
-  brand:   { ring: "from-[var(--brand-50)] to-[var(--bg-surface)] dark:from-[var(--brand-900)]/40", valueText: "text-[var(--text-strong)]", label: "text-[var(--brand-700)] dark:text-[var(--brand-300)]" },
-  emerald: { ring: "from-emerald-50 to-[var(--bg-surface)] dark:from-emerald-950/40",                valueText: "text-emerald-700 dark:text-emerald-400", label: "text-emerald-700 dark:text-emerald-400" },
-  amber:   { ring: "from-amber-50 to-[var(--bg-surface)] dark:from-amber-950/40",                    valueText: "text-amber-700 dark:text-amber-400", label: "text-amber-700 dark:text-amber-400" },
-  red:     { ring: "from-red-50 to-[var(--bg-surface)] dark:from-red-950/40",                        valueText: "text-red-700 dark:text-red-400", label: "text-red-700 dark:text-red-400" },
-  slate:   { ring: "from-slate-100 to-[var(--bg-surface)] dark:from-slate-800/40",                   valueText: "text-[var(--text-strong)]", label: "text-[var(--text-body)]" },
-};
-
-function BigKpi({ label, value, sublabel, accent }: { label: string; value: string; sublabel: string; accent: Accent }) {
-  const a = ACCENT_STYLES[accent];
+function RotuloGrafico({ titulo, apoio }: { titulo: string; apoio: string }) {
   return (
-    <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-5 shadow-[var(--shadow-sm)]", a.ring)}>
-      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", a.label)}>{label}</p>
-      <p className={cn("mt-2 text-3xl font-bold tabular-nums tracking-tight", a.valueText)}>{value}</p>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">{sublabel}</p>
-    </div>
+    <p className="mb-2 flex flex-wrap justify-between gap-2 text-apoio">
+      <span className="font-semibold text-[var(--text-strong)]">{titulo}</span>
+      <span className="text-[var(--text-muted)]">{apoio}</span>
+    </p>
   );
 }
 
-function QuickCard({ href, icon, title, desc }: { href: string; icon: React.ReactNode; title: string; desc: string }) {
+function QuickCard({ href, icon, title, desc }: { href: string; icon: ReactNode; title: string; desc: string }) {
   return (
     <Link
       href={href}
-      className="group flex flex-col rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-sm)] transition hover:border-[var(--brand-300)] hover:shadow-[var(--shadow-md)]"
+      className="flex items-center gap-3.5 rounded-superficie border border-line bg-[var(--bg-surface)] px-[18px] py-4 text-inherit no-underline transition-colors duration-150 ease-out hover:border-line2 focus-visible:outline-2 focus-visible:outline-acc"
     >
-      <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--brand-50)] text-[var(--brand-700)] group-hover:bg-[var(--brand-100)] dark:bg-[var(--brand-900)]/40 dark:text-[var(--brand-300)] dark:group-hover:bg-[var(--brand-900)]/60">
+      <span className="grid size-[42px] shrink-0 place-items-center rounded-[11px] bg-accbg text-acc [&_svg]:size-5" aria-hidden="true">
         {icon}
-      </div>
-      <h3 className="text-sm font-semibold text-[var(--text-strong)]">{title}</h3>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">{desc}</p>
-      <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] opacity-0 transition group-hover:opacity-100 dark:text-[var(--brand-300)]">
-        Abrir <ArrowRight className="h-3 w-3" />
+      </span>
+      <span className="min-w-0">
+        <b className="block text-[0.9375rem] font-bold text-[var(--text-strong)]">{title}</b>
+        <span className="text-apoio text-[var(--text-muted)]">{desc}</span>
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-1 text-apoio font-semibold text-acc">
+        Abrir <ArrowRight className="size-[13px]" aria-hidden="true" />
       </span>
     </Link>
   );
@@ -243,8 +328,8 @@ function QuickCard({ href, icon, title, desc }: { href: string; icon: React.Reac
 
 function EmptyState() {
   return (
-    <div className="mx-auto max-w-2xl rounded-2xl border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center shadow-[var(--shadow-sm)]">
-      <div className="mx-auto mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--brand-100)] to-[var(--brand-50)] text-[var(--brand-700)] dark:from-[var(--brand-800)]/60 dark:to-[var(--brand-900)]/40 dark:text-[var(--brand-300)]">
+    <div className="mx-auto max-w-2xl rounded-superficie border border-dashed border-line2 bg-[var(--bg-surface)] p-12 text-center">
+      <div className="mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-superficie bg-accbg text-acc">
         <RefreshCw className="h-6 w-6" aria-hidden="true" />
       </div>
       <h2 className="text-xl font-bold text-[var(--text-strong)]">Ainda sem dados do NBS</h2>
@@ -252,7 +337,7 @@ function EmptyState() {
         Estoque e vendas chegam sozinhos pelo sync com o NBS, a cada 2h. Se nada aparecer depois disso,
         confira o status do sync em Configurações.
       </p>
-      <Link href="/configuracoes" className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[var(--brand-800)]">
+      <Link href="/configuracoes" className={cn(botaoClasses({ variante: "primario" }), "mt-6")}>
         Abrir Configurações
       </Link>
     </div>
