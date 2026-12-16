@@ -511,7 +511,7 @@ function CardProximo({
       {falhaCopia && (
         <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
           Não consegui copiar {ROTULO_CAMPO[falhaCopia.campo]}. Selecione e use Ctrl+C:
-          <textarea readOnly value={falhaCopia.texto} onFocus={(e) => e.currentTarget.select()} rows={falhaCopia.campo === 4 ? 6 : 1} className="mt-1 w-full rounded border border-[var(--border-base)] bg-[var(--bg-surface)] p-1 font-mono text-xs text-[var(--text-strong)]" />
+          <textarea aria-label={`Texto de ${ROTULO_CAMPO[falhaCopia.campo]} para copiar`} readOnly value={falhaCopia.texto} onFocus={(e) => e.currentTarget.select()} rows={falhaCopia.campo === 4 ? 6 : 1} className="mt-1 w-full rounded border border-[var(--border-base)] bg-[var(--bg-surface)] p-1 font-mono text-xs text-[var(--text-strong)]" />
         </div>
       )}
 

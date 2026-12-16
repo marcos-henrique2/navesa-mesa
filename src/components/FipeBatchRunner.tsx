@@ -230,8 +230,9 @@ export function FipeBatchRunner() {
               onClick={limpar}
               className="inline-flex items-center gap-1 rounded-lg p-1.5 text-xs text-[var(--text-subtle)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
               title="Limpar cache"
+              aria-label="Limpar cache da FIPE"
             >
-              <X className="h-3 w-3" />
+              <X className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>
         </div>

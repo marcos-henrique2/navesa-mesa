@@ -193,6 +193,7 @@ function ToggleLinha({
         type="button"
         role="switch"
         aria-checked={ativo}
+        aria-label={titulo}
         onClick={onChange}
         className={cn(
           "relative h-6 w-11 shrink-0 rounded-full transition-colors",

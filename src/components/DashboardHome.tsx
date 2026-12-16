@@ -192,7 +192,7 @@ function SectionHeader({ title, link }: { title: string; link?: { href: string; 
       <h2 className="text-base font-semibold text-[var(--text-strong)]">{title}</h2>
       {link && (
         <Link href={link.href} className="inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]">
-          {link.label} <ArrowRight className="h-3 w-3" />
+          {link.label} <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>
       )}
     </div>

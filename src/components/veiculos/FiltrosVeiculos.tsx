@@ -209,12 +209,13 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
         </button>
 
         <div className="relative ml-auto">
-          <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" />
+          <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" aria-hidden="true" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Placa, chassi, modelo, marca…"
-            className="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm"
+            aria-label="Buscar no estoque por placa, chassi, modelo ou marca"
+            className="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
       </div>

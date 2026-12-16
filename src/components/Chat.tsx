@@ -311,7 +311,7 @@ export function Chat() {
       </div>
 
       {/* Mensagens */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
+      <div ref={scrollRef} role="log" aria-live="polite" aria-label="Conversa" className="flex-1 overflow-y-auto bg-[var(--bg-app)] px-4 py-6">
         {messages.length === 0 ? (
           <EmptyState onPick={(q) => send(q)} disabled={!podeEnviar} usaCerebro={usaCerebro} />
         ) : (
@@ -347,6 +347,7 @@ export function Chat() {
       >
         <div className="mx-auto flex max-w-3xl items-end gap-2">
           <textarea
+            aria-label="Pergunta"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -364,7 +365,7 @@ export function Chat() {
                 : "Suba os relatórios primeiro"
             }
             rows={1}
-            className="flex-1 resize-none rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm placeholder:text-[var(--text-subtle)] focus:border-[var(--brand-500)] focus:outline-none disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
+            className="flex-1 resize-none rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm placeholder:text-[var(--text-subtle)] focus:border-[var(--brand-500)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
           />
           <button
             type="submit"

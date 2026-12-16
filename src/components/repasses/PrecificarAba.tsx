@@ -482,7 +482,7 @@ export function PrecificarAba() {
             onChange={(e) => setTermo(e.target.value)}
             placeholder="ABC1D23 ou ABC-1234"
             autoComplete="off"
-            className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm uppercase text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm uppercase text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <button
@@ -782,7 +782,7 @@ function BlocoCusto({
             onChange={(e) => onGastoValor(e.target.value)}
             placeholder="1.500,00"
             inputMode="decimal"
-            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <div className="min-w-[160px] flex-1">
@@ -794,7 +794,7 @@ function BlocoCusto({
             value={gastoDescricao}
             onChange={(e) => onGastoDescricao(e.target.value)}
             placeholder="Ex.: pintura do para-choque"
-            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <button
@@ -1631,7 +1631,7 @@ function CampoPreco({
         onChange={(e) => onChange(e.target.value)}
         disabled={desabilitado}
         inputMode="decimal"
-        className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm tabular-nums text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
+        className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm tabular-nums text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
       />
       <p className="mt-1 text-[11px] text-[var(--text-muted)]">
         Sugerido: <span className="tabular-nums">{formatBRLCents(sugerido)}</span>
