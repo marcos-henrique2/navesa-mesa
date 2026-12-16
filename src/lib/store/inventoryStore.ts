@@ -22,10 +22,22 @@ import {
   type LojaInfo,
   type VendedorInfo,
 } from "@/lib/data/preparar-datasets";
+import { decidirAcaoSessao, type EventoAuth } from "./sessao-inventario";
 
 export type { LojaInfo, VendedorInfo };
 
 export type LoadingState = "loading" | "ready" | "error";
+
+export type UsuarioSessao = { id: string; email: string | null };
+
+const MSG_SEM_SESSAO = "Sessão não estabelecida. Recarregue a página.";
+
+/**
+ * Geração da carga em curso. Cada `load()` e cada logout avançam o contador; uma
+ * carga que termina depois disso (logout no meio, ou outra carga disparada) não
+ * grava nada — evita mostrar dados de uma sessão que já acabou.
+ */
+let geracaoCarga = 0;
 
 export type InventoryStoreState = {
   meta: SnapshotMeta | null;
@@ -44,9 +56,15 @@ export type InventoryStoreState = {
   isHydrated: boolean;
   loadingState: LoadingState;
   loadError: string | null;
+  /** Usuário da sessão atual (vem do onAuthStateChange — sem ida ao servidor de Auth). */
+  usuario: UsuarioSessao | null;
+  /** Usuário cuja carga está pronta ou em curso (dedup de SIGNED_IN repetido). */
+  usuarioCarregado: string | null;
 
   // Actions
   load: () => Promise<void>;
+  /** Reage a um evento do `onAuthStateChange` (carrega, limpa ou ignora). */
+  aoMudarSessao: (evento: EventoAuth, usuario: UsuarioSessao | null) => void;
   retry: () => void;
   setFromParse: (result: ParseResult) => Promise<void>;
   setVendasFromParse: (result: VendasParseResult) => Promise<MergeResultVendas["delta"]>; // Retorna o delta para fins de contabilidade
@@ -96,24 +114,63 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
   isHydrated: false,
   loadingState: "loading",
   loadError: null,
+  usuario: null,
+  usuarioCarregado: null,
 
   retry: () => {
     get().load();
   },
 
+  aoMudarSessao: (evento, usuario) => {
+    const acao = decidirAcaoSessao(evento, usuario?.id ?? null, get());
+    if (evento !== "SIGNED_OUT" && usuario) set({ usuario });
+    if (acao === "carregar" && usuario) {
+      // Marca já (síncrono): um 2º SIGNED_IN logo em seguida não dispara outra carga.
+      set({ usuarioCarregado: usuario.id });
+      void get().load();
+    } else if (acao === "sem-sessao") {
+      set({ usuario: null, usuarioCarregado: null, loadError: MSG_SEM_SESSAO, loadingState: "error" });
+    } else if (acao === "limpar") {
+      geracaoCarga++;
+      set({
+        usuario: null,
+        usuarioCarregado: null,
+        meta: null,
+        veiculos: [],
+        warnings: [],
+        vendedores: {},
+        vendasMeta: null,
+        vendas: [],
+        vendasWarnings: [],
+        custosMeta: null,
+        custosPorPlaca: {},
+        custosWarnings: [],
+        custosEstoqueMeta: null,
+        custosEstoqueWarnings: [],
+        isHydrated: false,
+        loadingState: "loading",
+        loadError: null,
+      });
+    }
+  },
+
   load: async () => {
+    const geracao = ++geracaoCarga;
+    const vigente = () => geracao === geracaoCarga;
     set({ loadingState: "loading", loadError: null });
     try {
-      // 1. Aguarda sessão Supabase estabelecida
+      // 1. Sessão Supabase estabelecida? getSession lê o cookie local (sem ida ao
+      // servidor de Auth): o proxy já validou o usuário neste request e o RLS
+      // valida o JWT em cada consulta. Sem sessão, o RLS devolveria listas vazias.
       const sb = getSupabase();
-      const { data: { user }, error: authErr } = await sb.auth.getUser();
-      if (authErr || !user) {
-        set({
-          loadError: authErr?.message ?? "Sessão não estabelecida. Recarregue a página.",
-          loadingState: "error",
-        });
+      const { data: { session }, error: authErr } = await sb.auth.getSession();
+      if (!vigente()) return;
+      if (authErr || !session) {
+        set({ loadError: authErr?.message ?? MSG_SEM_SESSAO, loadingState: "error" });
         return;
       }
+      const user = session.user;
+      set({ usuario: { id: user.id, email: user.email ?? null }, usuarioCarregado: user.id });
 
       // 2. Carga inicial
       // custos_estoque_detalhado (PDF de markup): só a contagem, pro status da
@@ -126,6 +183,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
         getMetaAtual(),
       ]);
 
+      if (!vigente()) return;
       let vendasDb = vendasInicial;
       let custosDb = custosInicial;
 
@@ -143,6 +201,8 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
           custosDb = custosRetry;
         }
       }
+
+      if (!vigente()) return;
 
       // Filtragem + montagem: função pura compartilhada com o cérebro (src/lib/data/preparar-datasets.ts)
       const ds = prepararDatasets(
@@ -177,6 +237,7 @@ export const useInventoryStore = create<InventoryStoreState>((set, get) => ({
         loadingState: "ready",
       });
     } catch (err) {
+      if (!vigente()) return;
       const msg = err instanceof Error ? err.message : String(err);
       set({ loadError: msg, loadingState: "error" });
     }
