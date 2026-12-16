@@ -20,6 +20,19 @@ test("filtrarBreadcrumb: fetch/xhr pro Supabase perde a query", () => {
   assert.equal(b?.data?.status_code, 200);
 });
 
+test("filtrarBreadcrumb: formato do Node (query em http.query) também é limpo", () => {
+  const b = filtrarBreadcrumb({
+    category: "http",
+    data: { url: "https://abc.supabase.co/rest/v1/veiculos", "http.query": "?placa=eq.ABC1D23", "http.fragment": "#x", status_code: 200 },
+  });
+  assert.equal(b?.data?.url, "https://abc.supabase.co/rest/v1/veiculos");
+  assert.equal(b?.data?.["http.query"], undefined);
+  assert.equal(b?.data?.["http.fragment"], undefined);
+  assert.equal(b?.data?.status_code, 200);
+  const outro = { category: "http", data: { url: "https://parallelum.com.br/fipe", "http.query": "?x=1" } };
+  assert.deepEqual(filtrarBreadcrumb(outro), outro);
+});
+
 test("filtrarBreadcrumb: console abaixo de warning sai; warning/error ficam", () => {
   assert.equal(filtrarBreadcrumb({ category: "console", level: "log", message: "x" }), null);
   assert.equal(filtrarBreadcrumb({ category: "console", level: "info", message: "x" }), null);
