@@ -296,8 +296,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         className={cn(
           "z-30 flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm print:hidden",
           novo
-            // Novo: presa no rodapé da tela (protótipo), sem animação de entrada.
-            ? "sticky bottom-3 rounded-superficie border border-line2 bg-[var(--bg-surface)] shadow-[var(--shadow-lg)]"
+            // Novo: presa no rodapé da tela (protótipo `.selbar`), entra subindo em 150 ms (plano 4a).
+            ? "sticky bottom-3 rounded-superficie border border-line2 bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] transition-[opacity,translate] duration-150 ease-out starting:translate-y-3 starting:opacity-0 motion-reduce:transition-none"
             : "sticky top-2 rounded-lg border-2 border-[var(--brand-500)] bg-[var(--brand-50)] shadow-md dark:bg-[var(--brand-900)]/30",
         )}
       >
