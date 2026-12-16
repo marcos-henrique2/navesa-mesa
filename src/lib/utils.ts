@@ -1,5 +1,19 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * tailwind-merge sem configuração acha que `text-corpo` (tamanho da escala da repaginada) é
+ * uma COR e apaga um dos dois em `cn("text-corpo", "text-white")`. Aqui ele aprende os
+ * tamanhos e os raios próprios do globals.css (@theme).
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    classGroups: {
+      "font-size": [{ text: ["rotulo", "apoio", "corpo", "secao", "titulo", "numero"] }],
+      rounded: [{ rounded: ["controle", "superficie"] }],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

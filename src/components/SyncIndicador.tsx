@@ -64,7 +64,7 @@ export function SyncIndicadorView({ indicador, compacto = false }: { indicador: 
   const detalhe = `Último sync do estoque com o NBS: ${formatarDiaHora(indicador.ultimo)}`;
   const icone = (
     <Icone
-      className={cn("h-3.5 w-3.5 shrink-0", atrasado ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400")}
+      className={cn("h-3.5 w-3.5 shrink-0", atrasado ? "text-warn" : "text-pos")}
       aria-hidden="true"
     />
   );
@@ -80,8 +80,8 @@ export function SyncIndicadorView({ indicador, compacto = false }: { indicador: 
   return (
     <p
       className={cn(
-        "flex items-center gap-1.5 text-[11px]",
-        atrasado ? "font-medium text-amber-700 dark:text-amber-300" : "text-[var(--text-muted)]",
+        "flex items-center gap-2 text-[12.5px]",
+        atrasado ? "font-semibold text-warn" : "text-[var(--text-muted)]",
       )}
       title={detalhe}
     >
