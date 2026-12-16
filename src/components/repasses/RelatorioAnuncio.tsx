@@ -11,7 +11,7 @@
  * automática e sem fluxo de aprovação (decisão do Marcos, fora do sistema).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -70,8 +70,8 @@ export function RelatorioAnuncio() {
   const [modelo, setModelo] = useState("");
   const [ano, setAno] = useState("");
 
-  function buscar() {
-    listCarrosEmAnuncio()
+  function buscar(): Promise<void> {
+    return listCarrosEmAnuncio()
       .then((r) => {
         setItens(r.itens);
         setSnapshots(r.snapshots);
@@ -87,13 +87,20 @@ export function RelatorioAnuncio() {
   }
 
   /** "Tentar de novo": volta ao "carregando" e busca de novo, sem recarregar a página. */
+  // Com dados na tela o retry roda por baixo (sem spinner), então o botão segue
+  // visível: a trava evita duas buscas concorrentes num clique duplo.
+  const tentandoRef = useRef(false);
   function carregar() {
+    if (tentandoRef.current) return;
+    tentandoRef.current = true;
     if (!temDadosAnteriores) setCarregando(true);
-    buscar();
+    void buscar().finally(() => {
+      tentandoRef.current = false;
+    });
   }
 
   useEffect(() => {
-    buscar();
+    void buscar();
   }, []);
 
   const filtrados = useMemo(() => {

@@ -609,11 +609,18 @@ export function RepassesLista() {
     }
   }
 
+  // Com dados na tela o retry roda por baixo (sem spinner), então o botão segue
+  // visível: a trava evita duas buscas concorrentes num clique duplo.
+  const tentandoRef = useRef(false);
   function tentarDeNovo() {
+    if (tentandoRef.current) return;
+    tentandoRef.current = true;
     // Com dados anteriores na tela, recarrega por baixo (nada some); sem eles,
     // volta ao "Carregando…" da primeira carga.
     if (!temDadosAnteriores) setCarregando(true);
-    void recarregar();
+    void recarregar().finally(() => {
+      tentandoRef.current = false;
+    });
   }
 
   const estado = estadoDaLista({
