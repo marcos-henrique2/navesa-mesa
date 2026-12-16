@@ -227,7 +227,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     { accessorKey: "patio", header: "Pátio", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>().trim()}</span> },
     {
       id: "custo_real",
-      header: "Custo de entrada",
+      header: () => (<span title="Custo de entrada (NF de entrada − Ganhos indiretos)"><span aria-hidden="true">Custo</span><span className="sr-only">Custo de entrada</span></span>),
       cell: ({ row }) => {
         const v = calcularCustoReal(row.original.valor_aquisicao, row.original.valoriza);
         return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo de entrada (NF de entrada − Ganhos indiretos)">{formatBRL(v)}</span>;
