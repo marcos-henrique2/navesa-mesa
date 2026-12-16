@@ -1,8 +1,16 @@
 @import "tailwindcss";
 
 /* Modo dark: variant dark: ativa quando o <html> tem classe .dark
-   (controlado pelo ThemeToggle / script anti-flicker no layout.tsx). */
-@custom-variant dark (&:where(.dark, .dark *));
+   (controlado pelo ThemeToggle / script anti-flicker no layout.tsx).
+   Só na TELA: como o escuro é o padrão (<html class="dark">), a impressão
+   (Ctrl+P / PDF) ignora o escuro e sai sempre no claro, em papel branco. */
+@custom-variant dark {
+  @media screen {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 /* Navesa Mesa — Design System (repaginada)
    Valores do protótipo aprovado (prototipo-aprovado.html). Os NOMES antigos
@@ -39,7 +47,9 @@
   --text-strong: #131922;
   --text-body:   #2A3340;
   --text-muted:  #596373;
-  --text-subtle: #8590A0;
+  /* subtle ≥ 4,5:1 (AA) sobre --bg-app 4,57 · --bg-surface 5,08 · --bg-muted 4,73;
+     abaixo do --text-muted (5,46 / 6,07) para manter a hierarquia. */
+  --text-subtle: #656F7F;
 
   /* Borders */
   --border-soft: #E1E6ED;
@@ -97,7 +107,9 @@
   --drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Paleta escura — override quando .dark no <html> (padrão do app). */
+/* Paleta escura — override quando .dark no <html> (padrão do app).
+   Só na tela (ver @custom-variant acima): a impressão usa a paleta clara. */
+@media screen {
 .dark {
   /* Esquema de cor nativo ESCURO: faz o navegador renderizar o popup dos
      <select>, as <option>, date inputs e scrollbars no esquema dark — sem isso
@@ -114,7 +126,9 @@
   --text-strong: #E7ECF3;
   --text-body:   #C9D1DC;
   --text-muted:  #9AA5B5;
-  --text-subtle: #6F7B8C;
+  /* subtle ≥ 4,5:1 (AA) sobre --bg-app 5,34 · --bg-surface 4,94 · --bg-muted 4,55;
+     abaixo do --text-muted (7,70 / 7,12) para manter a hierarquia. */
+  --text-subtle: #7C889A;
 
   /* Borders */
   --border-soft: #1E293A;
@@ -151,6 +165,7 @@
   --lj1: #2A63C4; --lj2: #1FA0B2; --lj3: #A07EE8; --cst: #56647A;
   --o-pro: #3FB57D; --o-out: #E0A040; --o-nao: #7F8B9C;
   --popsh: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
 }
 
 @theme inline {
