@@ -231,7 +231,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
         inert={!avancadoOpen ? true : undefined}
         aria-hidden={!avancadoOpen}
         className={cn(
-          "grid overflow-hidden transition-all duration-200 ease-out",
+          "grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out",
           avancadoOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
         )}
       >

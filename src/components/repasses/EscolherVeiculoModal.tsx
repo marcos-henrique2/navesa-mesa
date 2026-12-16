@@ -67,7 +67,7 @@ export function EscolherVeiculoModal({
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por placa, chassi, modelo..."
+              placeholder="Buscar por placa, chassi, modelo…"
               className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
             />
           </div>

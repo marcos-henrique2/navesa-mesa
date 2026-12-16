@@ -133,7 +133,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
     >
       <input {...getInputProps()} aria-label="VeiculosEmOferta.xls do Auto Avaliar" />
       {lendo ? (
-        <p className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Conferindo {lendo}…</p>
+        <p className="flex items-center justify-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Conferindo {lendo}…</p>
       ) : (
         <p className="text-sm text-[var(--text-strong)]">
           <UploadCloud className="mr-1 inline h-5 w-5 text-[var(--text-subtle)]" /> Arraste o <strong>VeiculosEmOferta.xls</strong> do Auto Avaliar ou{" "}
@@ -313,7 +313,7 @@ function LinhaConferencia({ i, item, dados, onExplicada }: { i: ItemConf; item: 
             <textarea value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={LIMITES_MESA.observacaoMaxChars} rows={2} aria-label={`Explicação da divergência de ${item?.placa ?? ""}`} className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] p-1.5 text-xs" />
             <div className="flex gap-2">
               <button type="button" disabled={salvando} onClick={() => void salvar(texto)} className={cn(BOTAO_PRIMARIO, "px-2 py-1 text-xs")}>
-                {salvando && <Loader2 className="h-3 w-3 animate-spin" />} Salvar
+                {salvando && <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />} Salvar
               </button>
               <button type="button" onClick={() => setAberto(false)} className="text-xs underline">Cancelar</button>
             </div>

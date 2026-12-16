@@ -9,7 +9,7 @@ import type { ClassificacaoVeiculo } from "@/lib/pricing/classificacao";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { LojaInfo } from "@/lib/store/inventory";
 import type { FlagsVeiculo } from "@/lib/data/flags-veiculo";
-import { cn, formatBRL, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { calcularDesvioFipe, isFipeConfirmado, type BatchFipeItem } from "@/lib/fipe/batch";
 
 /**
@@ -153,7 +153,7 @@ export function VeiculoCardMobile({
                   : desvioFipe.pct > 0 ? "text-amber-700 dark:text-amber-400"
                     : "text-emerald-700 dark:text-emerald-400",
               )}>
-                FIPE {desvioFipe.pct >= 0 ? "+" : ""}{desvioFipe.pct.toFixed(1)}%
+                FIPE {desvioFipe.pct >= 0 ? "+" : ""}{formatDecimal(desvioFipe.pct, 1)}%
               </p>
             )}
           </div>
@@ -161,7 +161,7 @@ export function VeiculoCardMobile({
             <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem</p>
             <p className={cn("mt-0.5 font-semibold tabular-nums", margemTone)}>
               {margemTeorica != null
-                ? `${margemTeorica >= 0 ? "+" : ""}${margemTeorica.toFixed(1)}%`
+                ? `${margemTeorica >= 0 ? "+" : ""}${formatDecimal(margemTeorica, 1)}%`
                 : "—"}
             </p>
           </div>

@@ -32,7 +32,7 @@ import {
   distribuicaoClasses,
 } from "@/lib/analytics/insights";
 import { CLASSE_COR, CLASSE_DESC } from "@/lib/pricing/classificacao";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { ComparativoMensal } from "./ComparativoMensal";
 
 export function InsightsDashboard() {
@@ -193,7 +193,7 @@ function SectionCriticidade({ sumario }: { sumario: ReturnType<typeof sumarioGlo
               : "✓ Operação positiva mesmo sem bônus"}
           </h2>
           <p className="mt-1 text-sm text-[var(--text-body)]">
-            Margem atual: <strong>{formatBRL(sumario.margem)}</strong> ({sumario.margemPct.toFixed(2)}%).
+            Margem atual: <strong>{formatBRL(sumario.margem)}</strong> ({formatDecimal(sumario.margemPct, 2)}%).
             {sumario.dependeDeBonus && (
               <>
                 {" "}
@@ -269,7 +269,7 @@ function TabelaLojas({ dados }: { dados: ReturnType<typeof margemPorLoja> }) {
                   {formatBRL(r.margem)}
                 </td>
                 <td className={cn("px-4 py-2 text-right tabular-nums", neg ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400")}>
-                  {r.margemPct.toFixed(2)}%
+                  {formatDecimal(r.margemPct, 2)}%
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums text-[var(--text-muted)]">{formatBRL(r.ganhosIndiretos)}</td>
                 <td className="px-4 py-2 text-right tabular-nums text-[var(--text-muted)]">{r.giroMedio.toFixed(0)}d</td>
@@ -311,7 +311,7 @@ function TabelaGiro({ dados }: { dados: ReturnType<typeof giroVsMargem> }) {
                   pos ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400",
                 )}
               >
-                {formatBRL(b.margem)} ({b.margemPct.toFixed(1)}%)
+                {formatBRL(b.margem)} ({formatDecimal(b.margemPct, 1)}%)
               </span>
             </div>
           </div>
@@ -410,7 +410,7 @@ function ClassificacaoCard({ dados }: { dados: ReturnType<typeof distribuicaoCla
                 <p className="text-[11px] text-[var(--text-body)]">{CLASSE_DESC[c.classe]}</p>
               </div>
               <p className="mt-2 text-xl font-bold tabular-nums text-[var(--text-strong)]">{formatInt(c.qt)}</p>
-              <p className="text-[11px] text-[var(--text-muted)]">{pct.toFixed(1)}% · {formatBRL(c.valor)}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{formatDecimal(pct, 1)}% · {formatBRL(c.valor)}</p>
             </div>
           );
         })}
@@ -453,7 +453,7 @@ function TabelaMarcas({ dados }: { dados: ReturnType<typeof margemPorMarca> }) {
                   {formatBRL(r.margem)}
                 </td>
                 <td className={cn("px-4 py-2 text-right tabular-nums", neg ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400")}>
-                  {r.margemPct.toFixed(2)}%
+                  {formatDecimal(r.margemPct, 2)}%
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums text-[var(--text-muted)]">{formatBRL(r.ganhosIndiretos)}</td>
               </tr>
@@ -485,7 +485,7 @@ function TabelaModelos({ dados }: { dados: ReturnType<typeof margemPorModelo> })
               <td className="px-4 py-2 text-right tabular-nums">{r.qt}</td>
               <td className="px-4 py-2 text-right tabular-nums text-[var(--text-body)]">{formatBRL(r.faturamento)}</td>
               <td className="px-4 py-2 text-right tabular-nums font-semibold text-red-700 dark:text-red-400">{formatBRL(r.margem)}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-red-700 dark:text-red-400">{r.margemPct.toFixed(2)}%</td>
+              <td className="px-4 py-2 text-right tabular-nums text-red-700 dark:text-red-400">{formatDecimal(r.margemPct, 2)}%</td>
             </tr>
           ))}
         </tbody>
@@ -567,7 +567,7 @@ function TabelaVendedores({
                 {formatBRL(r.margem)}
               </td>
               <td className={cn("px-4 py-1.5 text-right tabular-nums text-xs", highlight === "negativo" ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400")}>
-                {r.margemPct.toFixed(2)}%
+                {formatDecimal(r.margemPct, 2)}%
               </td>
             </tr>
           ))}
@@ -599,7 +599,7 @@ function TabelaMixLojista({ dados }: { dados: ReturnType<typeof mixLojistaPorVen
                 <td className="px-4 py-2 text-right tabular-nums text-[var(--text-body)]">{formatInt(r.qtLojista)}</td>
                 <td className="px-4 py-2 text-right tabular-nums text-[var(--text-body)]">{formatInt(r.qtNaoLojista)}</td>
                 <td className="px-4 py-2 text-right tabular-nums font-semibold text-[var(--text-strong)]">
-                  {r.pctLojista.toFixed(1)}%
+                  {formatDecimal(r.pctLojista, 1)}%
                 </td>
               </tr>
             ))}
@@ -650,7 +650,7 @@ function TabelaOutliers({
                 {formatBRL(o.margem)}
               </p>
               <p className={cn("text-[11px]", cor === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-                {o.margemPct.toFixed(1)}%
+                {formatDecimal(o.margemPct, 1)}%
               </p>
             </div>
           </li>

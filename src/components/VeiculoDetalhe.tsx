@@ -30,7 +30,7 @@ import {
   CAUTELAR_COR,
   type StatusCautelar,
 } from "@/lib/inventory/cautelar";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 export function VeiculoDetalhe({ chassi }: { chassi: string }) {
   const { veiculos, lojas, vendas, custosPorPlaca, isHydrated } = useInventory();
@@ -150,7 +150,7 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
             value={custoPorDia === null ? "—" : formatBRL(custoPorDia)}
             muted
           />
-          <Row label="Margem bruta" value={margemAtual === null ? "—" : `${margemAtual.toFixed(1)}%`} bold tone={margemAtual !== null ? (margemAtual >= 7 ? "good" : margemAtual >= 3 ? "warn" : "bad") : undefined} />
+          <Row label="Margem bruta" value={margemAtual === null ? "—" : `${formatDecimal(margemAtual, 1)}%`} bold tone={margemAtual !== null ? (margemAtual >= 7 ? "good" : margemAtual >= 3 ? "warn" : "bad") : undefined} />
           <Row label="Dias de pátio" value={formatInt(veiculo.dias_patio)} />
           <Row label="Data entrada" value={veiculo.data_entrada ? new Date(veiculo.data_entrada).toLocaleDateString("pt-BR") : "—"} />
           {!custoDetalhado && !custoEstoque && (

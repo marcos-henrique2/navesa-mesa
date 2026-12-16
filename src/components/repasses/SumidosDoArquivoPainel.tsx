@@ -346,7 +346,7 @@ export function SumidosDoArquivoPainel({
 
       {carregando && (
         <p className="mt-3 inline-flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Comparando o arquivo com os repasses do
+          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> Comparando o arquivo com os repasses do
           sistema…
         </p>
       )}
@@ -481,7 +481,7 @@ export function SumidosDoArquivoPainel({
               title="Para carro que saiu do arquivo sem registro de venda. Não apaga nada: só sinaliza para conferência em /repasses."
               className="inline-flex items-center gap-1 rounded-md border border-orange-300 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-800 hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300"
             >
-              {sinalizando ? <Loader2 className="h-3 w-3 animate-spin" /> : <Flag className="h-3 w-3" />}{" "}
+              {sinalizando ? <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Flag className="h-3 w-3" />}{" "}
               Sinalizar como Sumido ({formatInt(selecionadosArr.length)})
             </button>
             {selecionados.size > 0 && (

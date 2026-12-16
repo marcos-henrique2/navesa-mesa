@@ -6,7 +6,7 @@ import { ArrowLeft, ShoppingCart, Banknote, Wrench, UserSquare2, Truck, Landmark
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { indexarClientes, getCliente, tierRecorrencia, TIER_LABEL, type RecorrenciaTier } from "@/lib/analytics/clientes";
 import { calcMargemVenda } from "@/lib/analytics/margem";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 export function VendaDetalhe({ chassi }: { chassi: string }) {
   const { vendas, lojas, custosPorPlaca, isHydrated } = useInventory();
@@ -139,7 +139,7 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
                     <div className="h-1.5 flex-1 overflow-hidden rounded bg-[var(--bg-muted)]">
                       <div className={item.color + " h-full"} style={{ width: `${Math.min(100, pct)}%` }} />
                     </div>
-                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{pct.toFixed(1)}%</span>
+                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{formatDecimal(pct, 1)}%</span>
                   </div>
                 </div>
               );
@@ -171,7 +171,7 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
               {formatBRL(margem)}
             </p>
             <p className={cn("text-xs tabular-nums", positiva ? "text-emerald-700" : "text-red-700")}>
-              {margemPct >= 0 ? "+" : ""}{margemPct.toFixed(2)}% sobre faturamento
+              {margemPct >= 0 ? "+" : ""}{formatDecimal(margemPct, 2)}% sobre faturamento
             </p>
           </div>
         </div>

@@ -33,7 +33,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
-import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { formatarDataBR, hojeLocal } from "@/lib/utils/data-local";
 import { STATUS_LABEL } from "@/lib/repasses/types";
@@ -109,7 +109,7 @@ function modoEmFrase(modo: ModoPreco): string {
 
 /** Percentual da régua formatado — nunca literal (mesmo precedente do rodapé). */
 function pctRegua(v: number): string {
-  return `${(v * 100).toFixed(1)}%`;
+  return `${formatDecimal(v * 100, 1)}%`;
 }
 
 type CarimboPendente = { snapshotId: number; carimbo: CarimboAplicado };
@@ -490,7 +490,7 @@ export function PrecificarAba() {
           disabled={buscando || termo.trim() === ""}
           className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
         >
-          {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+          {buscando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Search className="h-4 w-4" />}
           Buscar
         </button>
       </form>
@@ -803,7 +803,7 @@ function BlocoCusto({
           disabled={lancando || gastoValor.trim() === ""}
           className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
         >
-          {lancando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+          {lancando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Plus className="h-3.5 w-3.5" />}
           Lançar gasto
         </button>
       </div>
@@ -1368,7 +1368,7 @@ function PrecoCard({
           pátio é pouco. A razão é sempre SOBRE O CUSTO REAL nos dois modos
           (ADR-003 §12.5) — por isso o texto continua dizendo "do custo". */}
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        {descricao} · {(razao * 100).toFixed(1)}% do custo
+        {descricao} · {formatDecimal(razao * 100, 1)}% do custo
       </p>
       {arredondado !== exato && (
         <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
@@ -1567,7 +1567,7 @@ function BlocoAplicar({
             disabled={aplicando}
             className="inline-flex items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
           >
-            {aplicando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+            {aplicando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RotateCcw className="h-4 w-4" />}
             Completar o registro
           </button>
         </div>
@@ -1580,7 +1580,7 @@ function BlocoAplicar({
             title={carro.motivoBloqueio ?? undefined}
             className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {aplicando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            {aplicando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />}
             Aplicar no repasse
           </button>
           <button

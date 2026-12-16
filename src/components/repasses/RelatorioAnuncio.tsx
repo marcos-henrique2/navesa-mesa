@@ -39,7 +39,7 @@ import {
 } from "@/lib/repasses/margem-repasse";
 import { gerarRelatorioAnuncioXlsx } from "@/lib/export/relatorio-anuncio-xlsx";
 import { gerarRelatorioAnuncioPdf } from "@/lib/export/relatorio-anuncio-pdf";
-import { cn, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
@@ -133,7 +133,7 @@ export function RelatorioAnuncio() {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando carros em anúncio...
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando carros em anúncio…
       </div>
     );
   }
@@ -199,7 +199,7 @@ export function RelatorioAnuncio() {
             disabled={exportando}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-600)] px-3 py-1.5 text-sm font-medium text-white hover:bg-[var(--brand-700)] disabled:opacity-50"
           >
-            {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {exportando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
             XLSX
           </button>
           <button
@@ -391,7 +391,7 @@ function MargemCell({
   return (
     <div className={cn("leading-tight", neg ? "text-red-600 dark:text-red-400" : "text-[var(--text-strong)]")}>
       <div className="font-medium">{formatBRLCents(valor)}</div>
-      <div className="text-[11px] text-[var(--text-muted)]">{pct == null ? "—" : `${pct.toFixed(1)}%`}</div>
+      <div className="text-[11px] text-[var(--text-muted)]">{pct == null ? "—" : `${formatDecimal(pct, 1)}%`}</div>
     </div>
   );
 }
@@ -440,7 +440,7 @@ function SimuladorCell({ it }: { it: CarroAnuncioItem }) {
                   {formatBRLCents(sim.margemValor)}
                 </span>
                 <span className="ml-1 text-[11px] text-[var(--text-muted)]">
-                  {sim.margemPct == null ? "" : `(${sim.margemPct.toFixed(1)}%)`}
+                  {sim.margemPct == null ? "" : `(${formatDecimal(sim.margemPct, 1)}%)`}
                 </span>
                 <div className="flex gap-1">
                   {sim.abaixoDoCusto && (

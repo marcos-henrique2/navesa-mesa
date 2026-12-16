@@ -79,7 +79,7 @@ import {
   COR_MARGEM_LABEL,
   type CorMargem,
 } from "@/lib/repasses/margem-repasse";
-import { cn, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { formatarDataBR, hojeLocal } from "@/lib/utils/data-local";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
@@ -374,7 +374,7 @@ export function InteressadosCRM({ repasseId }: { repasseId: number }) {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando interessados…
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando interessados…
       </div>
     );
   }
@@ -741,7 +741,7 @@ function SimuladorLance({
                   {formatBRLCents(sim.margemValor)}
                 </span>
                 <span className="ml-1 text-[11px] text-[var(--text-muted)]">
-                  {sim.margemPct == null ? "" : `(${sim.margemPct.toFixed(1)}%)`}
+                  {sim.margemPct == null ? "" : `(${formatDecimal(sim.margemPct, 1)}%)`}
                 </span>
                 <div className="flex gap-1">
                   {sim.abaixoDoCusto && (

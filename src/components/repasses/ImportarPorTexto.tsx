@@ -172,7 +172,7 @@ export function ImportarPorTexto({
             disabled={analisando || texto.trim() === ""}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
-            {analisando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {analisando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
             {analisando ? "Analisando…" : "Analisar"}
           </button>
         </div>
@@ -387,7 +387,7 @@ export function ImportarPorTexto({
                 }
                 className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
               >
-                {confirmando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                {confirmando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />}
                 {confirmando ? "Gravando…" : "Confirmar gravação"}
               </button>
             </div>

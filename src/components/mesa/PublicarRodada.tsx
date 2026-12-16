@@ -273,7 +273,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
           FALTAM {nFaltam} de {total}
         </p>
         <div className="h-2 min-w-[8rem] flex-1 overflow-hidden rounded-full bg-[var(--bg-muted)]" aria-hidden>
-          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${total ? ((total - nFaltam) / total) * 100 : 0}%` }} />
+          <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${total ? ((total - nFaltam) / total) * 100 : 0}%` }} />
         </div>
         {saiuDoEstoque > 0 && (
           <span className="text-xs text-[var(--text-muted)]">{saiuDoEstoque} saíram do estoque (fora da fila)</span>
@@ -539,7 +539,7 @@ function CardProximo({
           </button>
         ) : (
           <button type="button" onClick={onJaSubi} disabled={salvando} className={BOTAO_PRIMARIO}>
-            {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Já subi — próximo (Enter)
+            {salvando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />} Já subi — próximo (Enter)
           </button>
         )}
       </div>

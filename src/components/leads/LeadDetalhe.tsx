@@ -312,7 +312,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando lead…
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando lead…
       </div>
     );
   }

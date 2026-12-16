@@ -427,7 +427,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
           <input {...getInputProps()} aria-label="Arquivo Excel preenchido" />
           {modo === "lendo" ? (
             <p className="flex items-center justify-center gap-2 text-sm font-medium text-[var(--text-strong)]">
-              <Loader2 className="h-5 w-5 animate-spin" /> Lendo {nomeLendo}…
+              <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" /> Lendo {nomeLendo}…
             </p>
           ) : (
             <>
@@ -608,7 +608,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
             title={resumo.bloqueios > 0 ? `Corrija ${resumo.bloqueios} bloqueio${resumo.bloqueios === 1 ? "" : "s"}` : precisaCiente && !ciente ? "Marque que está ciente da identificação" : undefined}
             className={BOTAO_PRIMARIO}
           >
-            {gravando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            {gravando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />}
             {gravando ? "Gravando…" : substitui ? "Substituir decisões" : "Confirmar decisões"}
           </button>
         </div>

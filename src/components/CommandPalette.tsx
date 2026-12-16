@@ -185,7 +185,7 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
             value={q}
             onChange={(e) => { setQ(e.target.value); setActiveIdx(0); }}
             onKeyDown={onKeyDown}
-            placeholder="Buscar carros, vendas, clientes, vendedores..."
+            placeholder="Buscar carros, vendas, clientes, vendedores…"
             aria-label="Buscar carros, vendas, clientes e vendedores"
             className="flex-1 bg-transparent text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] rounded placeholder:text-[var(--text-subtle)] text-[var(--text-strong)]"
           />

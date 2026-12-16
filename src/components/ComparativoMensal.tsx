@@ -15,7 +15,7 @@ import { useMemo } from "react";
 import { Calendar, ArrowUpRight, ArrowDownRight, Minus, TrendingUp, TrendingDown } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { calcularComparativoMensal, type DriverItem } from "@/lib/analytics/comparativo-mensal";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 export function ComparativoMensal() {
   const { vendas, custosPorPlaca } = useInventory();
@@ -66,11 +66,11 @@ export function ComparativoMensal() {
           />
           <DeltaCard
             label="Margem %"
-            atual={`${comp.ultimoMes.margemPct.toFixed(2)}%`}
-            anterior={`${comp.penultimoMes.margemPct.toFixed(2)}%`}
+            atual={`${formatDecimal(comp.ultimoMes.margemPct, 2)}%`}
+            anterior={`${formatDecimal(comp.penultimoMes.margemPct, 2)}%`}
             deltaAbs={comp.deltas.margemPct.pp}
             deltaPct={comp.deltas.margemPct.pp}
-            formatDelta={(v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}pp`}
+            formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatDecimal(v, 2)}pp`}
             invertido={false}
             comparacaoEhPP
           />
@@ -158,7 +158,7 @@ function DeltaCard({
           <Icon className="h-3 w-3" />
           {formatDelta(deltaAbs)}
           {!comparacaoEhPP && Math.abs(deltaPct) >= 0.1 && (
-            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}%)</span>
+            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{formatDecimal(deltaPct, 1)}%)</span>
           )}
         </p>
       )}

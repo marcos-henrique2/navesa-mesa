@@ -211,8 +211,8 @@ export function OferecerCarroModal({
               onChange={(e) => setQ(e.target.value)}
               placeholder={
                 fonte === "repasse"
-                  ? "Buscar por placa, modelo..."
-                  : "Buscar por placa, chassi, modelo..."
+                  ? "Buscar por placa, modelo…"
+                  : "Buscar por placa, chassi, modelo…"
               }
               className="w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
             />
@@ -223,7 +223,7 @@ export function OferecerCarroModal({
           {fonte === "repasse" ? (
             carregandoRepasses ? (
               <p className="flex items-center justify-center gap-2 p-8 text-sm text-[var(--text-muted)]">
-                <Loader2 className="h-4 w-4 animate-spin" /> Carregando repasses…
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando repasses…
               </p>
             ) : repassesFiltrados.length === 0 ? (
               <p className="p-8 text-center text-sm text-[var(--text-muted)]">

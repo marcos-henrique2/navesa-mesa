@@ -93,7 +93,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
   if (carregando) {
     return (
       <section className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] px-5 py-4 text-sm text-[var(--text-muted)]">
-        <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin" /> Carregando marcações…
+        <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> Carregando marcações…
       </section>
     );
   }
@@ -155,7 +155,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
           disabled={!dirty || salvando}
           className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--brand-800)] disabled:opacity-40"
         >
-          {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+          {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
           {salvando ? "Salvando…" : dirty ? "Salvar marcações" : "Tudo salvo"}
         </button>
       </div>

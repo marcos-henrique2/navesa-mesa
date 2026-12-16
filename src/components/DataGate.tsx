@@ -24,7 +24,7 @@ function CarregandoSkeleton() {
       {/* Header */}
       <div className="mb-2 flex items-center gap-3">
         <Cloud className="h-5 w-5 animate-pulse text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
-        <h2 className="text-base font-semibold text-[var(--text-strong)]">Carregando dados da nuvem...</h2>
+        <h2 className="text-base font-semibold text-[var(--text-strong)]">Carregando dados…</h2>
       </div>
       <p className="mb-6 inline-flex items-center gap-2 text-sm text-[var(--text-muted)]">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />

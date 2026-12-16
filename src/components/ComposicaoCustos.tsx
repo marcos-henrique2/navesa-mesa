@@ -5,7 +5,7 @@ import { Receipt, ShoppingCart, Banknote, Wrench, UserSquare2, Truck, Landmark, 
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { useInventory } from "@/lib/store/inventory";
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 
 type LineItem = {
   label: string;
@@ -69,7 +69,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
           <div className="mt-4 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem estimada</p>
             <p className={cn("mt-1 text-2xl font-bold tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{formatBRL(agg.margem)}</p>
-            <p className="text-xs text-[var(--text-muted)]">{agg.margemPct.toFixed(2)}% sobre faturamento ({formatBRL(agg.valor)})</p>
+            <p className="text-xs text-[var(--text-muted)]">{formatDecimal(agg.margemPct, 2)}% sobre faturamento ({formatBRL(agg.valor)})</p>
           </div>
         </div>
       ) : (
@@ -94,7 +94,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
                     <div className="h-1.5 flex-1 overflow-hidden rounded bg-[var(--bg-muted)]">
                       <div className={cn("h-full", item.color)} style={{ width: `${Math.min(100, pctBar)}%` }} />
                     </div>
-                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{pctBar.toFixed(1)}%</span>
+                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{formatDecimal(pctBar, 1)}%</span>
                   </div>
                 </div>
               );
@@ -126,7 +126,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
               {formatBRL(agg.margem)}
             </p>
             <p className={cn("text-xs tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-              {agg.margemPct.toFixed(2)}% sobre faturamento
+              {formatDecimal(agg.margemPct, 2)}% sobre faturamento
             </p>
           </div>
         </div>

@@ -8,7 +8,7 @@
  * Click muda a estratégia selecionada — o consumidor reage atualizando o CTA primário.
  */
 
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 
 export type EstrategiaId = "target" | "giro" | "minimo";
 export type FonteEstrategia = "historico" | "fipe" | "custo";
@@ -103,7 +103,7 @@ export function StrategySelector({
                   e.margemPct < 0 ? "text-red-600" : "text-current/60",
                 )}
               >
-                margem {e.margemPct.toFixed(1)}%
+                margem {formatDecimal(e.margemPct, 1)}%
               </span>
               <span className="rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-medium text-current/70">
                 {FONTE_LABEL[e.fonte]}

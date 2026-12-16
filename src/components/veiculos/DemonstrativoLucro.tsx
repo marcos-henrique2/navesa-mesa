@@ -26,7 +26,7 @@ import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useInventory } from "@/lib/store/inventory";
 import { usePrecoSimulado } from "@/lib/store/simulador-preco";
 import { decomporCustoEstoque, type ChaveGanho, type ChaveGasto } from "@/lib/veiculos/demonstrativo-lucro";
-import { cn, formatBRLCents } from "@/lib/utils";
+import { cn, formatBRLCents, formatDecimal } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
 
 export function DemonstrativoLucro({ veiculo }: { veiculo: VeiculoParsed }) {
@@ -270,7 +270,7 @@ function KpiLucro({
       <div className="text-right">
         <p className={cn("font-bold tabular-nums", tamValor, corValor)}>{formatBRLCents(valor)}</p>
         <p className={cn("text-xs tabular-nums", corValor)}>
-          {margemPct >= 0 ? "+" : ""}{margemPct.toFixed(2)}% sobre venda
+          {margemPct >= 0 ? "+" : ""}{formatDecimal(margemPct, 2)}% sobre venda
         </p>
       </div>
     </div>

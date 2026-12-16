@@ -5,7 +5,7 @@ import { Users } from "lucide-react";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import type { ClienteAgregado } from "@/lib/analytics/clientes";
 import { calcularMixClientes } from "@/lib/analytics/mix-clientes";
-import { formatInt } from "@/lib/utils";
+import { formatInt, formatDecimal } from "@/lib/utils";
 
 /** Bloco visual PF × Lojista (Story 2 — Análise de Vendas). Ver lib/analytics/mix-clientes.ts. */
 export function MixClientes({
@@ -44,7 +44,7 @@ export function MixClientes({
             <span className="h-2.5 w-2.5 rounded-full bg-purple-500" /> Lojista
           </span>
           <span className="tabular-nums text-sm font-semibold text-[var(--text-strong)]">
-            {formatInt(mix.lojista)} <span className="text-xs font-normal text-[var(--text-muted)]">({mix.pctLojista.toFixed(1)}%)</span>
+            {formatInt(mix.lojista)} <span className="text-xs font-normal text-[var(--text-muted)]">({formatDecimal(mix.pctLojista, 1)}%)</span>
           </span>
         </div>
         <div className="flex items-center justify-between rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] px-3 py-2">
@@ -52,7 +52,7 @@ export function MixClientes({
             <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> Consumidor final
           </span>
           <span className="tabular-nums text-sm font-semibold text-[var(--text-strong)]">
-            {formatInt(mix.consumidorFinal)} <span className="text-xs font-normal text-[var(--text-muted)]">({mix.pctConsumidorFinal.toFixed(1)}%)</span>
+            {formatInt(mix.consumidorFinal)} <span className="text-xs font-normal text-[var(--text-muted)]">({formatDecimal(mix.pctConsumidorFinal, 1)}%)</span>
           </span>
         </div>
       </div>

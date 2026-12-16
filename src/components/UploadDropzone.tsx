@@ -260,7 +260,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
               <p className="truncate text-sm font-medium">{fileName}</p>
               {status === "parsing" && (
                 <p className="mt-1 flex items-center gap-2 text-xs text-blue-600">
-                  <Loader2 className="h-3 w-3 animate-spin" /> Parseando…
+                  <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Parseando…
                 </p>
               )}
               {status === "done" && (

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
-import { cn } from "@/lib/utils";
+import { cn, formatDecimal } from "@/lib/utils";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 
@@ -120,7 +120,7 @@ export function HeatmapLojas() {
                 <td className="py-2 pr-3 text-[var(--text-strong)]">{s.loja}</td>
                 <td className="py-2 px-3 text-right text-[var(--text-body)]">{s.estoqueQt} carros</td>
                 <Cell tone={s.diasPatioTone} label={s.diasPatioMedio === 0 ? "—" : `${Math.round(s.diasPatioMedio)}d`} />
-                <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${s.margemPct.toFixed(1)}%`} />
+                <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${formatDecimal(s.margemPct, 1)}%`} />
                 <Cell tone={s.subprecTone} label={s.estoqueQt === 0 ? "—" : `${s.subprecQt}`} />
               </tr>
             ))}

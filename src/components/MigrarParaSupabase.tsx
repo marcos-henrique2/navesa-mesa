@@ -47,15 +47,15 @@ export function MigrarParaSupabase() {
           disabled={rodando}
           className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[var(--brand-800)] disabled:opacity-50"
         >
-          {rodando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />}
-          {rodando ? "Migrando..." : "Migrar agora"}
+          {rodando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Cloud className="h-4 w-4" />}
+          {rodando ? "Migrando…" : "Migrar agora"}
         </button>
       </div>
 
       {progresso && rodando && (
         <div className="mt-3 rounded-lg bg-[var(--bg-surface)] px-3 py-2 text-xs text-[var(--text-body)]">
           <span className="inline-flex items-center gap-2">
-            <Loader2 className="h-3 w-3 animate-spin text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
+            <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
             <strong className="capitalize">{progresso.fase.replace("-", " ")}:</strong> {progresso.mensagem}
           </span>
         </div>

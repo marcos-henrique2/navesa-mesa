@@ -11,7 +11,7 @@ import { useMemo } from "react";
 import { Calendar, ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { resumoUltimosDias } from "@/lib/analytics/ultimos-dias";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 const MESES_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -67,7 +67,7 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
         <Kpi
           label="Ticket médio"
           valor={formatBRL(resumo.ticketMedio)}
-          sub={`Margem ${resumo.margemPct.toFixed(2)}%`}
+          sub={`Margem ${formatDecimal(resumo.margemPct, 2)}%`}
           deltaAbs={null}
           deltaPct={null}
           formatDelta={() => ""}
@@ -113,7 +113,7 @@ function Kpi({
           <Icon className="h-3 w-3" />
           {formatDelta(deltaAbs)}
           {deltaPct != null && Math.abs(deltaPct) >= 0.1 && (
-            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}%)</span>
+            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{formatDecimal(deltaPct, 1)}%)</span>
           )}
         </p>
       )}

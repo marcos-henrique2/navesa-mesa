@@ -20,7 +20,7 @@ import {
   type Anomalia,
   type TipoAnomalia,
 } from "@/lib/analytics/anomalias";
-import { cn, formatBRL } from "@/lib/utils";
+import { cn, formatBRL, formatDecimal } from "@/lib/utils";
 
 const TIPO_LABEL: Record<TipoAnomalia, string> = {
   preco_alto: "Preço acima do padrão",
@@ -237,7 +237,7 @@ function SeverityChip({ severidade, z }: { severidade: Anomalia["severidade"]; z
             text: "text-slate-900 dark:text-slate-200",
             label: "MODERADO",
           };
-  const desviosFmt = Math.abs(z).toFixed(1).replace(".", ",");
+  const desviosFmt = formatDecimal(Math.abs(z), 1);
   return (
     <span
       className={cn(

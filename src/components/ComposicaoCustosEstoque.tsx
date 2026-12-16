@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Receipt, ShoppingCart, Banknote, Wrench, UserSquare2, Landmark, Briefcase, FileText, Gift, Package, Info, ChevronDown, ChevronUp } from "lucide-react";
 import type { CustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 import { Tooltip } from "./ui/Tooltip";
 
 type LineItem = {
@@ -143,7 +143,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
                   <div className="h-1.5 flex-1 overflow-hidden rounded bg-[var(--bg-muted)]">
                     <div className={cn("h-full", item.color)} style={{ width: `${Math.min(100, pctBar)}%` }} />
                   </div>
-                  <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{pctBar.toFixed(1)}%</span>
+                  <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{formatDecimal(pctBar, 1)}%</span>
                 </div>
               </div>
             );
@@ -202,7 +202,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
             {formatBRL(custo.lucro_bruto)}
           </p>
           <p className={cn("text-xs tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-            {margemPct.toFixed(2)}% sobre tabela
+            {formatDecimal(margemPct, 2)}% sobre tabela
           </p>
 
           {custo.dias_patio > 0 && (

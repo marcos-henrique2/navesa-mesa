@@ -28,7 +28,7 @@ import {
   calcularSazonalidadeGeral,
   calcularSazonalidadeTopModelos,
 } from "@/lib/analytics/sazonalidade";
-import { cn, formatInt } from "@/lib/utils";
+import { cn, formatInt, formatDecimal } from "@/lib/utils";
 
 export function SazonalidadeSection() {
   const { vendas, custosPorPlaca } = useInventory();
@@ -68,7 +68,7 @@ export function SazonalidadeSection() {
                 🟢 Mês mais forte
               </p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
-                {geral.mesPico.rotulo} ({geral.mesPico.indice.toFixed(2)}× média)
+                {geral.mesPico.rotulo} ({formatDecimal(geral.mesPico.indice, 2)}× média)
               </p>
               <p className="text-xs text-emerald-700 dark:text-emerald-400">
                 {Math.round(geral.mesPico.mediaPorAno)} vendas/ano em média · {geral.mesPico.totalVendas} no histórico
@@ -81,7 +81,7 @@ export function SazonalidadeSection() {
                 🔴 Mês mais fraco
               </p>
               <p className="mt-0.5 text-lg font-bold tabular-nums text-red-900 dark:text-red-200">
-                {geral.mesVale.rotulo} ({geral.mesVale.indice.toFixed(2)}× média)
+                {geral.mesVale.rotulo} ({formatDecimal(geral.mesVale.indice, 2)}× média)
               </p>
               <p className="text-xs text-red-700 dark:text-red-400">
                 {Math.round(geral.mesVale.mediaPorAno)} vendas/ano em média · ajuste planos de compra
@@ -124,7 +124,7 @@ export function SazonalidadeSection() {
                     fontSize: 10,
                     fill: "#8b5cf6",
                   }}
-                  tickFormatter={(v: number) => `${v.toFixed(1)}%`}
+                  tickFormatter={(v: number) => `${formatDecimal(v, 1)}%`}
                 />
               )}
               <Tooltip
@@ -143,12 +143,12 @@ export function SazonalidadeSection() {
                   if (name === "indice" && Number.isFinite(v)) {
                     const intensidade =
                       v >= 1.2 ? " (forte)" : v >= 0.8 ? " (típico)" : " (fraco)";
-                    return [v.toFixed(2).replace(".", ",") + "×" + intensidade, "Índice sazonal"];
+                    return [formatDecimal(v, 2) + "×" + intensidade, "Índice sazonal"];
                   }
                   if (name === "margemPct" && Number.isFinite(v)) {
                     const qualidade =
                       v >= 5 ? " (saudável)" : v >= 0 ? " (apertada)" : " (prejuízo)";
-                    return [v.toFixed(2).replace(".", ",") + "%" + qualidade, "Margem média"];
+                    return [formatDecimal(v, 2) + "%" + qualidade, "Margem média"];
                   }
                   return [String(value ?? ""), String(name ?? "")];
                 }}
@@ -241,9 +241,9 @@ export function SazonalidadeSection() {
                             "inline-block w-8 rounded px-1 text-[11px] font-semibold tabular-nums",
                             indiceToClass(m.indice),
                           )}
-                          title={`${m.rotulo}: ${m.totalVendas} vendas, índice ${m.indice.toFixed(2)}`}
+                          title={`${m.rotulo}: ${m.totalVendas} vendas, índice ${formatDecimal(m.indice, 2)}`}
                         >
-                          {m.indice > 0 ? m.indice.toFixed(1) : "—"}
+                          {m.indice > 0 ? formatDecimal(m.indice, 1) : "—"}
                         </span>
                       </td>
                     ))}

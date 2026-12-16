@@ -252,7 +252,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = 
 
           {load.kind === "loading" && (
             <p className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> {load.msg}
+              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> {load.msg}
             </p>
           )}
 
@@ -381,7 +381,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = 
               >
                 {confirmando ? (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Salvando…
+                    <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Salvando…
                   </>
                 ) : (
                   <>

@@ -25,7 +25,7 @@ import {
   calcularForecastPorModelo,
   calcularForecastPorLoja,
 } from "@/lib/analytics/forecast";
-import { cn, formatInt } from "@/lib/utils";
+import { cn, formatInt, formatDecimal } from "@/lib/utils";
 
 const CONF_LABEL = { alta: "Alta", media: "Média", baixa: "Baixa" } as const;
 const CONF_COR = {
@@ -176,7 +176,7 @@ export function ForecastSection() {
             <KpiCard
               label="Confiança"
               valor={CONF_LABEL[forecast.confianca]}
-              sublabel={`Histórico: ${forecast.historico.length} meses · sazonal × ${forecast.indiceSazonal.toFixed(2)}`}
+              sublabel={`Histórico: ${forecast.historico.length} meses · sazonal × ${formatDecimal(forecast.indiceSazonal, 2)}`}
               confianca={forecast.confianca}
             />
           </div>
@@ -331,7 +331,7 @@ export function ForecastSection() {
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-[var(--bg-muted)]">
                     <div
                       className={cn(
-                        "h-full transition-all",
+                        "h-full transition-[width]",
                         pct >= 100
                           ? "bg-emerald-500"
                           : pct >= 75

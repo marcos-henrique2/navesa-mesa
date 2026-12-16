@@ -68,7 +68,7 @@ export function MarcarNaoVendidoModal({
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
             rows={3}
-            placeholder="Ex.: sem propostas, valor abaixo do esperado..."
+            placeholder="Ex.: sem propostas, valor abaixo do esperado…"
             aria-label="Motivo"
             className="mt-1 w-full resize-none rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm focus:border-[var(--brand-500)] focus:outline-none"
           />
@@ -89,7 +89,7 @@ export function MarcarNaoVendidoModal({
             disabled={salvando}
             className="inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {salvando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             Confirmar
           </button>
         </div>

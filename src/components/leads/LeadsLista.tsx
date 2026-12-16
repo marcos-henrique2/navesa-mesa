@@ -133,7 +133,7 @@ export function LeadsLista() {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando leads…
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando leads…
       </div>
     );
   }
@@ -184,7 +184,7 @@ export function LeadsLista() {
             type="text"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar nome, e-mail, telefone..."
+            placeholder="Buscar nome, e-mail, telefone…"
             aria-label="Buscar lead"
             className="w-56 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-1 pl-7 pr-2 text-xs focus:border-[var(--brand-500)] focus:outline-none"
           />

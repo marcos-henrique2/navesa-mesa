@@ -70,7 +70,7 @@ export function FaixaErro({ mensagem, onTentar }: { mensagem: string; onTentar?:
 export function Carregando({ texto }: { texto: string }) {
   return (
     <p className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-      <Loader2 className="h-4 w-4 animate-spin" /> {texto}
+      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> {texto}
     </p>
   );
 }

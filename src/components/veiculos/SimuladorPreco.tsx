@@ -28,7 +28,7 @@ import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { precoFipeConfiavel } from "@/lib/fipe/batch";
 import { setPrecoSimulado } from "@/lib/store/simulador-preco";
-import { cn, formatBRL, formatBRLCents } from "@/lib/utils";
+import { cn, formatBRL, formatBRLCents, formatDecimal } from "@/lib/utils";
 import { showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 
@@ -176,17 +176,17 @@ function SimuladorView({
     if (calc.status === "prejuizo") {
       out.push({ tipo: "ruim", texto: `Prejuízo de ${formatBRLCents(Math.abs(calc.lucroBruto))} a esse preço.` });
     } else if (calc.status === "atencao") {
-      out.push({ tipo: "atenção", texto: `Margem fina (${calc.margemPct.toFixed(1)}%) — pouco espaço pra negociar.` });
+      out.push({ tipo: "atenção", texto: `Margem fina (${formatDecimal(calc.margemPct, 1)}%) — pouco espaço pra negociar.` });
     }
     if (calc.desvioFipePct != null) {
       if (calc.desvioFipePct > 5) {
-        out.push({ tipo: "atenção", texto: `Acima da FIPE em +${calc.desvioFipePct.toFixed(1)}% — risco de demorar a girar.` });
+        out.push({ tipo: "atenção", texto: `Acima da FIPE em +${formatDecimal(calc.desvioFipePct, 1)}% — risco de demorar a girar.` });
       } else if (calc.desvioFipePct < -5) {
-        out.push({ tipo: "atenção", texto: `Abaixo da FIPE (${calc.desvioFipePct.toFixed(1)}%) — venda rápida provável, margem perdida.` });
+        out.push({ tipo: "atenção", texto: `Abaixo da FIPE (${formatDecimal(calc.desvioFipePct, 1)}%) — venda rápida provável, margem perdida.` });
       }
     }
     if (calc.status === "lucro" && (calc.desvioFipePct == null || (calc.desvioFipePct >= -5 && calc.desvioFipePct <= 5))) {
-      out.push({ tipo: "bom", texto: `Margem saudável (${calc.margemPct.toFixed(1)}%) e dentro da faixa da FIPE.` });
+      out.push({ tipo: "bom", texto: `Margem saudável (${formatDecimal(calc.margemPct, 1)}%) e dentro da faixa da FIPE.` });
     }
     return out;
   }, [calc]);
@@ -327,14 +327,14 @@ function SimuladorView({
           />
           <MetricCard
             label="Margem Líquida"
-            value={calc ? `${calc.margemPct >= 0 ? "+" : ""}${calc.margemPct.toFixed(1)}%` : "—"}
+            value={calc ? `${calc.margemPct >= 0 ? "+" : ""}${formatDecimal(calc.margemPct, 1)}%` : "—"}
             tone={calc?.status === "lucro" ? "good" : calc?.status === "atencao" ? "warn" : calc?.status === "prejuizo" ? "bad" : "neutral"}
             tooltip="Margem Líquida = Lucro Líquido ÷ Preço de Venda. Considera TODOS os custos lançados no NBS. Saudável: ≥ 5%. Fina: 0–5%. Prejuízo: < 0%."
           />
           <MetricCard
             label="Margem de Contribuição"
             value={calc?.margemContribPct != null
-              ? `${calc.margemContribPct >= 0 ? "+" : ""}${calc.margemContribPct.toFixed(1)}%`
+              ? `${calc.margemContribPct >= 0 ? "+" : ""}${formatDecimal(calc.margemContribPct, 1)}%`
               : "—"}
             sub={calc?.margemContribRs != null ? formatBRLCents(calc.margemContribRs) : undefined}
             tone={
@@ -348,7 +348,7 @@ function SimuladorView({
           <MetricCard
             label="vs Preço atual"
             value={calc?.difAtualPct != null
-              ? `${calc.difAtualPct >= 0 ? "+" : ""}${calc.difAtualPct.toFixed(1)}%`
+              ? `${calc.difAtualPct >= 0 ? "+" : ""}${formatDecimal(calc.difAtualPct, 1)}%`
               : "—"}
             sub={calc?.difAtual != null ? `${calc.difAtual >= 0 ? "+" : ""}${formatBRLCents(calc.difAtual)}` : undefined}
             tone="neutral"
@@ -357,7 +357,7 @@ function SimuladorView({
           <MetricCard
             label="vs FIPE"
             value={calc?.desvioFipePct != null
-              ? `${calc.desvioFipePct >= 0 ? "+" : ""}${calc.desvioFipePct.toFixed(1)}%`
+              ? `${calc.desvioFipePct >= 0 ? "+" : ""}${formatDecimal(calc.desvioFipePct, 1)}%`
               : "—"}
             sub={precoFipe != null ? `FIPE ${formatBRL(precoFipe)}` : "FIPE não confirmada"}
             tone={
@@ -630,7 +630,7 @@ function ComposicaoEditor({
             <span className="text-[11px] tabular-nums text-[var(--text-muted)]" style={{ minWidth: 64 }}>
               {composicao.descontoTipo === "pct"
                 ? `= ${formatBRLCents(composto.descontoEmReais)}`
-                : `= ${composto.descontoEmPct.toFixed(2)}%`}
+                : `= ${formatDecimal(composto.descontoEmPct, 2)}%`}
             </span>
           </div>
         </div>

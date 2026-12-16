@@ -8,7 +8,7 @@ import {
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Trophy, TrendingDown, TrendingUp, AlertCircle, Download, RefreshCw, Loader2, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { ComposicaoCustos } from "./ComposicaoCustos";
 import { MixClientes } from "./MixClientes";
 import { chaveCliente, tierRecorrencia } from "@/lib/analytics/clientes";
@@ -159,7 +159,7 @@ export function VendasAnalise() {
         <KpiCard
           title={kpis.temCustosOficiais ? "Margem (oficial NBS)" : "Margem (estimada)"}
           value={formatBRL(kpis.margem)}
-          subtitle={`${kpis.margemPct.toFixed(2)}% s/ faturamento${kpis.temCustosOficiais && kpis.cobertura < 1 ? ` · cobertura ${(kpis.cobertura * 100).toFixed(0)}%` : ""}`}
+          subtitle={`${formatDecimal(kpis.margemPct, 2)}% s/ faturamento${kpis.temCustosOficiais && kpis.cobertura < 1 ? ` · cobertura ${(kpis.cobertura * 100).toFixed(0)}%` : ""}`}
           tone={kpis.margem > 0 ? "good" : "bad"}
         />
         <KpiCard title="Tempo médio" value={`${kpis.diasMedio.toFixed(0)} dias`} subtitle="da entrada à venda" />
@@ -239,7 +239,7 @@ export function VendasAnalise() {
           inert={!avancadoOpen ? true : undefined}
           aria-hidden={!avancadoOpen}
           className={cn(
-            "grid overflow-hidden transition-all duration-200 ease-out",
+            "grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out",
             avancadoOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
           )}
         >
@@ -268,7 +268,7 @@ export function VendasAnalise() {
             title="Busca preço FIPE pros carros filtrados que ainda não estão no cache"
             className="inline-flex items-center gap-1.5 rounded-md border border-amber-500 bg-amber-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:border-[var(--border-base)] disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
           >
-            {rodandoFipe ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {rodandoFipe ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
             {rodandoFipe ? "Buscando FIPE…" : "Buscar FIPE agora"}
           </button>
 
@@ -276,7 +276,7 @@ export function VendasAnalise() {
             disabled={filtered.length === 0 || exportando || rodandoFipe}
             trigger={
               <>
-                {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {exportando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
                 {exportando ? "Exportando…" : "Exportar análise Navesa"}
               </>
             }
@@ -291,10 +291,10 @@ export function VendasAnalise() {
       {rodandoFipe && progressoFipe && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-900 dark:text-amber-200">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {progressoFipe.mensagem}
+            <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> {progressoFipe.mensagem}
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-200 dark:bg-amber-900">
-            <div className="h-full bg-amber-500 transition-all" style={{ width: `${progressoFipe.total > 0 ? (progressoFipe.atual / progressoFipe.total) * 100 : 0}%` }} />
+            <div className="h-full bg-amber-500 transition-[width]" style={{ width: `${progressoFipe.total > 0 ? (progressoFipe.atual / progressoFipe.total) * 100 : 0}%` }} />
           </div>
           <p className="mt-1 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
             {progressoFipe.atual}/{progressoFipe.total} · {progressoFipe.matchesAteAgora} matches

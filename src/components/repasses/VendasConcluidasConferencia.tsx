@@ -459,7 +459,7 @@ export function VendasConcluidasConferencia({
                 disabled={aplicando || nadaPraGravar || contagemQuebrada}
                 className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {aplicando && <Loader2 className="h-4 w-4 animate-spin" />}
+                {aplicando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
                 {nadaPraGravar
                   ? "Nada pra gravar"
                   : `Registrar ${formatInt(

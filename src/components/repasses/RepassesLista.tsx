@@ -95,7 +95,7 @@ import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { estaReservado } from "@/lib/inventory/reservado";
-import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { placaCasa } from "@/lib/utils/placa";
@@ -615,7 +615,7 @@ export function RepassesLista() {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando repasses...
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando repasses…
       </div>
     );
   }
@@ -666,7 +666,7 @@ export function RepassesLista() {
         <Kpi
           icon={<Percent className="h-4 w-4" />}
           label="Conversão"
-          value={kpis.conversao == null ? "—" : `${kpis.conversao.toFixed(0)}%`}
+          value={kpis.conversao == null ? "—" : `${formatDecimal(kpis.conversao, 0)}%`}
           hint={
             kpis.conversao == null
               ? "sem desfecho ainda"
@@ -715,7 +715,7 @@ export function RepassesLista() {
             type="text"
             value={buscaPlaca}
             onChange={(e) => setBuscaPlaca(e.target.value)}
-            placeholder="Buscar placa ou modelo..."
+            placeholder="Buscar placa ou modelo…"
             aria-label="Buscar por placa"
             className="w-40 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-1 pl-7 pr-2 text-xs focus:border-[var(--brand-500)] focus:outline-none"
           />
@@ -793,7 +793,7 @@ export function RepassesLista() {
             disabled={exportando || filtrados.length === 0}
             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
           >
-            {exportando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exportando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Download className="h-3.5 w-3.5" />}
             Exportar XLSX (todos os filtrados)
           </button>
           <button

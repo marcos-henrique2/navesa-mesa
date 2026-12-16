@@ -5,7 +5,7 @@ import { BarChart3 } from "lucide-react";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { nomeOuCodigo, type LojaInfo } from "@/lib/store/inventory";
 import { classificarPatio } from "@/lib/inventory/status";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 type Dim = "marca" | "loja" | "cor" | "combustivel" | "patio" | "situacao";
 
@@ -120,7 +120,7 @@ export function ResumoPorDimensao({ veiculos, lojas }: Props) {
                       <div className="h-1.5 w-16 overflow-hidden rounded bg-[var(--bg-muted)]">
                         <div className="h-full bg-[var(--brand-500)]" style={{ width: `${Math.min(100, l.pct)}%` }} />
                       </div>
-                      <span className="tabular-nums text-xs text-[var(--text-muted)]" style={{ width: 42 }}>{l.pct.toFixed(1)}%</span>
+                      <span className="tabular-nums text-xs text-[var(--text-muted)]" style={{ width: 42 }}>{formatDecimal(l.pct, 1)}%</span>
                     </div>
                   </td>
                 </tr>

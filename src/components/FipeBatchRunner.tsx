@@ -133,11 +133,11 @@ export function FipeBatchRunner() {
     return (
       <div className="rounded-xl border border-[var(--brand-300)] bg-[var(--brand-50)] p-4 dark:bg-[var(--brand-950)]">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-strong)]">
-          <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
-          Buscando FIPE...
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
+          Buscando FIPE…
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--bg-muted)]">
-          <div className="h-full bg-[var(--brand-700)] transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-[var(--brand-700)] transition-[width]" style={{ width: `${pct}%` }} />
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-body)]">
           <span>{progresso.mensagem}</span>

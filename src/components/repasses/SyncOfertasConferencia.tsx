@@ -493,7 +493,7 @@ export function SyncOfertasConferencia({
                   className="mt-3 inline-flex items-center gap-2 rounded-md bg-rose-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50"
                 >
                   {reconciliando ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
@@ -679,7 +679,7 @@ export function SyncOfertasConferencia({
                 className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
               >
                 {aplicando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4" />
                 )}

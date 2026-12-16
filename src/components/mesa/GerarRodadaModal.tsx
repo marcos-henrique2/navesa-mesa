@@ -298,7 +298,7 @@ function ModalAberto({ onClose, veiculos: veiculosTela, filtros }: Omit<GerarRod
               "inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50",
             )}
           >
-            {gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {gerando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
             {gerando ? "Gerando…" : "Gerar e criar rodada"}
           </button>
         </div>

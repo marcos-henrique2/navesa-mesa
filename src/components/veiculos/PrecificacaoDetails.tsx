@@ -15,7 +15,7 @@ import { Sparkles } from "lucide-react";
 import type { DiagnosticoResult } from "@/lib/pricing/diagnostico";
 import type { PrecoSuggestion } from "@/lib/pricing/suggest";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
-import { formatBRL, formatInt } from "@/lib/utils";
+import { formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { formatReferenciaCurta } from "@/lib/fipe/service";
 
 // ─── Breakdown do cálculo ───────────────────────────────────────────────────
@@ -202,12 +202,12 @@ export function ComparaveisSecao({ sugestao }: { sugestao: PrecoSuggestion }) {
 
 function formatPct(n: number): string {
   const sign = n >= 0 ? "+" : "";
-  return `${sign}${(n * 100).toFixed(1)}%`;
+  return `${sign}${formatDecimal(n * 100, 1)}%`;
 }
 
 function formatPctSinal(n: number): string {
   if (n === 0) return "+ 0,0%";
-  return n >= 0 ? `+ ${(n * 100).toFixed(1)}%` : `- ${(Math.abs(n) * 100).toFixed(1)}%`;
+  return n >= 0 ? `+ ${formatDecimal(n * 100, 1)}%` : `- ${formatDecimal((Math.abs(n) * 100), 1)}%`;
 }
 
 function sumAjustes(arr: { pct: number }[]): number {

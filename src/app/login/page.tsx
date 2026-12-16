@@ -131,8 +131,8 @@ function LoginForm() {
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Entrando...
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                  Entrando…
                 </>
               ) : (
                 <>

@@ -321,7 +321,7 @@ export function Chat() {
             ))}
             {streaming && messages[messages.length - 1]?.role === "user" && (
               <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                <Loader2 className="h-3 w-3 animate-spin" /> Claude está pensando…
+                <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Claude está pensando…
               </div>
             )}
           </div>
@@ -395,7 +395,7 @@ function MessageBubble({ role, content, streaming }: { role: "user" | "assistant
     <div className="flex justify-start">
       <div className="max-w-[85%] rounded-2xl rounded-bl-sm border border-[var(--border-soft)] bg-[var(--bg-surface)] px-4 py-3 text-sm text-[var(--text-body)] shadow-sm">
         <FormattedMarkdown content={content} />
-        {streaming && content && <span className="ml-1 inline-block h-3 w-1.5 animate-pulse bg-[var(--text-subtle)]" />}
+        {streaming && content && <span className="ml-1 inline-block h-3 w-1.5 animate-pulse motion-reduce:animate-none bg-[var(--text-subtle)]" />}
       </div>
     </div>
   );

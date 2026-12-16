@@ -155,7 +155,7 @@ function SearchTrigger() {
       title="Buscar (Ctrl+K)"
     >
       <Search className="h-3.5 w-3.5" />
-      <span>Buscar...</span>
+      <span>Buscar…</span>
       <kbd className="rounded border border-[var(--border-soft)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">Ctrl+K</kbd>
     </button>
   );
@@ -207,7 +207,7 @@ function UserMenu() {
         className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)] disabled:opacity-50"
         title="Sair"
       >
-        {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />}
+        {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <LogOut className="h-3.5 w-3.5" />}
         <span>Sair</span>
       </button>
     </div>

@@ -1,10 +1,10 @@
 import { cn } from "@/lib/utils";
 
-/** Barra pulsante pro skeleton. Usa shimmer Tailwind animate-pulse. */
+/** Barra pulsante pro skeleton. Usa shimmer Tailwind animate-pulse motion-reduce:animate-none. */
 export function SkeletonBar({ w = "100%", h = "h-3", delay = 0 }: { w?: string; h?: string; delay?: number }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-gradient-to-r from-[var(--bg-muted)] via-[var(--border-soft)] to-[var(--bg-muted)]", h)}
+      className={cn("animate-pulse motion-reduce:animate-none rounded-md bg-gradient-to-r from-[var(--bg-muted)] via-[var(--border-soft)] to-[var(--bg-muted)]", h)}
       style={{ width: w, animationDelay: `${delay}ms` }}
     />
   );

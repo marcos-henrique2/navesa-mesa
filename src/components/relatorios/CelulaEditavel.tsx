@@ -129,7 +129,7 @@ export function CelulaEditavel({
           (estado.status === "erro" || erroEntrada) && "border-red-500 bg-red-50 dark:bg-red-950/40",
         )}
       />
-      {estado.status === "salvando" && <Loader2 className="absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 animate-spin text-[var(--text-muted)]" />}
+      {estado.status === "salvando" && <Loader2 className="absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" />}
       {estado.status === "erro" && (
         <button
           type="button"
