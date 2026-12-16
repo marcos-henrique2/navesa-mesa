@@ -376,8 +376,18 @@ function SidebarContent({
       )}
 
       {/* Nav */}
-      {/* Recolhido: sem overflow, senão a dica (tooltip) à direita dos ícones é cortada. */}
-      <nav aria-label="Menu principal" className={cn("flex-1 py-3.5", collapsed ? "overflow-visible px-2.5" : "overflow-y-auto overflow-x-hidden px-3")}>
+      {/* Recolhido: sem overflow, senão a dica (tooltip) à direita dos ícones é cortada. Em tela
+          baixa (notebook 1366×768) o menu recolhido não cabe no h-screen do aside fixo: aí rola
+          por dentro (a dica é cortada, mas o item tem aria-label e Configurações fica alcançável). */}
+      <nav
+        aria-label="Menu principal"
+        className={cn(
+          "flex-1 py-3.5",
+          collapsed
+            ? "overflow-visible px-2.5 [@media(max-height:720px)]:overflow-x-hidden [@media(max-height:720px)]:overflow-y-auto"
+            : "overflow-y-auto overflow-x-hidden px-3",
+        )}
+      >
         <div ref={grupoRef} className="relative">
           <span ref={indicadorRef} aria-hidden="true" className="indicador-deslizante rounded-controle bg-accfill opacity-0" />
           <ul className="flex flex-col gap-0.5">

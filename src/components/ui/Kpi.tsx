@@ -48,21 +48,21 @@ export function Kpi({
 }) {
   const conteudo = (
     <>
-      <div
+      <span
         className={cn("flex items-center gap-1.5 text-rotulo font-semibold", tom ? "text-[var(--kpi-cor)]" : "text-[var(--text-muted)]")}
       >
         {rotulo}
-      </div>
-      <div
+      </span>
+      <span
         className={cn(
           "mt-1.5 block font-bold tracking-[-0.025em] text-[var(--text-strong)] tabular-nums",
           tamanho === "lg" ? "text-numero" : tamanho === "md" ? "text-[1.5rem] leading-[1.15]" : "text-[1.1875rem] leading-[1.15]",
         )}
       >
         {valor}
-      </div>
-      {apoio != null && <div className="mt-1 block text-apoio text-[var(--text-muted)]">{apoio}</div>}
-      {variacao != null && <div className="mt-1.5 block text-apoio">{variacao}</div>}
+      </span>
+      {apoio != null && <span className="mt-1 block text-apoio text-[var(--text-muted)]">{apoio}</span>}
+      {variacao != null && <span className="mt-1.5 block text-apoio">{variacao}</span>}
     </>
   );
 

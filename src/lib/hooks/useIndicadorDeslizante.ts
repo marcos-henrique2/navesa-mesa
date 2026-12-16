@@ -80,7 +80,9 @@ export function useIndicadorDeslizante<G extends HTMLElement = HTMLElement>({
     const ro = new ResizeObserver(() => posicionar("resize"));
     ro.observe(grupo);
     // Itens também: um contador que muda de "9" para "10" alarga o item sem mudar o grupo.
-    for (const filho of Array.from(grupo.children)) ro.observe(filho);
+    // O próprio indicador fica de fora: durante o deslize a largura/altura dele muda a cada
+    // quadro, e observá-lo dispararia um reposicionamento "seco" que corta a animação.
+    for (const filho of Array.from(grupo.children)) if (filho !== indicadorRef.current) ro.observe(filho);
     // A Plus Jakarta chega depois do 1º layout e muda a largura dos itens.
     let vivo = true;
     document.fonts?.ready.then(() => {
