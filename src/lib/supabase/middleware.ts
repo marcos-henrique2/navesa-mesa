@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * Helper de auth pro proxy (Next 16) / middleware do Supabase.
  *
  * Cria um Supabase server client amarrado nos cookies da NextRequest, força
- * um refresh do token (via getUser) e devolve a NextResponse com os cookies
+ * um refresh do token (via getClaims) e devolve a NextResponse com os cookies
  * atualizados sincronizados.
  *
  * Padrão oficial Supabase para Next.js App Router:
@@ -36,14 +36,20 @@ export async function updateSession(request: NextRequest): Promise<{
     },
   );
 
-  // IMPORTANTE: getUser() valida o token contra o Auth server.
-  // Não use getSession() pra autorização — pode vir de cookie spoofado.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() valida a ASSINATURA do JWT (nunca use getSession() pra autorização —
+  // o cookie pode ser forjado) e, como chama getSession antes, ainda faz o refresh
+  // do token e regrava os cookies (setAll acima).
+  //  - Chave assimétrica (RS256/ES256, "JWT signing keys"): verifica localmente com
+  //    a JWKS (em cache) — sem ida ao servidor de Auth por request.
+  //  - Segredo simétrico legado (HS256): a auth-js cai em getUser() — mesmo custo de
+  //    antes. Ganho automático quando o projeto migrar pras chaves assimétricas.
+  // Diferença aceita: com chave assimétrica, sessão revogada/usuário apagado só
+  // perde acesso quando o access token expira (o RLS segue valendo em cada consulta).
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
 
   return {
     response,
-    user: user ? { id: user.id, email: user.email ?? null } : null,
+    user: claims?.sub ? { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null } : null,
   };
 }

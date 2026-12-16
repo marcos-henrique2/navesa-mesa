@@ -1,7 +1,9 @@
 "use client";
 
+import { usePathname, useSelectedLayoutSegment } from "next/navigation";
 import { AlertCircle, RefreshCw, Cloud, Loader2 } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { rotaUsaInventario } from "@/lib/store/rotas-inventario";
 import { SkeletonBar as Bar, SkeletonCard } from "@/components/ui/Skeleton";
 
 /**
@@ -9,10 +11,17 @@ import { SkeletonBar as Bar, SkeletonCard } from "@/components/ui/Skeleton";
  *  - Enquanto carrega: skeleton elaborado com 3 KPIs + cards animados
  *  - Em caso de erro: mensagem clara + botão "Tentar de novo"
  *  - Quando pronto: renderiza children normalmente
+ *  - Rota que não lê o inventário (ver `rotaUsaInventario`): renderiza direto,
+ *    sem esperar a carga (que segue em segundo plano)
+ *  - 404 de URL inexistente: o Next renderiza a rota interna `/_not-found`
+ *    (segmento visto pelo layout raiz) — também renderiza direto
  */
 export function DataGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const segmento = useSelectedLayoutSegment();
   const { loadingState, loadError, retry } = useInventory();
 
+  if (segmento === "/_not-found" || !rotaUsaInventario(pathname)) return <>{children}</>;
   if (loadingState === "loading") return <CarregandoSkeleton />;
   if (loadingState === "error") return <ErroDeCarregamento mensagem={loadError ?? "?"} onRetry={retry} />;
   return <>{children}</>;
@@ -24,10 +33,10 @@ function CarregandoSkeleton() {
       {/* Header */}
       <div className="mb-2 flex items-center gap-3">
         <Cloud className="h-5 w-5 animate-pulse text-[var(--brand-700)] dark:text-[var(--brand-300)]" />
-        <h2 className="text-base font-semibold text-[var(--text-strong)]">Carregando dados da nuvem...</h2>
+        <h2 className="text-base font-semibold text-[var(--text-strong)]">Carregando dados…</h2>
       </div>
       <p className="mb-6 inline-flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
         Buscando estoque, vendas e custos no Supabase
       </p>
 

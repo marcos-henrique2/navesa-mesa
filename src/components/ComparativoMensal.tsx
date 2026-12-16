@@ -15,7 +15,7 @@ import { useMemo } from "react";
 import { Calendar, ArrowUpRight, ArrowDownRight, Minus, TrendingUp, TrendingDown } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { calcularComparativoMensal, type DriverItem } from "@/lib/analytics/comparativo-mensal";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 
 export function ComparativoMensal() {
   const { vendas, custosPorPlaca } = useInventory();
@@ -56,7 +56,7 @@ export function ComparativoMensal() {
             invertido={false}
           />
           <DeltaCard
-            label="Margem real"
+            label="Margem NBS"
             atual={formatBRL(comp.ultimoMes.margem)}
             anterior={formatBRL(comp.penultimoMes.margem)}
             deltaAbs={comp.deltas.margem.abs}
@@ -65,12 +65,12 @@ export function ComparativoMensal() {
             invertido={false}
           />
           <DeltaCard
-            label="Margem %"
-            atual={`${comp.ultimoMes.margemPct.toFixed(2)}%`}
-            anterior={`${comp.penultimoMes.margemPct.toFixed(2)}%`}
+            label="Margem NBS %"
+            atual={`${formatDecimal(comp.ultimoMes.margemPct, 2)}%`}
+            anterior={`${formatDecimal(comp.penultimoMes.margemPct, 2)}%`}
             deltaAbs={comp.deltas.margemPct.pp}
             deltaPct={comp.deltas.margemPct.pp}
-            formatDelta={(v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}pp`}
+            formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatDecimal(v, 2)}pp`}
             invertido={false}
             comparacaoEhPP
           />
@@ -79,7 +79,7 @@ export function ComparativoMensal() {
         {/* Narrativa explicativa */}
         {comp.narrativa.length > 0 && (
           <div className="space-y-2 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               O que aconteceu
             </p>
             <ul className="space-y-1.5 text-sm text-[var(--text-body)]">
@@ -139,7 +139,7 @@ function DeltaCard({
   const ehZero = Math.abs(deltaAbs) < 0.005;
 
   const tom = ehZero
-    ? "text-[var(--text-subtle)]"
+    ? "text-[var(--text-muted)]"
     : ehBom
       ? "text-emerald-700 dark:text-emerald-400"
       : "text-red-700 dark:text-red-400";
@@ -148,17 +148,17 @@ function DeltaCard({
 
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {label}
       </p>
       <p className="mt-0.5 text-base font-bold tabular-nums text-[var(--text-strong)]">{atual}</p>
-      <p className="text-[10px] tabular-nums text-[var(--text-muted)]">vs {anterior}</p>
+      <p className="text-[11px] tabular-nums text-[var(--text-muted)]">vs {anterior}</p>
       {!ehZero && (
         <p className={cn("mt-1 inline-flex items-center gap-1 text-xs tabular-nums font-medium", tom)}>
           <Icon className="h-3 w-3" />
           {formatDelta(deltaAbs)}
           {!comparacaoEhPP && Math.abs(deltaPct) >= 0.1 && (
-            <span className="text-[10px] opacity-70">({deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}%)</span>
+            <span className="text-[11px] opacity-70">({deltaPct >= 0 ? "+" : ""}{formatDecimal(deltaPct, 1)}%)</span>
           )}
         </p>
       )}
@@ -180,7 +180,7 @@ function DriverList({
   if (items.length === 0) return null;
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-      <p className="mb-2 inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {icone} {titulo}
       </p>
       <ul className="space-y-1">
@@ -194,7 +194,7 @@ function DriverList({
               <span className={cn("font-semibold", tone === "positivo" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
                 {it.qtAtual}
               </span>
-              <span className={cn("ml-1 text-[10px]", tone === "positivo" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
+              <span className={cn("ml-1 text-[11px]", tone === "positivo" ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
                 ({it.deltaQt > 0 ? "+" : ""}{it.deltaQt})
               </span>
             </span>

@@ -19,6 +19,10 @@ function LoginForm() {
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro(null);
+    if (!email.trim() || !password) {
+      setErro("Informe o e-mail e a senha.");
+      return;
+    }
     setSubmitting(true);
 
     const { error } = await supabase.auth.signInWithPassword({
@@ -59,7 +63,9 @@ function LoginForm() {
           <img
             src="/logo-navesa.png"
             alt="Grupo Navesa"
-            className="h-16 object-contain dark:brightness-0 dark:invert"
+            width={1081}
+            height={261}
+            className="h-16 w-auto object-contain dark:brightness-0 dark:invert"
           />
           <p className="mt-3 text-sm text-[var(--text-muted)]">Mesa de Precificação · Seminovos</p>
         </div>
@@ -85,7 +91,7 @@ function LoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
-                className="mt-1 block w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-strong)] shadow-sm outline-none transition focus:border-[var(--brand-600)] focus:ring-2 focus:ring-[var(--brand-100)] disabled:bg-[var(--bg-muted)]"
+                className="mt-1 block w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-strong)] shadow-sm outline-none transition focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
                 placeholder="seu.email@navesa.com.br"
               />
             </div>
@@ -103,7 +109,7 @@ function LoginForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={submitting}
-                className="mt-1 block w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-strong)] shadow-sm outline-none transition focus:border-[var(--brand-600)] focus:ring-2 focus:ring-[var(--brand-100)] disabled:bg-[var(--bg-muted)]"
+                className="mt-1 block w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm text-[var(--text-strong)] shadow-sm outline-none transition focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
                 placeholder="••••••••"
               />
             </div>
@@ -120,13 +126,13 @@ function LoginForm() {
 
             <button
               type="submit"
-              disabled={submitting || !email || !password}
+              disabled={submitting}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[var(--brand-700)] to-[var(--brand-900)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Entrando...
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                  Entrando…
                 </>
               ) : (
                 <>
@@ -138,7 +144,7 @@ function LoginForm() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-[11px] text-[var(--text-subtle)]">
+        <p className="mt-6 text-center text-[11px] text-[var(--text-muted)]">
           Mesa de Precificação · Versão MVP · {new Date().getFullYear()}
         </p>
       </div>

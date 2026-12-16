@@ -1,6 +1,10 @@
 /**
  * Sentry — config do navegador (cliente).
  *
+ * `instrumentation-client.ts` é a convenção do Next 16 (roda antes do app ficar
+ * interativo). Substitui o antigo `sentry.client.config.ts`, que o Turbopack
+ * não carrega.
+ *
  * Captura erros JS que acontecem na UI: bugs em componentes, falhas de fetch,
  * erros não tratados em event handlers, etc.
  *
@@ -9,6 +13,7 @@
  */
 
 import * as Sentry from "@sentry/nextjs";
+import { filtrarBreadcrumb, limparSpanSupabase } from "@/lib/sentry/breadcrumbs";
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -21,12 +26,6 @@ if (dsn) {
     // Amostragem de transações (performance tracing).
     // 10% em prod pra economizar quota — pode aumentar se quiser mais detalhe.
     tracesSampleRate: 0.1,
-
-    // Replays — gravação do que o usuário fez antes do erro.
-    // Só replay quando dá erro (replaysOnErrorSampleRate=1.0).
-    // Sessões normais sem erro: 0% (economia de quota).
-    replaysSessionSampleRate: 0.0,
-    replaysOnErrorSampleRate: 1.0,
 
     // Filtra erros benignos (não são bugs nossos)
     ignoreErrors: [
@@ -46,12 +45,15 @@ if (dsn) {
     // Não enviar dados sensíveis: cookies, headers de auth, etc.
     sendDefaultPii: false,
 
-    integrations: [
-      Sentry.replayIntegration({
-        // Mascara conteúdo de texto/imagens nos replays — privacidade
-        maskAllText: true,
-        blockAllMedia: true,
-      }),
-    ],
+    // Sem Session Replay: app interno, poucos usuários — erro + stack +
+    // breadcrumbs bastam, e evita ~39 kB gz no bundle e gravação do DOM.
+
+    // Query string do Supabase (filtros com placa/nome) e console < warning fora.
+    beforeBreadcrumb: filtrarBreadcrumb,
+    // Mesma limpeza nos spans de tracing (http.client pro Supabase).
+    beforeSendSpan: limparSpanSupabase,
   });
 }
+
+// Instrumenta as navegações do App Router (transações de navegação no Sentry).
+export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

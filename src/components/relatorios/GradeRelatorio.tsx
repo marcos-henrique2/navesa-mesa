@@ -449,7 +449,7 @@ export function GradeRelatorio({ id }: { id: string }) {
               {nbsHora ? `NBS de ${quandoCurto(nbsHora)}` : "NBS: diff ainda não ligado"}
             </Selo>
             <Selo tom={!d.aaCarregado || !d.aa.disponivel ? "neutro" : aaVelho ? "ambar" : "azul"} titulo="Último XLS de avaliações do Auto Avaliar. Importar: menu ⋯.">
-              {!d.aaCarregado ? "AA: carregando…" : !d.aa.disponivel ? "AA indisponível: custo pelo NBS" : d.aaImport ? `AA de ${quandoCurto(d.aaImport.criado_em)}` : "AA: nenhum import"}
+              {!d.aaCarregado ? "Auto Avaliar: carregando…" : !d.aa.disponivel ? "Auto Avaliar indisponível: custo pelo NBS" : d.aaImport ? `Auto Avaliar de ${quandoCurto(d.aaImport.criado_em)}` : "Auto Avaliar: nenhum import"}
             </Selo>
             <span title={d.realtime ? "Atualiza ao vivo" : "Sem conexão ao vivo: atualiza a cada 30 s"} className={cn("inline-block h-2 w-2 rounded-full", d.realtime ? "bg-emerald-500" : "bg-zinc-400")} />
           </div>
@@ -481,7 +481,7 @@ export function GradeRelatorio({ id }: { id: string }) {
               <div className="absolute right-0 z-30 mt-1 w-60 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] py-1 text-sm shadow-lg" onMouseLeave={() => setMenu(false)}>
                 {[
                   { l: "Exportar PDF", f: () => void baixar("pdf"), icon: <FileText className="h-4 w-4" /> },
-                  { l: "Importar avaliações AA (XLS)", f: () => setDialogo("aa") },
+                  { l: "Importar avaliações do Auto Avaliar (XLS)", f: () => setDialogo("aa") },
                   { l: "Alterar filtro / nome…", f: () => setDialogo("config") },
                   { l: "Duplicar relatório", f: () => void duplicar() },
                   { l: "Excluir relatório…", f: () => setDialogo("excluir") },
@@ -602,7 +602,7 @@ export function GradeRelatorio({ id }: { id: string }) {
                                 {selo === "novo" && <Selo tom="azul">novo</Selo>}
                                 {selo === "voltou" && <Selo tom="verde">voltou</Selo>}
                                 {l.m.origem === "manual" && <Selo tom="roxo" titulo={`Adicionado à mão por ${nomeAutor(d.manuais.get(v.chassi)?.atualizado_por, ctx)}`}>manual</Selo>}
-                                {l.custoNbs && <Selo tom="ambar" titulo="Sem avaliação AA confiável com valor: custo e valoriza vêm do NBS">custo NBS</Selo>}
+                                {l.custoNbs && <Selo tom="ambar" titulo="Sem avaliação do Auto Avaliar confiável com valor: custo e valoriza vêm do NBS">custo NBS</Selo>}
                               </div>
                             </td>
                           );

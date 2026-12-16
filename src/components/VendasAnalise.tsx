@@ -7,7 +7,8 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Trophy, TrendingDown, TrendingUp, AlertCircle, Download, RefreshCw, Loader2, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { formatBRL, formatInt, cn } from "@/lib/utils";
+import Link from "next/link";
+import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { ComposicaoCustos } from "./ComposicaoCustos";
 import { MixClientes } from "./MixClientes";
 import { chaveCliente, tierRecorrencia } from "@/lib/analytics/clientes";
@@ -66,7 +67,7 @@ export function VendasAnalise() {
       return <span className="text-xs">{d ? new Date(d).toLocaleDateString("pt-BR") : "—"}</span>;
     } },
     { accessorKey: "empresa_nome", header: "Loja", cell: (info) => <span className="text-xs">{info.getValue<string | null>() ?? "—"}</span> },
-    { accessorKey: "placa", header: "Placa", cell: (info) => <span className="font-mono text-xs">{info.getValue<string>()}</span> },
+    { accessorKey: "placa", header: "Placa", cell: (info) => <Link href={`/vendas/${info.row.original.chassi}`} onClick={(e) => e.stopPropagation()} className="rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{info.getValue<string>()}</Link> },
     { accessorKey: "marca", header: "Marca" },
     { accessorKey: "modelo", header: "Modelo", cell: (info) => <span className="text-xs">{info.getValue<string>()}</span> },
     { accessorKey: "km", header: "KM", cell: (info) => {
@@ -83,11 +84,11 @@ export function VendasAnalise() {
         <div className="text-xs">
           <p className="truncate" style={{ maxWidth: 200 }}>{info.getValue<string>()}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
-            {row.cliente_tipo && <span className={cn("inline-block rounded px-1 text-[10px] font-medium", row.cliente_tipo === "PF" ? "bg-blue-100 text-blue-800" : "bg-purple-100 text-purple-800")}>{row.cliente_tipo}</span>}
-            {row.cliente_uf && row.cliente_uf !== "GO" && <span className="text-[10px] text-amber-600">↗ {row.cliente_uf}</span>}
+            {row.cliente_tipo && <span className={cn("inline-block rounded px-1 text-[11px] font-medium", row.cliente_tipo === "PF" ? "bg-blue-100 text-blue-800" : "bg-purple-100 text-purple-800")}>{row.cliente_tipo}</span>}
+            {row.cliente_uf && row.cliente_uf !== "GO" && <span className="text-[11px] text-amber-600">↗ {row.cliente_uf}</span>}
             {n > 1 && (
               <span className={cn(
-                "inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-bold",
+                "inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-bold",
                 tier === "lojista-suspeito" ? "bg-red-600 text-white" :
                 tier === "recorrente" ? "bg-amber-200 text-amber-900" :
                 "bg-blue-100 text-blue-800",
@@ -101,24 +102,24 @@ export function VendasAnalise() {
       );
     } },
     { accessorKey: "valor_venda", header: "Valor", cell: (info) => <span className="tabular-nums font-medium">{formatBRL(info.getValue<number | null>())}</span> },
-    { id: "margem_real", header: "Margem R$", cell: ({ row }) => {
+    { id: "margem_real", header: "Margem NBS (R$)", cell: ({ row }) => {
       const m = calcMargemVenda(row.original, custosPorPlaca);
       const tone = m.margem > 5000 ? "text-emerald-700" : m.margem > 0 ? "" : "text-red-700";
       return (
-        <span className={cn("tabular-nums", tone)} title={m.fonte === "oficial" ? "Margem oficial NBS" : "Estimativa (sem relatório de custos)"}>
+        <span className={cn("tabular-nums", tone)} title={m.fonte === "oficial" ? "Margem NBS" : "Margem NBS estimada (sem relatório de custos)"}>
           {formatBRL(m.margem)}
-          {m.fonte === "fallback" && <span className="ml-0.5 text-[10px] text-amber-600">~</span>}
+          {m.fonte === "fallback" && <span className="ml-0.5 text-[11px] text-amber-600">~</span>}
         </span>
       );
     } },
-    { accessorKey: "dias_estoque", header: "Dias", cell: (info) => {
+    { accessorKey: "dias_estoque", header: "Dias em estoque", cell: (info) => {
       const d = info.getValue<number | null>();
       if (d === null) return <span className="text-[var(--text-subtle)]">—</span>;
       const tone = d < 30 ? "text-green-700 dark:text-green-400" : d < 90 ? "" : d < 180 ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400";
       return <span className={cn("tabular-nums", tone)}>{d}</span>;
     } },
     { accessorKey: "comissao_vendedor", header: "Comissão", cell: (info) => <span className="tabular-nums text-xs text-[var(--text-body)]">{formatBRL(info.getValue<number | null>())}</span> },
-    ...(hasAnyTroca ? [{ id: "troca", header: "Troca", cell: ({ row }: { row: { original: VendaParsed } }) => row.original.placa_troca ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">{row.original.placa_troca}</span> : null } as ColumnDef<VendaParsed>] : []),
+    ...(hasAnyTroca ? [{ id: "troca", header: "Troca", cell: ({ row }: { row: { original: VendaParsed } }) => row.original.placa_troca ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">{row.original.placa_troca}</span> : null } as ColumnDef<VendaParsed>] : []),
   ], [clientesIndex, custosPorPlaca, hasAnyTroca]);
 
   // TanStack Table v8 retorna funções não-puras que o React Compiler não consegue memorizar.
@@ -156,9 +157,9 @@ export function VendasAnalise() {
         <KpiCard title="Vendas" value={formatInt(kpis.qt)} subtitle={`${kpis.pf} PF · ${kpis.pj} PJ`} />
         <KpiCard title="Faturamento" value={formatBRL(kpis.valor)} subtitle={`Ticket ${formatBRL(kpis.ticketMedio)}`} />
         <KpiCard
-          title={kpis.temCustosOficiais ? "Margem (oficial NBS)" : "Margem (estimada)"}
+          title={kpis.temCustosOficiais ? "Margem NBS" : "Margem NBS (estimada)"}
           value={formatBRL(kpis.margem)}
-          subtitle={`${kpis.margemPct.toFixed(2)}% s/ faturamento${kpis.temCustosOficiais && kpis.cobertura < 1 ? ` · cobertura ${(kpis.cobertura * 100).toFixed(0)}%` : ""}`}
+          subtitle={`${formatDecimal(kpis.margemPct, 2)}% s/ faturamento${kpis.temCustosOficiais && kpis.cobertura < 1 ? ` · cobertura ${(kpis.cobertura * 100).toFixed(0)}%` : ""}`}
           tone={kpis.margem > 0 ? "good" : "bad"}
         />
         <KpiCard title="Tempo médio" value={`${kpis.diasMedio.toFixed(0)} dias`} subtitle="da entrada à venda" />
@@ -215,19 +216,20 @@ export function VendasAnalise() {
             <SlidersHorizontal className="h-3 w-3" />
             {avancadoOpen ? "▴ Ocultar" : "▾ Mais"} filtros
             {filtrosAvancadosAtivos > 0 && (
-              <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
                 +{filtrosAvancadosAtivos}
               </span>
             )}
           </button>
 
           <div className="relative ml-auto">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" />
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-[var(--text-subtle)]" aria-hidden="true" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Placa, chassi, modelo, cliente…"
-              className="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
+              aria-label="Buscar vendas por placa, chassi, modelo ou cliente"
+              className="w-64 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] pl-8 pr-3 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
             />
           </div>
         </div>
@@ -237,7 +239,7 @@ export function VendasAnalise() {
           inert={!avancadoOpen ? true : undefined}
           aria-hidden={!avancadoOpen}
           className={cn(
-            "grid overflow-hidden transition-all duration-200 ease-out",
+            "grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out",
             avancadoOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
           )}
         >
@@ -266,7 +268,7 @@ export function VendasAnalise() {
             title="Busca preço FIPE pros carros filtrados que ainda não estão no cache"
             className="inline-flex items-center gap-1.5 rounded-md border border-amber-500 bg-amber-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:border-[var(--border-base)] disabled:bg-[var(--bg-muted)] disabled:text-[var(--text-subtle)]"
           >
-            {rodandoFipe ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {rodandoFipe ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
             {rodandoFipe ? "Buscando FIPE…" : "Buscar FIPE agora"}
           </button>
 
@@ -274,7 +276,7 @@ export function VendasAnalise() {
             disabled={filtered.length === 0 || exportando || rodandoFipe}
             trigger={
               <>
-                {exportando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {exportando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" />}
                 {exportando ? "Exportando…" : "Exportar análise Navesa"}
               </>
             }
@@ -289,10 +291,10 @@ export function VendasAnalise() {
       {rodandoFipe && progressoFipe && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-900 dark:text-amber-200">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" /> {progressoFipe.mensagem}
+            <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> {progressoFipe.mensagem}
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-200 dark:bg-amber-900">
-            <div className="h-full bg-amber-500 transition-all" style={{ width: `${progressoFipe.total > 0 ? (progressoFipe.atual / progressoFipe.total) * 100 : 0}%` }} />
+            <div className="h-full bg-amber-500 transition-[width]" style={{ width: `${progressoFipe.total > 0 ? (progressoFipe.atual / progressoFipe.total) * 100 : 0}%` }} />
           </div>
           <p className="mt-1 text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
             {progressoFipe.atual}/{progressoFipe.total} · {progressoFipe.matchesAteAgora} matches
@@ -417,7 +419,7 @@ function KpiCard({ title, value, subtitle, tone }: { title: string; value: strin
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)]", t.bg)}>
       <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", t.label)}>{title}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", t.label)}>{title}</p>
       <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
       <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
     </div>
@@ -432,12 +434,12 @@ function RankCard({ title, icon, items }: { title: string; icon: React.ReactNode
         {items.map((item, i) => (
           <li key={i} className="flex items-center justify-between px-4 py-2">
             <div className="flex items-baseline gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-subtle)] tabular-nums">{i + 1}.</span>
+              <span className="text-xs text-[var(--text-muted)] tabular-nums">{i + 1}.</span>
               <span className="truncate text-sm">{item.label}</span>
             </div>
             <div className="text-right">
               <p className={cn("text-sm font-semibold tabular-nums", item.tone === "good" && "text-green-700 dark:text-green-400", item.tone === "bad" && "text-red-700 dark:text-red-400")}>{item.primary}</p>
-              <p className="text-[10px] text-[var(--text-muted)]">{item.secondary}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{item.secondary}</p>
             </div>
           </li>
         ))}

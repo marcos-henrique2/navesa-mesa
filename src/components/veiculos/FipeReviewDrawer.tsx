@@ -243,7 +243,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 text-sm">
           <div className="rounded-lg bg-[var(--bg-muted)] p-3">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Modelo NBS</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Modelo NBS</p>
             <p className="font-mono text-xs text-[var(--text-body)]">{veiculo.modelo}</p>
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               {veiculo.marca ?? "—"} · {veiculo.ano_modelo ?? "—"} · {veiculo.combustivel ?? "—"}
@@ -252,7 +252,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = 
 
           {load.kind === "loading" && (
             <p className="mt-4 flex items-center gap-2 text-xs text-[var(--text-muted)]">
-              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> {load.msg}
+              <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> {load.msg}
             </p>
           )}
 
@@ -381,7 +381,7 @@ export function FipeReviewDrawer({ veiculo, open, onClose, aplicarTodosPadrao = 
               >
                 {confirmando ? (
                   <>
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Salvando…
+                    <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Salvando…
                   </>
                 ) : (
                   <>
@@ -419,7 +419,7 @@ function ModeloOption({
         )}
       >
         <span>{modelo.nome}</span>
-        <span className="font-mono text-[10px] text-[var(--text-muted)]">{modelo.codigo}</span>
+        <span className="font-mono text-[11px] text-[var(--text-muted)]">{modelo.codigo}</span>
       </button>
     </li>
   );

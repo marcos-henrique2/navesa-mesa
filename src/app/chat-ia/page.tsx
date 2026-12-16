@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChatIaEmbutido } from "@/components/cerebro/ChatIaEmbutido";
 import { origemCerebro } from "@/lib/cerebro/embed";
+
+export const metadata: Metadata = { title: "Chat IA" };
 
 /**
  * Chat IA do cérebro dentro do site (doc cerebro-servidor §12): menu lateral do site à esquerda,

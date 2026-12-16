@@ -132,12 +132,12 @@ export function ConferenciaAutoAvaliar() {
               <p className="truncate text-sm font-medium text-[var(--text-strong)]">{fileName}</p>
               {status === "parsing" && (
                 <p className="mt-1 flex items-center gap-2 text-xs text-blue-600">
-                  <RotateCcw className="h-3 w-3 animate-spin" /> Lendo o arquivo…
+                  <RotateCcw className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Lendo o arquivo…
                 </p>
               )}
               {status === "conferindo" && (
                 <p className="mt-1 flex items-center gap-2 text-xs text-blue-600">
-                  <RotateCcw className="h-3 w-3 animate-spin" /> Conferindo contra o sistema…
+                  <RotateCcw className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Conferindo contra o sistema…
                 </p>
               )}
               {status === "done" && resultado && (
@@ -284,7 +284,7 @@ function TabelaConferencia({
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-soft)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+              <tr className="border-b border-[var(--border-soft)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
                 <th className="py-1.5 pr-2 font-semibold">Placa</th>
                 <th className="py-1.5 pr-2 font-semibold">Loja</th>
                 <th className="py-1.5 pr-2 font-semibold">Marca / Modelo</th>
@@ -310,7 +310,7 @@ function TabelaConferencia({
                   <td className="py-1.5 pr-2">
                     <span
                       className={cn(
-                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold",
                         BADGE_STATUS[item.status],
                       )}
                     >

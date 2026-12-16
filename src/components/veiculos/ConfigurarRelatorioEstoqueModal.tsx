@@ -72,7 +72,6 @@ import {
   reconciliarOrdemColunas,
   resolverOrdemParaExportacao,
 } from "@/lib/export/ordem-colunas-estoque";
-import { baixarRelatorioEstoque, construirDefEstoque } from "@/lib/export/relatorio/estoque";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
@@ -394,6 +393,7 @@ export function ConfigurarRelatorioEstoqueModal({
     if (exportando || nenhumaColuna || esperandoAA) return;
     setExportando(true);
     try {
+      const { baixarRelatorioEstoque, construirDefEstoque } = await import("@/lib/export/relatorio/estoque");
       const def = construirDefEstoque({
         colunas: colunasSel,
         colunasBranco: colunasBrancoParaExportar(colunasBranco),
@@ -714,7 +714,7 @@ export function ConfigurarRelatorioEstoqueModal({
             </span>
           )}
           {!nenhumaColuna && aaIndisponivel && temColunaAA && (
-            <span className="mr-auto text-xs text-[var(--text-muted)]">AA indisponível: custo pelo NBS.</span>
+            <span className="mr-auto text-xs text-[var(--text-muted)]">Auto Avaliar indisponível: custo pelo NBS.</span>
           )}
           <button
             type="button"
@@ -740,7 +740,7 @@ export function ConfigurarRelatorioEstoqueModal({
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {exportando ? "Gerando…" : esperandoAA ? "Carregando AA…" : "Exportar"}
+            {exportando ? "Gerando…" : esperandoAA ? "Carregando Auto Avaliar…" : "Exportar"}
           </button>
         </div>
         </>

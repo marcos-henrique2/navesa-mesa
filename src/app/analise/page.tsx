@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { AnaliseDashboard } from "@/components/AnaliseDashboard";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Análise" };
 
 export default function AnalisePage() {
   return (

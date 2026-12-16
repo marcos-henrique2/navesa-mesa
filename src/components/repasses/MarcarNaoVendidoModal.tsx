@@ -44,10 +44,13 @@ export function MarcarNaoVendidoModal({
       <div
         className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="marcar-nao-vendido-titulo"
       >
         <div className="mb-4 flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[var(--text-strong)]">Marcar como não vendido?</h2>
+            <h2 id="marcar-nao-vendido-titulo" className="text-lg font-bold text-[var(--text-strong)]">Marcar como não vendido?</h2>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {repasse.modelo} · <span className="font-mono">{repasse.placa}</span>
             </p>
@@ -68,7 +71,7 @@ export function MarcarNaoVendidoModal({
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
             rows={3}
-            placeholder="Ex.: sem propostas, valor abaixo do esperado..."
+            placeholder="Ex.: sem propostas, valor abaixo do esperado…"
             aria-label="Motivo"
             className="mt-1 w-full resize-none rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm focus:border-[var(--brand-500)] focus:outline-none"
           />
@@ -89,7 +92,7 @@ export function MarcarNaoVendidoModal({
             disabled={salvando}
             className="inline-flex items-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {salvando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             Confirmar
           </button>
         </div>

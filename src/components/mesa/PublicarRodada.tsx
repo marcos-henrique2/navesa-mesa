@@ -148,7 +148,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
       setVigentes((m) => new Map(m).set(l.item.id, { ...l.decisao, publicado_em: gravado }));
       if (publicado) {
         ultimoMarcado.current = l.item.id;
-        showInfoToast(`${l.item.placa} marcado como subido`, {
+        showInfoToast(`${l.item.placa} marcado como publicado no Auto Avaliar`, {
           duracaoMs: 5000,
           acao: { label: "Desfazer (U)", onClick: () => void desmarcar(l) },
         });
@@ -273,7 +273,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
           FALTAM {nFaltam} de {total}
         </p>
         <div className="h-2 min-w-[8rem] flex-1 overflow-hidden rounded-full bg-[var(--bg-muted)]" aria-hidden>
-          <div className="h-full bg-emerald-500 transition-all" style={{ width: `${total ? ((total - nFaltam) / total) * 100 : 0}%` }} />
+          <div className="h-full bg-emerald-500 transition-[width]" style={{ width: `${total ? ((total - nFaltam) / total) * 100 : 0}%` }} />
         </div>
         {saiuDoEstoque > 0 && (
           <span className="text-xs text-[var(--text-muted)]">{saiuDoEstoque} saíram do estoque (fora da fila)</span>
@@ -298,7 +298,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
       {nFaltam === 0 ? (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-8 text-center dark:border-emerald-800 dark:bg-emerald-950/30">
           <PartyPopper className="mx-auto h-8 w-8 text-emerald-600" />
-          <p className="mt-2 text-base font-semibold text-emerald-900 dark:text-emerald-200">Todos os {total} carros subidos.</p>
+          <p className="mt-2 text-base font-semibold text-emerald-900 dark:text-emerald-200">Todos os {total} carros publicados no Auto Avaliar.</p>
           <p className="mt-1 text-sm text-emerald-900/80 dark:text-emerald-200/80">
             Depois que o Auto Avaliar atualizar, baixe o VeiculosEmOferta e confira.
           </p>
@@ -335,7 +335,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
           {(
             [
               ["faltam", `Faltam (${nFaltam})`],
-              ["subidos", `Já subidos (${total - nFaltam})`],
+              ["subidos", `Publicados no Auto Avaliar (${total - nFaltam})`],
               ["todos", `Todos (${total})`],
             ] as const
           ).map(([k, label]) => (
@@ -378,7 +378,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)]">
         <table className="w-full text-sm">
-          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             <tr>
               <th className="w-10 px-3 py-2" aria-label="Já subi" />
               <th className="px-3 py-2 font-semibold">Placa</th>
@@ -414,7 +414,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-[var(--text-strong)]">
                     {l.item.placa}
                     {extras?.republicar.has(l.item.id) && !subido && (
-                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
+                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
                     )}
                   </td>
                   <td className="max-w-[16rem] truncate px-3 py-2 text-xs text-[var(--text-body)]">{l.item.modelo ?? "—"}</td>
@@ -476,19 +476,19 @@ function CardProximo({
   return (
     <section aria-label="Próximo carro" className="rounded-xl border-2 border-[var(--brand-600)] bg-[var(--bg-surface)] p-4 shadow-sm">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Já subido" : "Próximo"}</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Publicado no Auto Avaliar" : "Próximo"}</span>
         <span className="text-sm text-[var(--text-body)]">
           {l.item.modelo ?? "—"} · {l.item.ano_fabricacao ?? "—"}/{l.item.ano_modelo ?? "—"} · {l.item.km != null ? `${l.item.km.toLocaleString("pt-BR")} km` : "km —"}
         </span>
         {republicar && !subido && (
-          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
         )}
       </div>
 
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {([1, 2, 3, 4] as const).map((c) => (
           <div key={c} className={cn("rounded-lg border p-2 transition", copiado === c ? "border-emerald-500" : "border-[var(--border-soft)]")}>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               <kbd className="mr-1 rounded border border-[var(--border-base)] px-1">{c}</kbd>
               {ROTULO_CAMPO[c]}
             </p>
@@ -503,7 +503,7 @@ function CardProximo({
                 {copiado === c ? <><Check className="h-3.5 w-3.5" /> Copiado</> : <><Copy className="h-3.5 w-3.5" /> Copiar</>}
               </button>
             </div>
-            {c !== 1 && c !== 4 && <p className="mt-0.5 text-[10px] text-[var(--text-subtle)]">copia: {textoDoCampo(c)}</p>}
+            {c !== 1 && c !== 4 && <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">copia: {textoDoCampo(c)}</p>}
           </div>
         ))}
       </div>
@@ -511,7 +511,7 @@ function CardProximo({
       {falhaCopia && (
         <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
           Não consegui copiar {ROTULO_CAMPO[falhaCopia.campo]}. Selecione e use Ctrl+C:
-          <textarea readOnly value={falhaCopia.texto} onFocus={(e) => e.currentTarget.select()} rows={falhaCopia.campo === 4 ? 6 : 1} className="mt-1 w-full rounded border border-[var(--border-base)] bg-[var(--bg-surface)] p-1 font-mono text-xs text-[var(--text-strong)]" />
+          <textarea aria-label={`Texto de ${ROTULO_CAMPO[falhaCopia.campo]} para copiar`} readOnly value={falhaCopia.texto} onFocus={(e) => e.currentTarget.select()} rows={falhaCopia.campo === 4 ? 6 : 1} className="mt-1 w-full rounded border border-[var(--border-base)] bg-[var(--bg-surface)] p-1 font-mono text-xs text-[var(--text-strong)]" />
         </div>
       )}
 
@@ -539,7 +539,7 @@ function CardProximo({
           </button>
         ) : (
           <button type="button" onClick={onJaSubi} disabled={salvando} className={BOTAO_PRIMARIO}>
-            {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Já subi — próximo (Enter)
+            {salvando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />} Já subi — próximo (Enter)
           </button>
         )}
       </div>

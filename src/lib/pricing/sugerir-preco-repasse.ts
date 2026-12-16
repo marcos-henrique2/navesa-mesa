@@ -731,7 +731,7 @@ export function sugerirPrecoRepasse(
       motivo:
         modo === "girar_rapido"
           ? "Girar rápido: o R$ Compra do repasse está zerado, e a base deste modo é a COMPRA (não o custo). A régua sobre uma compra zerada devolveria R$ 0,00 — confira o lançamento da compra. Os gastos sozinhos não formam a base deste modo."
-          : "Custo real igual a zero — confira o R$ Compra do repasse. A régua sobre um custo zerado devolveria R$ 0,00.",
+          : "Custo do repasse igual a zero — confira o R$ Compra do repasse. A régua sobre um custo zerado devolveria R$ 0,00.",
       custo,
     };
   }

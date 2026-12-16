@@ -20,7 +20,7 @@ import {
   type Anomalia,
   type TipoAnomalia,
 } from "@/lib/analytics/anomalias";
-import { cn, formatBRL } from "@/lib/utils";
+import { cn, formatBRL, formatDecimal } from "@/lib/utils";
 
 const TIPO_LABEL: Record<TipoAnomalia, string> = {
   preco_alto: "Preço acima do padrão",
@@ -86,12 +86,12 @@ export function AnomaliasSection() {
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Info className="h-3.5 w-3.5" />
             O que isso significa?
-            <span className="text-[10px] font-normal opacity-70 group-open:hidden">(toque pra ler)</span>
+            <span className="text-[11px] font-normal opacity-70 group-open:hidden">(toque pra ler)</span>
           </span>
         </summary>
         <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed">
           <p>
-            Cada carro do estoque é comparado com a <strong>média histórica do próprio modelo</strong> (preço de venda, custo total, dias no pátio).
+            Cada carro do estoque é comparado com a <strong>média histórica do próprio modelo</strong> (preço de venda, custo total, dias em estoque).
             Quando um valor está muito longe da média, sinalizamos como anomalia.
           </p>
           <p>
@@ -99,19 +99,19 @@ export function AnomaliasSection() {
           </p>
           <ul className="ml-3 space-y-0.5">
             <li>
-              <span className="inline-block w-20 rounded bg-red-200 px-1.5 py-0.5 text-center text-[10px] font-bold text-red-900 dark:bg-red-900/60 dark:text-red-200">EXTREMO</span>{" "}
+              <span className="inline-block w-20 rounded bg-red-200 px-1.5 py-0.5 text-center text-[11px] font-bold text-red-900 dark:bg-red-900/60 dark:text-red-200">EXTREMO</span>{" "}
               fora do padrão por uma diferença muito grande (3+ desvios)
             </li>
             <li>
-              <span className="inline-block w-20 rounded bg-amber-200 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-900 dark:bg-amber-900/60 dark:text-amber-200">ALTO</span>{" "}
+              <span className="inline-block w-20 rounded bg-amber-200 px-1.5 py-0.5 text-center text-[11px] font-bold text-amber-900 dark:bg-amber-900/60 dark:text-amber-200">ALTO</span>{" "}
               bem fora do padrão (2 a 3 desvios)
             </li>
             <li>
-              <span className="inline-block w-20 rounded bg-slate-200 px-1.5 py-0.5 text-center text-[10px] font-bold text-slate-800 dark:bg-slate-700 dark:text-slate-200">MODERADO</span>{" "}
+              <span className="inline-block w-20 rounded bg-slate-200 px-1.5 py-0.5 text-center text-[11px] font-bold text-slate-800 dark:bg-slate-700 dark:text-slate-200">MODERADO</span>{" "}
               fora mas ainda dentro do razoável (1,5 a 2 desvios)
             </li>
           </ul>
-          <p className="mt-1 text-[10px] italic opacity-80">
+          <p className="mt-1 text-[11px] italic opacity-80">
             Quanto maior o número de desvios, mais o carro foge da regra do modelo. Use pra revisar preço, investigar custos ou priorizar venda.
           </p>
         </div>
@@ -168,7 +168,7 @@ export function AnomaliasSection() {
                 </div>
                 <p className="mt-0.5 truncate text-xs text-[var(--text-body)]">
                   {a.marca && <span className="text-[var(--text-muted)]">{a.marca}</span>} {a.modelo}{" "}
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">· {a.placa} · {nomeLoja}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">· {a.placa} · {nomeLoja}</span>
                 </p>
                 <p className="mt-1 text-[11px] text-[var(--text-muted)]">{a.mensagem}</p>
               </div>
@@ -179,7 +179,7 @@ export function AnomaliasSection() {
       </div>
 
       {filtradas.length > 20 && (
-        <p className="text-center text-[10px] text-[var(--text-muted)]">
+        <p className="text-center text-[11px] text-[var(--text-muted)]">
           Mostrando 20 de {filtradas.length} anomalias (mais severas primeiro)
         </p>
       )}
@@ -211,9 +211,9 @@ function ResumoCard({
           : "border-[var(--border-soft)] bg-[var(--bg-app)] hover:bg-[var(--bg-muted)]",
       )}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
       <p className="mt-0.5 text-xl font-bold tabular-nums text-[var(--text-strong)]">{valor}</p>
-      {extra && <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{extra}</p>}
+      {extra && <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{extra}</p>}
     </button>
   );
 }
@@ -237,7 +237,7 @@ function SeverityChip({ severidade, z }: { severidade: Anomalia["severidade"]; z
             text: "text-slate-900 dark:text-slate-200",
             label: "MODERADO",
           };
-  const desviosFmt = Math.abs(z).toFixed(1).replace(".", ",");
+  const desviosFmt = formatDecimal(Math.abs(z), 1);
   return (
     <span
       className={cn(
@@ -248,7 +248,7 @@ function SeverityChip({ severidade, z }: { severidade: Anomalia["severidade"]; z
       title={`Está ${desviosFmt} desvios fora da média do modelo`}
     >
       <span className="text-[11px] uppercase leading-none tracking-wider">{conf.label}</span>
-      <span className="mt-1 text-[10px] font-normal tabular-nums opacity-80">{desviosFmt}× fora</span>
+      <span className="mt-1 text-[11px] font-normal tabular-nums opacity-80">{desviosFmt}× fora</span>
     </span>
   );
 }

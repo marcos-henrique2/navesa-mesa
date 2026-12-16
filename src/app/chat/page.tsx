@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import dynamic from "next/dynamic";
 import { PageHeader } from "@/components/AppShell";
 import { chatHabilitado } from "@/lib/chat/cerebro-client";
@@ -8,6 +9,8 @@ import { chatHabilitado } from "@/lib/chat/cerebro-client";
 const Chat = dynamic(() => import("@/components/Chat").then((m) => ({ default: m.Chat })), {
   loading: () => <p className="px-6 py-8 text-sm text-[var(--text-muted)]">Carregando chat…</p>,
 });
+
+export const metadata: Metadata = { title: "Chat IA" };
 
 export default function ChatPage() {
   // Sem CHAT_BACKEND=cerebro|auto o Chat IA segue desativado (providers desligados

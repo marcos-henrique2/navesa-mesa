@@ -1,14 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Upload } from "lucide-react";
 import { RepassesLista } from "@/components/repasses/RepassesLista";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Repasses" };
 
 export default function RepassesPage() {
   return (
     <>
       <PageHeader
         title="Repasses"
-        subtitle="Carros marcados pra subir pra Auto Avaliar — exportar XLSX, marcar como subidos"
+        subtitle="Carros marcados pra subir pra Auto Avaliar — exportar XLSX, marcar como publicados no Auto Avaliar"
         action={
           <Link
             href="/repasses/importar"

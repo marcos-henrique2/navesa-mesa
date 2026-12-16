@@ -33,3 +33,18 @@ export function formatInt(value: number | null | undefined): string {
   if (value == null) return "—";
   return value.toLocaleString("pt-BR");
 }
+
+const decimalFormatters = new Map<number, Intl.NumberFormat>();
+
+/**
+ * Número com casas decimais fixas no padrão pt-BR (vírgula decimal, ponto de milhar).
+ * Substitui `toFixed` em texto de tela: `formatDecimal(12.345, 1)` → "12,3".
+ */
+export function formatDecimal(value: number, casas = 1): string {
+  let nf = decimalFormatters.get(casas);
+  if (!nf) {
+    nf = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+    decimalFormatters.set(casas, nf);
+  }
+  return nf.format(value);
+}

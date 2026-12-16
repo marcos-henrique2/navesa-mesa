@@ -413,13 +413,13 @@ function PrecificacaoView({
               {aparencia.badgeLabel}
             </span>
             {diagnostico.status === "subprecificado_grave" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-200 px-2 py-0.5 text-[10px] font-bold tracking-wide text-red-900">
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-200 px-2 py-0.5 text-[11px] font-bold tracking-wide text-red-900">
                 ⚠ PERDA SIGNIFICATIVA
               </span>
             )}
             {fipeDirty && (
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold tracking-wide text-amber-800"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold tracking-wide text-amber-800"
                 role="status"
                 title="O override FIPE em memória ainda não foi confirmado no servidor. Pode se perder no próximo reload."
               >

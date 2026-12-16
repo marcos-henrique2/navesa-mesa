@@ -82,12 +82,11 @@ import {
   IPVA_RESPONSAVEL_VALUES,
   IPVA_VALUES,
 } from "@/lib/repasses/types";
-import { gerarRelatorioRepasseProfissional } from "@/lib/export/relatorio-repasse-xlsx";
 import { useChassisEmRepasse } from "@/lib/repasses/useChassisEmRepasse";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { estaReservado } from "@/lib/inventory/reservado";
-import { cn, formatBRL, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { placaCasa } from "@/lib/utils/placa";
 import {
@@ -126,7 +125,7 @@ function tomMargemReal(r: ResumoMargemReal): "neutro" | "good" | "warn" | "bad" 
 
 const STATUS_FILTROS: ReadonlyArray<{ value: StatusFiltro; label: string }> = [
   { value: "marcado", label: "Marcados" },
-  { value: "subido", label: "Subidos" },
+  { value: "subido", label: "Publicados no Auto Avaliar" },
   { value: "vendido", label: "Vendidos" },
   { value: "nao_vendido", label: "Não vendidos" },
   { value: "todos", label: "Todos" },
@@ -188,6 +187,9 @@ export function RepassesLista() {
   const [processando, setProcessando] = useState(false);
 
   async function recarregar() {
+    // Contagem de interessados — independente da lista: sai junto, em paralelo.
+    // Falha não bloqueia a lista (null = badge fica como está).
+    const interessesP = contarInteressesPorRepasse().then((v) => v, () => null);
     try {
       const lista = await listRepasses();
       setRepasses(lista);
@@ -208,12 +210,8 @@ export function RepassesLista() {
     } finally {
       setCarregando(false);
     }
-    // Contagem de interessados — independente: falha não bloqueia a lista.
-    try {
-      setInteressadosPorRepasse(await contarInteressesPorRepasse());
-    } catch {
-      // silencioso — badge fica zerado
-    }
+    const interesses = await interessesP;
+    if (interesses) setInteressadosPorRepasse(interesses);
   }
 
   useEffect(() => {
@@ -338,7 +336,7 @@ export function RepassesLista() {
     try {
       const atualizado = await marcarComoSubido(id);
       setRepasses((prev) => prev.map((r) => (r.id === id ? atualizado : r)));
-      showSuccessToast("Marcado como subido.");
+      showSuccessToast("Marcado como publicado no Auto Avaliar.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showErrorToast(msg);
@@ -425,7 +423,7 @@ export function RepassesLista() {
     setProcessando(true);
     try {
       const n = await marcarVariosComoSubido(marcaveis.map((r) => r.id));
-      showSuccessToast(`${n} carro${n === 1 ? "" : "s"} marcado${n === 1 ? "" : "s"} como subido${n === 1 ? "" : "s"}.`);
+      showSuccessToast(`${n} carro${n === 1 ? "" : "s"} marcado${n === 1 ? "" : "s"} como publicado${n === 1 ? "" : "s"} no Auto Avaliar.`);
       await recarregar();
       setSelecionados(new Set());
     } catch (err) {
@@ -576,6 +574,7 @@ export function RepassesLista() {
     if (exportando || lista.length === 0) return;
     setExportando(true);
     try {
+      const { gerarRelatorioRepasseProfissional } = await import("@/lib/export/relatorio-repasse-xlsx");
       const buf = await gerarRelatorioRepasseProfissional(lista, diasPatioPorChassi);
       const blob = new Blob([new Uint8Array(buf)], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -602,7 +601,7 @@ export function RepassesLista() {
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando repasses...
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando repasses…
       </div>
     );
   }
@@ -619,7 +618,7 @@ export function RepassesLista() {
         />
         <Kpi
           icon={<CheckCircle2 className="h-4 w-4" />}
-          label="Subidos (aguardando desfecho)"
+          label="Publicados no Auto Avaliar (aguardando desfecho)"
           value={String(kpis.subidos)}
           tone="good"
         />
@@ -638,7 +637,7 @@ export function RepassesLista() {
         />
         <Kpi
           icon={<TrendingUp className="h-4 w-4" />}
-          label="Margem real"
+          label="Margem do repasse"
           value={kpis.margem.total == null ? "—" : formatBRL(kpis.margem.total)}
           hint={kpis.margem.hint}
           tone={tomMargemReal(kpis.margem)}
@@ -646,7 +645,7 @@ export function RepassesLista() {
         <Kpi
           icon={<Percent className="h-4 w-4" />}
           label="Conversão"
-          value={kpis.conversao == null ? "—" : `${kpis.conversao.toFixed(0)}%`}
+          value={kpis.conversao == null ? "—" : `${formatDecimal(kpis.conversao, 0)}%`}
           hint={
             kpis.conversao == null
               ? "sem desfecho ainda"
@@ -695,7 +694,7 @@ export function RepassesLista() {
             type="text"
             value={buscaPlaca}
             onChange={(e) => setBuscaPlaca(e.target.value)}
-            placeholder="Buscar placa ou modelo..."
+            placeholder="Buscar placa ou modelo…"
             aria-label="Buscar por placa"
             className="w-40 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] py-1 pl-7 pr-2 text-xs focus:border-[var(--brand-500)] focus:outline-none"
           />
@@ -754,7 +753,7 @@ export function RepassesLista() {
           <FilterX className="h-3 w-3" />
           Limpar filtros
           {filtrosAtivos > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
               {filtrosAtivos}
             </span>
           )}
@@ -773,7 +772,7 @@ export function RepassesLista() {
             disabled={exportando || filtrados.length === 0}
             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
           >
-            {exportando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exportando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Download className="h-3.5 w-3.5" />}
             Exportar XLSX (todos os filtrados)
           </button>
           <button
@@ -796,9 +795,9 @@ export function RepassesLista() {
             type="button"
             onClick={handleMarcarSubidoBulk}
             disabled={processando}
-            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            <CheckCircle2 className="h-3 w-3" /> Marcar {selecionadosArr.length} como subido(s)
+            <CheckCircle2 className="h-3 w-3" /> Marcar {selecionadosArr.length} como publicado(s) no Auto Avaliar
           </button>
           <button
             type="button"
@@ -1013,7 +1012,7 @@ function TabelaRepasses({
             <Th className="text-right">KM</Th>
             <Th>Loja</Th>
             <Th>Pátio</Th>
-            <Th className="text-right">Dias pátio</Th>
+            <Th className="text-right">Dias em estoque</Th>
             <Th className="text-right">Preço atual</Th>
             <Th className="text-right">Custo</Th>
             {/* Campos manuais (Caminho B — inline edit) */}
@@ -1056,7 +1055,7 @@ function TabelaRepasses({
                     <span className="font-medium text-[var(--text-strong)]">{r.modelo}</span>
                     {reservado && (
                       <span
-                        className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300"
+                        className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300"
                         title="Carro reservado no estoque — não subir no Auto Avaliar"
                       >
                         Reservado
@@ -1064,7 +1063,7 @@ function TabelaRepasses({
                     )}
                     {aguardandoConferencia(r) && <SumidoBadge sumidoEm={r.sumido_em} />}
                   </div>
-                  {r.marca && <div className="text-[10px] text-[var(--text-subtle)]">{r.marca}</div>}
+                  {r.marca && <div className="text-[11px] text-[var(--text-muted)]">{r.marca}</div>}
                 </Td>
                 <Td className="text-xs text-[var(--text-muted)]">{r.ano_modelo ?? "—"}</Td>
                 <Td className="text-right text-xs tabular-nums">{formatInt(r.km)}</Td>
@@ -1143,7 +1142,7 @@ function TabelaRepasses({
                     <Link
                       href={`/precificar?placa=${encodeURIComponent(r.placa)}`}
                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
-                      title="Sugerir mínimo e compre por sobre o custo real"
+                      title="Sugerir Mínimo e Compre por sobre o Custo do repasse"
                     >
                       <Calculator className="h-3 w-3" /> Precificar
                     </Link>
@@ -1156,7 +1155,7 @@ function TabelaRepasses({
                       {(() => {
                         const n = interessadosPorRepasse.get(r.id) ?? 0;
                         return n > 0 ? (
-                          <span className="rounded-full bg-[var(--brand-100)] px-1.5 text-[10px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
+                          <span className="rounded-full bg-[var(--brand-100)] px-1.5 text-[11px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
                             {n}
                           </span>
                         ) : null;
@@ -1167,8 +1166,8 @@ function TabelaRepasses({
                         type="button"
                         onClick={() => onMarcarSubido(r.id)}
                         disabled={processando}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                        title="Marcar como subido pro Auto Avaliar"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                        title="Marcar como publicado no Auto Avaliar"
                       >
                         <CheckCircle2 className="h-3 w-3" /> Já subi
                       </button>
@@ -1178,7 +1177,7 @@ function TabelaRepasses({
                         <button
                           type="button"
                           onClick={() => onAbrirVendido(r)}
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800"
                           title="Registrar venda"
                         >
                           <CheckCircle2 className="h-3 w-3" /> Vendido
@@ -1198,7 +1197,7 @@ function TabelaRepasses({
                         type="button"
                         onClick={() => onReverter(r.id)}
                         className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline"
-                        title="Reabrir como subido"
+                        title="Reabrir como publicado no Auto Avaliar"
                       >
                         <RotateCcw className="h-3 w-3" /> Reabrir
                       </button>
@@ -1309,7 +1308,7 @@ function IpvaResponsavelSelect({
   return (
     <select
       aria-label={`Responsável pelo IPVA de ${placa}`}
-      className={cn(SELECT_BASE, "min-w-[130px] text-[10px]")}
+      className={cn(SELECT_BASE, "min-w-[130px] text-[11px]")}
       value={value ?? "comprador"}
       onChange={(e) => onChange(e.target.value as IpvaResponsavel)}
     >
@@ -1464,7 +1463,7 @@ function SumidoBadge({ sumidoEm }: { sumidoEm: string | null }) {
   const desde = sumidoEm ? new Date(sumidoEm).toLocaleDateString("pt-BR") : null;
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
+      className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
       title="Estava Publicado no Auto Avaliar e saiu do arquivo sem registro de venda. Não foi apagado: só está sinalizado para conferência."
     >
       <Flag className="h-2.5 w-2.5" /> Sumido{desde ? ` desde ${desde}` : ""}
@@ -1505,7 +1504,7 @@ function Kpi({
             : "text-[var(--text-body)]";
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4">
-      <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {icon}
         {label}
       </p>

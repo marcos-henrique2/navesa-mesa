@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { LojasTable } from "@/components/LojasTable";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Cadastro de lojas" };
 
 export default function LojasPage() {
   return (

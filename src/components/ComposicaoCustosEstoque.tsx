@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Receipt, ShoppingCart, Banknote, Wrench, UserSquare2, Landmark, Briefcase, FileText, Gift, Package, Info, ChevronDown, ChevronUp } from "lucide-react";
 import type { CustoEstoqueView } from "@/lib/veiculos/custo-estoque-view";
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 import { Tooltip } from "./ui/Tooltip";
 
 type LineItem = {
@@ -43,12 +43,12 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
     {
       label: "Aquisição (Nota Fábrica, líq. Valoriza)",
       icon: <ShoppingCart className="h-3.5 w-3.5" />, value: custo.nota_fabrica - valoriza, color: "bg-blue-500",
-      tooltip: "Valor pago à fábrica pela aquisição do veículo, já descontado o Valoriza (mostrado na linha abaixo) — mesma base usada no resto do sistema (Custo Real = Entrada − Valoriza).",
+      tooltip: "Valor pago à fábrica pela aquisição do veículo, já descontado o Valoriza (mostrado na linha abaixo) — mesma base usada no resto do sistema (Custo de entrada = NF de entrada − Ganhos indiretos).",
     },
     {
       label: "(−) Valoriza",
       icon: <Gift className="h-3.5 w-3.5" />, value: valoriza, color: "bg-emerald-500", redutor: true,
-      tooltip: "Ganhos Indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do NBS (sync a cada 2h).",
+      tooltip: "Ganhos indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do NBS (sync a cada 2h).",
     },
     {
       label: "Revisões",
@@ -111,7 +111,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
         <Receipt className="h-4 w-4 text-[var(--text-muted)]" />
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Composição de custos (markup)</h3>
         <span className="text-xs text-[var(--text-muted)]">— carro em estoque</span>
-        <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+        <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
           ✓ Cálculo automático NBS (sync a cada 2h)
         </span>
       </header>
@@ -143,7 +143,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
                   <div className="h-1.5 flex-1 overflow-hidden rounded bg-[var(--bg-muted)]">
                     <div className={cn("h-full", item.color)} style={{ width: `${Math.min(100, pctBar)}%` }} />
                   </div>
-                  <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{pctBar.toFixed(1)}%</span>
+                  <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{formatDecimal(pctBar, 1)}%</span>
                 </div>
               </div>
             );
@@ -181,7 +181,7 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
               </span>
               <span className="tabular-nums font-bold text-[var(--text-strong)]">{formatBRL(custo.custo_total)}</span>
             </div>
-            <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               = Σ(componentes) − HoldBack − Valoriza (o NBS também reporta esse abatimento como &quot;Ganhos Indiretos&quot; no total oficial)
             </p>
           </div>
@@ -189,26 +189,26 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
 
         {/* Coluna 2: Resumo financeiro */}
         <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Preço Tabela</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Preço Tabela</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-strong)]">{formatBRL(custo.tabela)}</p>
 
-          <p className="mt-4 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
           <p className="mt-1 text-base font-semibold tabular-nums text-[var(--text-body)]">{formatBRL(custo.custo_total)}</p>
 
           <div className="my-3 border-t border-[var(--border-base)]" />
 
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Lucro Bruto Projetado</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Lucro Bruto Projetado</p>
           <p className={cn("mt-1 text-2xl font-bold tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
             {formatBRL(custo.lucro_bruto)}
           </p>
           <p className={cn("text-xs tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-            {margemPct.toFixed(2)}% sobre tabela
+            {formatDecimal(margemPct, 2)}% sobre tabela
           </p>
 
           {custo.dias_patio > 0 && (
             <>
               <div className="my-3 border-t border-[var(--border-base)]" />
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Dias em estoque</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Dias em estoque</p>
               <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--text-body)]">{custo.dias_patio} dias</p>
             </>
           )}

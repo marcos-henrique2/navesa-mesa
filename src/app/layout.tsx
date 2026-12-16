@@ -16,7 +16,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Navesa Mesa · Precificação de Seminovos",
+  title: {
+    default: "Navesa Mesa · Precificação de Seminovos",
+    template: "%s · Navesa Mesa",
+  },
   description: "Plataforma interna de precificação e análise de vendas de seminovos do Grupo Navesa.",
 };
 
@@ -31,7 +34,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="pt-BR" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

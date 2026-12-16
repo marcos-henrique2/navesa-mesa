@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, X, ClipboardCheck, BarChart3, Repeat, BadgeAlert, FileSpreadsheet } from "lucide-react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { classificarPatio } from "@/lib/inventory/status";
 import { normalizarIdentificador } from "@/lib/utils/placa";
 import { estaReservado } from "@/lib/inventory/reservado";
@@ -180,10 +181,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         const reservado = estaReservado(row.original);
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="font-mono text-xs">{placa}</span>
+            <Link href={`/veiculos/${row.original.chassi}`} onClick={(e) => e.stopPropagation()} className="rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]">{placa}</Link>
             {reservado && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
+                className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
                 title={`Reservado — tem proposta ativa no NBS (cód. ${row.original.cod_proposta})`}
               >
                 <BadgeAlert className="h-2.5 w-2.5" /> Reservado
@@ -191,7 +192,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             )}
             {emRepasse && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                 title="Já existe um repasse ativo pra este carro"
               >
                 <Repeat className="h-2.5 w-2.5" /> Em repasse
@@ -201,7 +202,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         );
       },
     },
-    { accessorKey: "dias_patio", header: "Dias pátio", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
+    { accessorKey: "dias_patio", header: () => (<span title="Dias em estoque"><span aria-hidden="true">Dias</span><span className="sr-only">Dias em estoque</span></span>), cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
     { accessorKey: "marca", header: "Marca", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
     {
       accessorKey: "modelo",
@@ -226,10 +227,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     { accessorKey: "patio", header: "Pátio", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>().trim()}</span> },
     {
       id: "custo_real",
-      header: "Custo Real",
+      header: () => (<span title="Custo de entrada (NF de entrada − Ganhos indiretos)"><span aria-hidden="true">Custo</span><span className="sr-only">Custo de entrada</span></span>),
       cell: ({ row }) => {
         const v = calcularCustoReal(row.original.valor_aquisicao, row.original.valoriza);
-        return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo Real (Entrada − Valoriza)">{formatBRL(v)}</span>;
+        return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo de entrada (NF de entrada − Ganhos indiretos)">{formatBRL(v)}</span>;
       },
     },
     { accessorKey: "preco_venda", header: "Preço", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs" title="Preço de venda">{formatBRL(info.getValue<number | null>())}</span> },
@@ -400,7 +401,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
           </button>
           {previewBulk.jaEmRepasse.length > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               {previewBulk.jaEmRepasse.length} já em repasse — ignorado{previewBulk.jaEmRepasse.length === 1 ? "" : "s"}
             </span>
           )}
@@ -480,7 +481,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => (
-                    <th key={h.id} style={{ width: h.column.columnDef.size }} className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-[var(--text-body)] whitespace-nowrap">
+                    <th key={h.id} style={{ width: h.column.columnDef.size }} className="px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)] whitespace-nowrap">
                       {h.column.getCanSort() ? (
                         <button onClick={h.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-[var(--text-strong)]">
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -618,7 +619,7 @@ function SegBtn({ active, onClick, children, accent }: { active: boolean; onClic
             : accent === "amber"
               ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
               : "bg-[var(--bg-muted)] text-[var(--text-strong)]"
-          : "text-[var(--text-subtle)] hover:text-[var(--text-body)]",
+          : "text-[var(--text-muted)] hover:text-[var(--text-body)]",
       )}
     >
       {children}
@@ -636,7 +637,7 @@ function Kpi({ tone, title, value, subtitle, active }: { tone: "green" | "amber"
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)] transition", t.bg, active && "ring-1 ring-[var(--brand-500)] shadow-md")}>
       <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
       <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
       <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
     </div>

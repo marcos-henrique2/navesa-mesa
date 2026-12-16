@@ -33,7 +33,7 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
-import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
+import { cn, formatBRL, formatBRLCents, formatInt, formatDecimal } from "@/lib/utils";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { formatarDataBR, hojeLocal } from "@/lib/utils/data-local";
 import { STATUS_LABEL } from "@/lib/repasses/types";
@@ -109,7 +109,7 @@ function modoEmFrase(modo: ModoPreco): string {
 
 /** Percentual da régua formatado — nunca literal (mesmo precedente do rodapé). */
 function pctRegua(v: number): string {
-  return `${(v * 100).toFixed(1)}%`;
+  return `${formatDecimal(v * 100, 1)}%`;
 }
 
 type CarimboPendente = { snapshotId: number; carimbo: CarimboAplicado };
@@ -482,7 +482,7 @@ export function PrecificarAba() {
             onChange={(e) => setTermo(e.target.value)}
             placeholder="ABC1D23 ou ABC-1234"
             autoComplete="off"
-            className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm uppercase text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm uppercase text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <button
@@ -490,7 +490,7 @@ export function PrecificarAba() {
           disabled={buscando || termo.trim() === ""}
           className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
         >
-          {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+          {buscando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Search className="h-4 w-4" />}
           Buscar
         </button>
       </form>
@@ -649,7 +649,7 @@ function Aviso({
 function Campo({ label, valor }: { label: string; valor: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">{label}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{label}</p>
       <p className="text-sm text-[var(--text-strong)]">{valor}</p>
     </div>
   );
@@ -728,14 +728,14 @@ function BlocoCusto({
 }) {
   return (
     <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
-      <h3 className="text-sm font-semibold text-[var(--text-strong)]">Custo real</h3>
-      <p className="mt-0.5 text-[11px] text-[var(--text-subtle)]">
+      <h3 className="text-sm font-semibold text-[var(--text-strong)]">Custo do repasse</h3>
+      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
         R$ Compra do repasse + Σ gastos. Nunca o valor de aquisição — esse é custo de varejo.
       </p>
 
       {carro.valorCompraRepasse == null ? (
         <p className="mt-3 text-sm text-[var(--text-muted)]">
-          Sem R$ Compra do Auto Avaliar — não há custo real e, portanto, não há sugestão.
+          Sem R$ Compra do Auto Avaliar — não há Custo do repasse e, portanto, não há sugestão.
         </p>
       ) : (
         <div className="mt-3 space-y-1.5 text-sm">
@@ -762,7 +762,7 @@ function BlocoCusto({
           )}
           <div className="border-t border-[var(--border-soft)] pt-1.5">
             <Linha
-              rotulo="= Custo real"
+              rotulo="= Custo do repasse"
               valor={formatBRLCents(sugestao?.custo.custoReal ?? null)}
               forte
             />
@@ -773,7 +773,7 @@ function BlocoCusto({
       {/* AC9 — lançar gasto aqui mesmo; a sugestão recalcula na hora. */}
       <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-[var(--border-soft)] pt-4">
         <div className="w-32">
-          <label htmlFor="gasto-valor" className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+          <label htmlFor="gasto-valor" className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             Novo gasto (R$)
           </label>
           <input
@@ -782,11 +782,11 @@ function BlocoCusto({
             onChange={(e) => onGastoValor(e.target.value)}
             placeholder="1.500,00"
             inputMode="decimal"
-            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <div className="min-w-[160px] flex-1">
-          <label htmlFor="gasto-desc" className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+          <label htmlFor="gasto-desc" className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             Descrição (opcional)
           </label>
           <input
@@ -794,7 +794,7 @@ function BlocoCusto({
             value={gastoDescricao}
             onChange={(e) => onGastoDescricao(e.target.value)}
             placeholder="Ex.: pintura do para-choque"
-            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)]"
+            className="mt-1 w-full rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1.5 text-sm text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]"
           />
         </div>
         <button
@@ -803,7 +803,7 @@ function BlocoCusto({
           disabled={lancando || gastoValor.trim() === ""}
           className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
         >
-          {lancando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+          {lancando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Plus className="h-3.5 w-3.5" />}
           Lançar gasto
         </button>
       </div>
@@ -827,7 +827,7 @@ function Linha({
       <span
         className={cn(
           "text-xs",
-          discreta ? "text-[var(--text-subtle)]" : "text-[var(--text-muted)]",
+          discreta ? "text-[var(--text-muted)]" : "text-[var(--text-muted)]",
           forte && "text-sm font-semibold text-[var(--text-strong)]",
         )}
       >
@@ -882,7 +882,7 @@ function AlertaAbaixoDoCusto({
 
   return (
     <Aviso tom="erro">
-      O mínimo já gravado ({formatBRLCents(valorMinimo)}) está ABAIXO do custo real de hoje (
+      O mínimo já gravado ({formatBRLCents(valorMinimo)}) está ABAIXO do Custo do repasse de hoje (
       {formatBRLCents(custoReal)}). Vender no mínimo anunciado hoje dá prejuízo.
       {origem === "fora_do_sistema" && " Não há registro de decisão de preço para este valor."}
     </Aviso>
@@ -891,7 +891,7 @@ function AlertaAbaixoDoCusto({
 
 /** Rótulo da BASE de cada modo no cabeçalho da coluna (§5 da spec de UX). */
 const BASE_DA_COLUNA: Record<ModoPreco, string> = {
-  recuperar_tudo: "sobre o custo real",
+  recuperar_tudo: "sobre o Custo do repasse",
   girar_rapido: "sobre a compra",
 };
 
@@ -1071,7 +1071,7 @@ function BlocoSugestao({
       {/* C17 — a evidência declarada. Duas versões: no colapsado o texto da
           3.1a fica SEM UMA PALAVRA A MAIS (não há segunda base a explicar). */}
       {doisModos ? (
-        <p className="mt-3 text-[10px] leading-relaxed text-[var(--text-subtle)]">
+        <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           Régua calibrada em 16 vendas reais (jun–ago/2026) — amostra pequena, número editável. É a{" "}
           <strong>mesma</strong> régua nos dois modos (mínimo ={" "}
           {pctRegua(REGUA_PADRAO.REGUA_MINIMO_PCT)} da base; compre por derivado da razão
@@ -1082,7 +1082,7 @@ function BlocoSugestao({
           número fechado.
         </p>
       ) : (
-        <p className="mt-3 text-[10px] leading-relaxed text-[var(--text-subtle)]">
+        <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           Régua calibrada em 16 vendas reais (jun–ago/2026) — amostra pequena, número editável.
           Mínimo = {pctRegua(REGUA_PADRAO.REGUA_MINIMO_PCT)} do custo; compre por derivado da razão
           mínimo÷compre-por de {pctRegua(REGUA_PADRAO.RAZAO_MINIMO_SOBRE_COMPRE_POR)}.
@@ -1238,7 +1238,7 @@ function ColunaModo({
             {off && " — indisponível neste carro"}
           </span>
           {selecionado && (
-            <span className="block text-[10px] font-medium uppercase tracking-wide text-[var(--brand-700)]">
+            <span className="block text-[11px] font-medium uppercase tracking-wide text-[var(--brand-700)]">
               Selecionado
             </span>
           )}
@@ -1249,7 +1249,7 @@ function ColunaModo({
             {BASE_DA_COLUNA[modo]} ·{" "}
             <strong className="tabular-nums">{formatBRLCents(base)}</strong>
           </span>
-          <span className="block text-[11px] text-[var(--text-subtle)]">
+          <span className="block text-[11px] text-[var(--text-muted)]">
             {AMOSTRA_DA_COLUNA[modo]}
           </span>
         </span>
@@ -1360,18 +1360,18 @@ function PrecoCard({
       }
       role={rotuloModo != null ? "group" : undefined}
     >
-      <p className="text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">{titulo}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{titulo}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-strong)]">
         {formatBRL(arredondado)}
       </p>
       {/* `text-xs` (12px), não 11px: quatro números de razão num tablet em pé de
-          pátio é pouco. A razão é sempre SOBRE O CUSTO REAL nos dois modos
+          pátio é pouco. A razão é sempre SOBRE O CUSTO DO REPASSE nos dois modos
           (ADR-003 §12.5) — por isso o texto continua dizendo "do custo". */}
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        {descricao} · {(razao * 100).toFixed(1)}% do custo
+        {descricao} · {formatDecimal(razao * 100, 1)}% do custo
       </p>
       {arredondado !== exato && (
-        <p className="mt-0.5 text-[10px] text-[var(--text-subtle)]">
+        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
           Régua crua: {formatBRLCents(exato)}
         </p>
       )}
@@ -1451,7 +1451,7 @@ function BlocoAplicar({
           {MODO_LABEL[modo]}
         </span>
       </div>
-      <p className="mt-0.5 text-[11px] text-[var(--text-subtle)]">
+      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
         Os dois campos vêm preenchidos com o par de &quot;{modoEmFrase(modo)}&quot; e são editáveis.
         Sua correção é gravada junto com a sugestão — é ela que ensina onde a régua erra.
       </p>
@@ -1484,7 +1484,7 @@ function BlocoAplicar({
       {modo === "recuperar_tudo" && (minimoAbaixo || comprePorAbaixo) && (
         <div className="mt-3">
           <Aviso tom="erro">
-            Valor abaixo do custo real ({formatBRLCents(custo)}) — vender assim dá prejuízo. Dá pra
+            Valor abaixo do Custo do repasse ({formatBRLCents(custo)}) — vender assim dá prejuízo. Dá pra
             aplicar assim mesmo: o piso de 0% é regra do motor de sugestão, não do que você pode
             decidir.
           </Aviso>
@@ -1567,7 +1567,7 @@ function BlocoAplicar({
             disabled={aplicando}
             className="inline-flex items-center gap-2 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
           >
-            {aplicando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}
+            {aplicando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RotateCcw className="h-4 w-4" />}
             Completar o registro
           </button>
         </div>
@@ -1580,7 +1580,7 @@ function BlocoAplicar({
             title={carro.motivoBloqueio ?? undefined}
             className="inline-flex items-center gap-2 rounded-lg bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {aplicando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            {aplicando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />}
             Aplicar no repasse
           </button>
           <button
@@ -1622,7 +1622,7 @@ function CampoPreco({
   const diff = numero != null ? Math.round((numero - sugerido + Number.EPSILON) * 100) / 100 : null;
   return (
     <div>
-      <label htmlFor={id} className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+      <label htmlFor={id} className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
         {label}
       </label>
       <input
@@ -1631,7 +1631,7 @@ function CampoPreco({
         onChange={(e) => onChange(e.target.value)}
         disabled={desabilitado}
         inputMode="decimal"
-        className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm tabular-nums text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
+        className="mt-1 w-full rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 py-2 text-sm tabular-nums text-[var(--text-strong)] outline-none focus:border-[var(--brand-600)] focus-visible:ring-2 focus-visible:ring-[var(--brand-600)] disabled:bg-[var(--bg-muted)]"
       />
       <p className="mt-1 text-[11px] text-[var(--text-muted)]">
         Sugerido: <span className="tabular-nums">{formatBRLCents(sugerido)}</span>

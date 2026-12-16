@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useInventory } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
-import { formatBRL, formatInt } from "@/lib/utils";
+import { formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { KpiDelta, type DirecaoUp } from "@/components/ui/KpiDelta";
 
 type CardFormat = "money" | "int" | "pct";
@@ -81,7 +81,7 @@ export function ComparativoMesAnterior() {
       cards: [
         build("Vendas", vendasAtual.length, vendasAnterior.length, "int", "good"),
         build("Faturamento", aggAtual.valor, aggAnterior.valor, "money", "good"),
-        build("Margem", aggAtual.margem, aggAnterior.margem, "money", "good"),
+        build("Margem NBS", aggAtual.margem, aggAnterior.margem, "money", "good"),
         build("Ticket médio", ticketAtual, ticketAnterior, "money", "good"),
       ],
     };
@@ -115,7 +115,7 @@ function CardComparativo({ c }: { c: Comparacao }) {
 
   function fmt(v: number): string {
     if (c.format === "money") return formatBRL(v);
-    if (c.format === "pct") return `${v.toFixed(1)}%`;
+    if (c.format === "pct") return `${formatDecimal(v, 1)}%`;
     return formatInt(v);
   }
 
@@ -126,9 +126,9 @@ function CardComparativo({ c }: { c: Comparacao }) {
       <KpiDelta delta={c.delta} direcaoUp={c.direcaoUp}>
         <span>
           {subiu && "+"}
-          {c.deltaPct.toFixed(1)}%
+          {formatDecimal(c.deltaPct, 1)}%
         </span>
-        <span className="text-[var(--text-subtle)]">
+        <span className="text-[var(--text-muted)]">
           ({c.delta > 0 ? "+" : ""}
           {fmt(c.delta)})
         </span>

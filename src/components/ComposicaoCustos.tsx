@@ -5,7 +5,7 @@ import { Receipt, ShoppingCart, Banknote, Wrench, UserSquare2, Truck, Landmark, 
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { useInventory } from "@/lib/store/inventory";
-import { formatBRL, cn } from "@/lib/utils";
+import { formatBRL, cn, formatDecimal } from "@/lib/utils";
 
 type LineItem = {
   label: string;
@@ -28,8 +28,8 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
   // Itens da composição. Se temos custos oficiais: 9 linhas. Senão: fallback com aviso.
   const itens: LineItem[] = temCustosOficiais ? [
     { label: "Aquisição (Nota Fábrica)", icon: <ShoppingCart className="h-3.5 w-3.5" />, value: agg.componentes.nota_fabrica, color: "bg-blue-500" },
-    { label: "(−) Ganhos Indiretos (Bônus + Valorização)", icon: <Gift className="h-3.5 w-3.5" />, value: agg.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true },
-    { label: "Despesas Oficina", icon: <Wrench className="h-3.5 w-3.5" />, value: agg.componentes.despesas_oficina, color: "bg-slate-400" },
+    { label: "(−) Ganhos indiretos", icon: <Gift className="h-3.5 w-3.5" />, value: agg.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true },
+    { label: "Despesas de preparação", icon: <Wrench className="h-3.5 w-3.5" />, value: agg.componentes.despesas_oficina, color: "bg-slate-400" },
     { label: "Frete + ICMS Frete", icon: <Truck className="h-3.5 w-3.5" />, value: agg.componentes.frete, color: "bg-[var(--bg-muted)]0" },
     { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" />, value: agg.componentes.forplan, color: "bg-purple-500" },
     { label: "Impostos (PIS+COFINS+ICMS)", icon: <Landmark className="h-3.5 w-3.5" />, value: agg.componentes.impostos, color: "bg-rose-500" },
@@ -48,11 +48,11 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Composição de custos</h3>
         <span className="text-xs text-[var(--text-muted)]">— {agg.qt} venda{agg.qt === 1 ? "" : "s"} no filtro atual</span>
         {temCustosOficiais ? (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
             ✓ Fórmula oficial NBS · cobertura {(agg.cobertura * 100).toFixed(0)}%
           </span>
         ) : (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
             <Info className="h-3 w-3" /> Sem relatório de custos · usando estimativa
           </span>
         )}
@@ -64,12 +64,12 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
             A margem mostrada usa o campo <code className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-xs">custo_total_final</code> do relatório de vendas como aproximação.
           </p>
           <p className="text-sm text-[var(--text-body)]">
-            Pra ter os 9 componentes detalhados e a margem oficial NBS centavo-a-centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.
+            Pra ter os 9 componentes detalhados e a Margem NBS centavo a centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.
           </p>
           <div className="mt-4 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem estimada</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem estimada</p>
             <p className={cn("mt-1 text-2xl font-bold tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{formatBRL(agg.margem)}</p>
-            <p className="text-xs text-[var(--text-muted)]">{agg.margemPct.toFixed(2)}% sobre faturamento ({formatBRL(agg.valor)})</p>
+            <p className="text-xs text-[var(--text-muted)]">{formatDecimal(agg.margemPct, 2)}% sobre faturamento ({formatBRL(agg.valor)})</p>
           </div>
         </div>
       ) : (
@@ -94,7 +94,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
                     <div className="h-1.5 flex-1 overflow-hidden rounded bg-[var(--bg-muted)]">
                       <div className={cn("h-full", item.color)} style={{ width: `${Math.min(100, pctBar)}%` }} />
                     </div>
-                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{pctBar.toFixed(1)}%</span>
+                    <span className="text-xs tabular-nums text-[var(--text-muted)]" style={{ width: 48 }}>{formatDecimal(pctBar, 1)}%</span>
                   </div>
                 </div>
               );
@@ -105,28 +105,28 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
                 <span className="font-semibold text-[var(--text-strong)]">Custo total NBS</span>
                 <span className="tabular-nums font-bold text-[var(--text-strong)]">{formatBRL(agg.custo)}</span>
               </div>
-              <p className="mt-1 text-[10px] text-[var(--text-muted)]">
-                = Σ(componentes) − Ganhos Indiretos
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                = Σ(componentes) − Ganhos indiretos
               </p>
             </div>
           </div>
 
           {/* Coluna 2: Resumo financeiro */}
           <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Faturamento</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Faturamento</p>
             <p className="mt-1 text-xl font-bold tabular-nums text-[var(--text-strong)]">{formatBRL(agg.valor)}</p>
 
-            <p className="mt-4 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
+            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
             <p className="mt-1 text-base font-semibold tabular-nums text-[var(--text-body)]">{formatBRL(agg.custo)}</p>
 
             <div className="my-3 border-t border-[var(--border-base)]" />
 
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem Real</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem NBS</p>
             <p className={cn("mt-1 text-2xl font-bold tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
               {formatBRL(agg.margem)}
             </p>
             <p className={cn("text-xs tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-              {agg.margemPct.toFixed(2)}% sobre faturamento
+              {formatDecimal(agg.margemPct, 2)}% sobre faturamento
             </p>
           </div>
         </div>

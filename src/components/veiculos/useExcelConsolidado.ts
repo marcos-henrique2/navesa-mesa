@@ -4,7 +4,6 @@ import { useCallback, useState } from "react";
 import { useInventory } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { useCautelares } from "@/lib/inventory/cautelar";
-import { gerarExcelConsolidado } from "@/lib/export/excel-consolidado";
 import { showErrorToast } from "@/components/ui/Toast";
 
 /**
@@ -25,6 +24,7 @@ export function useExcelConsolidado() {
     try {
       // Deixa o "Gerando…" pintar antes do cálculo síncrono travar a thread.
       await new Promise((r) => setTimeout(r, 16));
+      const { gerarExcelConsolidado } = await import("@/lib/export/excel-consolidado");
       const blob = gerarExcelConsolidado({ veiculos, vendas, custosPorPlaca, lojas, fipeBatch, cautelares });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

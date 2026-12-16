@@ -2,6 +2,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { deepseek } from "@ai-sdk/deepseek";
 import { google } from "@ai-sdk/google";
 import { groq } from "@ai-sdk/groq";
+import * as Sentry from "@sentry/nextjs";
 import { streamText, type LanguageModel } from "ai";
 import type { InsightsBundle } from "@/lib/analytics/insights";
 
@@ -130,13 +131,14 @@ export async function responderComProviders(body: RequestBody): Promise<Response
   const providers = listarProvidersDisponiveis();
 
   if (providers.length === 0) {
-    return new Response(
-      JSON.stringify({
-        error:
-          "Nenhuma API key configurada. Adicione no .env.local: DEEPSEEK_API_KEY=sk-... (gratuito em platform.deepseek.com), GROQ_API_KEY=gsk_... (gratuito em console.groq.com), GOOGLE_GENERATIVE_AI_API_KEY=... ou ANTHROPIC_API_KEY=sk-ant-... — e reinicie o servidor.",
-      }),
-      { status: 500, headers: { "content-type": "application/json" } },
+    // Detalhe (quais envs faltam) fica só no log do servidor; o navegador recebe texto genérico.
+    console.error(
+      "[chat] nenhum provider configurado: defina DEEPSEEK_API_KEY, GROQ_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY ou ANTHROPIC_API_KEY",
     );
+    return new Response(JSON.stringify({ error: MSG_CHAT_SEM_CONFIG }), {
+      status: 500,
+      headers: { "content-type": "application/json" },
+    });
   }
 
   const system = buildSystemPrompt(body.bundle ?? null, body.periodo ?? null);
@@ -145,7 +147,6 @@ export async function responderComProviders(body: RequestBody): Promise<Response
   // por qualquer motivo — quota, auth, stream vazio, timeout, etc.
   // Só usa o break quando todos foram tentados (loop natural).
   let ultimoErro: unknown = null;
-  let ultimoProvider: string | null = null;
   const errosDetalhados: { provider: string; erro: string }[] = [];
 
   for (const provider of providers) {
@@ -213,7 +214,6 @@ export async function responderComProviders(body: RequestBody): Promise<Response
       });
     } catch (err) {
       ultimoErro = err;
-      ultimoProvider = provider.nome;
       const msg = err instanceof Error ? err.message : String(err);
       errosDetalhados.push({ provider: provider.nome, erro: msg });
       console.error(`[chat] provider ${provider.nome} falhou:`, err);
@@ -222,14 +222,35 @@ export async function responderComProviders(body: RequestBody): Promise<Response
   }
 
   // Todos os providers falharam
-  const retrySeg = extrairRetryAfter(ultimoErro);
-  const msgErro = ultimoErro instanceof Error ? ultimoErro.message : String(ultimoErro);
+  return respostaTodosFalharam(
+    providers.map((p) => p.nome),
+    ultimoErro,
+    errosDetalhados,
+  );
+}
+
+export const MSG_CHAT_INDISPONIVEL = "Chat indisponível no momento. Tente de novo em instantes.";
+export const MSG_CHAT_SEM_CONFIG = "Chat indisponível: configuração do servidor incompleta.";
+
+/**
+ * 503 quando todos os providers falharam. A mensagem dos SDKs (pode citar
+ * chave, conta, URL) vai só pro Sentry/log do servidor; o navegador recebe texto
+ * genérico + `retryAfter` (quando a cota informa) + nomes dos providers tentados.
+ */
+export function respostaTodosFalharam(
+  providersTentados: string[],
+  ultimoErro: unknown,
+  errosDetalhados: { provider: string; erro: string }[],
+): Response {
+  console.error("[chat] todos os providers falharam:", errosDetalhados);
+  Sentry.captureException(ultimoErro instanceof Error ? ultimoErro : new Error(String(ultimoErro)), {
+    extra: { providers_tentados: providersTentados, erros_detalhados: errosDetalhados },
+  });
   return new Response(
     JSON.stringify({
-      error: `Todos os providers de IA falharam. Último (${ultimoProvider}): ${msgErro}`,
-      retryAfter: retrySeg,
-      providers_tentados: providers.map((p) => p.nome),
-      erros_detalhados: errosDetalhados,
+      error: MSG_CHAT_INDISPONIVEL,
+      retryAfter: extrairRetryAfter(ultimoErro),
+      providers_tentados: providersTentados,
     }),
     { status: 503, headers: { "content-type": "application/json" } },
   );

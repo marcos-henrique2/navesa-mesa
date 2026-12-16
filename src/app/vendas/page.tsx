@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { VendasAnalise } from "@/components/VendasAnalise";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Análise de vendas" };
 
 export default function VendasPage() {
   return (

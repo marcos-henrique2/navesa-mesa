@@ -10,7 +10,7 @@ import { filtrarEstoque } from "@/lib/inventory/filtrar-estoque";
 import { filtroSalvoParaFiltrosEstoque, type FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
 import { LIMITE_NOME, type ModoRelatorio } from "@/lib/relatorios/definicao";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
-import { lerAvaliacoesAA, resumirImportAA, sha256Hex, type LinhaAA, type ResumoImportAA } from "@/lib/aa/parser-avaliacoes";
+import type { LinhaAA, ResumoImportAA } from "@/lib/aa/parser-avaliacoes";
 import { importarAvaliacoesAAEmLotes } from "@/lib/relatorios/queries";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { EditorFiltroSalvo, type OpcoesFiltro } from "./EditorFiltroSalvo";
@@ -208,14 +208,20 @@ export function ImportarAADialog({
   async function ler(f: File) {
     setErro(null);
     setLido(null);
-    const buf = await f.arrayBuffer();
-    const r = lerAvaliacoesAA(buf);
-    if (!r.ok) {
-      setErro(r.erro);
-      return;
+    try {
+      const buf = await f.arrayBuffer();
+      const { lerAvaliacoesAA, resumirImportAA, sha256Hex } = await import("@/lib/aa/parser-avaliacoes");
+      const r = lerAvaliacoesAA(buf);
+      if (!r.ok) {
+        setErro(r.erro);
+        return;
+      }
+      const sha = await sha256Hex(buf);
+      setLido({ nome: f.name, sha, linhas: r.linhas, ignoradas: r.ignoradas.length, avisos: r.avisos, resumo: resumirImportAA(r.linhas, placasRelatorio, vigente) });
+    } catch (err) {
+      console.error("[relatorios] falha ao ler arquivo do Auto Avaliar:", err);
+      setErro("Não foi possível ler o arquivo. Tente de novo.");
     }
-    const sha = await sha256Hex(buf);
-    setLido({ nome: f.name, sha, linhas: r.linhas, ignoradas: r.ignoradas.length, avisos: r.avisos, resumo: resumirImportAA(r.linhas, placasRelatorio, vigente) });
   }
 
   async function gravar() {
@@ -279,7 +285,7 @@ export function ImportarAADialog({
             {lido.ignoradas > 0 && <> · {lido.ignoradas} linhas ignoradas</>}
           </p>
           <p>
-            {lido.resumo.placasDoRelatorio} carros deste relatório afetados · {lido.resumo.nbsParaAA} passam de custo NBS para AA.
+            {lido.resumo.placasDoRelatorio} carros deste relatório afetados · {lido.resumo.nbsParaAA} passam de custo NBS para Auto Avaliar.
           </p>
           {lido.avisos.map((a) => (
             <p key={a} className="text-xs text-amber-700 dark:text-amber-300">

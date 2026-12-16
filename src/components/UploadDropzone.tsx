@@ -3,9 +3,6 @@
 import { useState, useCallback } from "react";
 import { useDropzone } from "react-dropzone";
 import { UploadCloud, FileSpreadsheet, AlertCircle, AlertTriangle, CheckCircle2, Loader2, RotateCcw } from "lucide-react";
-import { parseNbsXlsx } from "@/lib/parsers/nbs-xlsx";
-import { parseNbsVendasXlsx } from "@/lib/parsers/nbs-vendas-xlsx";
-import { parseNbsCustosXls } from "@/lib/parsers/nbs-custos-xls";
 import { parseNbsCustosEstoquePdf } from "@/lib/parsers/nbs-custos-estoque-pdf";
 import { useInventory } from "@/lib/store/inventory";
 import { cn, formatInt } from "@/lib/utils";
@@ -107,11 +104,13 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
         const buf = await file.arrayBuffer();
 
         if (modo === "estoque") {
+          const { parseNbsXlsx } = await import("@/lib/parsers/nbs-xlsx");
           const result = await parseNbsXlsx(buf, file.name);
           await setFromParse(result);
           setResultCount(result.meta.total_veiculos);
           setWarnings(result.warnings);
         } else if (modo === "vendas") {
+          const { parseNbsVendasXlsx } = await import("@/lib/parsers/nbs-vendas-xlsx");
           const result = await parseNbsVendasXlsx(buf, file.name);
           const delta = await setVendasFromParse(result);
           setResultCount(result.meta.total_vendas);
@@ -124,6 +123,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
             setMergeFeedback(partes.join(" · "));
           }
         } else if (modo === "custos") {
+          const { parseNbsCustosXls } = await import("@/lib/parsers/nbs-custos-xls");
           const result = await parseNbsCustosXls(buf, file.name);
           const delta = await setCustosFromParse(result);
           setResultCount(result.meta.total_vendas);
@@ -218,15 +218,15 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
                 {modo === "custos-estoque" && <>{formatInt(custosEstoqueMeta!.total_veiculos)} carros com markup</>}
               </p>
               {modo === "vendas" && vendasMeta?.periodo_inicio && vendasMeta?.periodo_fim && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                   Período: {new Date(vendasMeta.periodo_inicio).toLocaleDateString("pt-BR")} → {new Date(vendasMeta.periodo_fim).toLocaleDateString("pt-BR")}
                 </p>
               )}
               {modo === "custos" && custosMeta?.periodo && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{custosMeta.periodo}</p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{custosMeta.periodo}</p>
               )}
               {modo === "custos-estoque" && custosEstoqueMeta?.filial && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                   {custosEstoqueMeta.filial}
                   {custosEstoqueMeta.data_impressao && ` · ${custosEstoqueMeta.data_impressao.toLocaleDateString("pt-BR")}`}
                 </p>
@@ -242,7 +242,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
                     else clearCustosEstoque();
                   }
                 }}
-                className="shrink-0 rounded px-2 py-0.5 text-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-app)] hover:text-[var(--text-body)]"
+                className="shrink-0 rounded px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-app)] hover:text-[var(--text-body)]"
                 title="Limpar histórico acumulado"
               >
                 Limpar histórico
@@ -260,7 +260,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
               <p className="truncate text-sm font-medium">{fileName}</p>
               {status === "parsing" && (
                 <p className="mt-1 flex items-center gap-2 text-xs text-blue-600">
-                  <Loader2 className="h-3 w-3 animate-spin" /> Parseando…
+                  <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Parseando…
                 </p>
               )}
               {status === "done" && (

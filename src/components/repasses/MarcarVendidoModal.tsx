@@ -134,10 +134,13 @@ export function MarcarVendidoModal({
       <div
         className="w-full max-w-md rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="marcar-vendido-titulo"
       >
         <div className="mb-4 flex items-start justify-between">
           <div>
-            <h2 className="text-lg font-bold text-[var(--text-strong)]">Registrar venda</h2>
+            <h2 id="marcar-vendido-titulo" className="text-lg font-bold text-[var(--text-strong)]">Registrar venda</h2>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
               {repasse.modelo} · <span className="font-mono">{repasse.placa}</span>
             </p>
@@ -205,7 +208,7 @@ export function MarcarVendidoModal({
             <span className="text-[var(--text-muted)]">Margem prévia</span>
             {margem == null ? (
               <span
-                className="text-[var(--text-subtle)]"
+                className="text-[var(--text-muted)]"
                 title={
                   gastos == null
                     ? "Falha ao carregar os gastos do repasse — margem indisponível"
@@ -240,9 +243,9 @@ export function MarcarVendidoModal({
             type="button"
             onClick={handleConfirmar}
             disabled={!podeConfirmar}
-            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
+            {salvando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
             Confirmar venda
           </button>
         </div>

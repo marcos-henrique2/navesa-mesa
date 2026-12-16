@@ -70,15 +70,15 @@ export function RepassesWidget() {
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">
           Carros pra repasse
         </h3>
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
           {resumo.total}
         </span>
         {resumo.criticos > 0 && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300">
+          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300">
             {resumo.criticos} crítico{resumo.criticos === 1 ? "" : "s"} (bate 3)
           </span>
         )}
-        <span className="ml-auto text-[10px] tabular-nums text-[var(--text-muted)]">
+        <span className="ml-auto text-[11px] tabular-nums text-[var(--text-muted)]">
           Capital travado: <span className="font-semibold text-[var(--text-strong)]">{formatBRL(resumo.capitalTotal)}</span>
         </span>
       </header>

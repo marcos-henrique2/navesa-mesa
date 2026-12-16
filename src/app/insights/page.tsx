@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { InsightsDashboard } from "@/components/InsightsDashboard";
 import { PageHeader } from "@/components/AppShell";
+
+export const metadata: Metadata = { title: "Insights operacionais" };
 
 export default function InsightsPage() {
   return (

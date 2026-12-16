@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { agregarMargem } from "@/lib/analytics/margem";
-import { cn } from "@/lib/utils";
+import { cn, formatDecimal } from "@/lib/utils";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 
@@ -109,8 +109,8 @@ export function HeatmapLojas() {
             <tr className="border-b border-[var(--border-soft)] text-left text-xs font-medium text-[var(--text-muted)]">
               <th className="pb-2 pr-3 font-normal">Loja</th>
               <th className="pb-2 px-3 font-normal text-right">Estoque</th>
-              <th className="pb-2 px-3 font-normal text-center">Dias pátio</th>
-              <th className="pb-2 px-3 font-normal text-center">Margem</th>
+              <th className="pb-2 px-3 font-normal text-center">Dias em estoque</th>
+              <th className="pb-2 px-3 font-normal text-center">Margem NBS</th>
               <th className="pb-2 px-3 font-normal text-center">Subprec</th>
             </tr>
           </thead>
@@ -120,7 +120,7 @@ export function HeatmapLojas() {
                 <td className="py-2 pr-3 text-[var(--text-strong)]">{s.loja}</td>
                 <td className="py-2 px-3 text-right text-[var(--text-body)]">{s.estoqueQt} carros</td>
                 <Cell tone={s.diasPatioTone} label={s.diasPatioMedio === 0 ? "—" : `${Math.round(s.diasPatioMedio)}d`} />
-                <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${s.margemPct.toFixed(1)}%`} />
+                <Cell tone={s.margemTone} label={s.margemTone === "neutral" ? "—" : `${formatDecimal(s.margemPct, 1)}%`} />
                 <Cell tone={s.subprecTone} label={s.estoqueQt === 0 ? "—" : `${s.subprecQt}`} />
               </tr>
             ))}

@@ -13,7 +13,8 @@
  *   ("45.000", "45.000,00", "R$ 45000"); o resto → ilegível. Ao centavo.
  */
 
-import ExcelJS from "exceljs";
+// Só tipos aqui; o exceljs é carregado em `lerArquivoMesa` (import() sob demanda).
+import type ExcelJS from "exceljs";
 import { parseValorBR } from "@/lib/utils/parse-br";
 import { normalizarPlaca } from "@/lib/utils/placa";
 import { LIMITES_MESA } from "@/lib/mesa/limites";
@@ -247,7 +248,8 @@ export async function lerArquivoMesa(
   buffer: ArrayBuffer | Uint8Array,
   opcoes: { aba?: string } = {},
 ): Promise<ArquivoLido> {
-  const wb = new ExcelJS.Workbook();
+  const { default: excel } = await import("exceljs");
+  const wb = new excel.Workbook();
   try {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     await wb.xlsx.load(bytes as unknown as ArrayBuffer);

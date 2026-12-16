@@ -165,10 +165,19 @@ export function isCautelarStatus(v: unknown): v is CautelarStatus {
 
 export const STATUS_LABEL: Record<RepasseStatus, string> = {
   marcado: "Marcado",
-  subido: "Subido",
+  subido: "Publicado no Auto Avaliar",
   vendido: "Vendido",
   nao_vendido: "Não vendido",
   cancelado: "Cancelado",
+};
+
+/**
+ * Rótulo curto pro selo de status em tabela (não alarga a coluna). O rótulo
+ * completo (`STATUS_LABEL`) vai no `title` do selo.
+ */
+export const STATUS_BADGE_CURTO: Record<RepasseStatus, string> = {
+  ...STATUS_LABEL,
+  subido: "Publicado",
 };
 
 export const CANAL_LABEL: Record<string, string> = {

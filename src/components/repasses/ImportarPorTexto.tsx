@@ -172,7 +172,7 @@ export function ImportarPorTexto({
             disabled={analisando || texto.trim() === ""}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
-            {analisando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {analisando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}
             {analisando ? "Analisando…" : "Analisar"}
           </button>
         </div>
@@ -261,7 +261,7 @@ export function ImportarPorTexto({
                   {preview.reconciliacao.length}{" "}
                   {preview.reconciliacao.length === 1 ? "carro vai" : "carros vão"} mudar de status
                   {risco != null && risco.universo > 0
-                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${risco.universo} subidos`
+                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${risco.universo} publicados no Auto Avaliar`
                     : ""}
                   . Não tem desfazer.
                 </p>
@@ -273,7 +273,7 @@ export function ImportarPorTexto({
                     : "mt-1 text-xs text-rose-900/80 dark:text-rose-200/80"
                 }
               >
-                Subidos que sumiram da lista: cruzam com vendas (vendido) ou voltam pra marcado.
+                Publicados no Auto Avaliar que sumiram da lista: cruzam com vendas (vendido) ou voltam pra marcado.
               </p>
               {preview.reconciliacao.length === 0 ? (
                 <p className="mt-3 text-xs text-[var(--text-muted)]">Nada a reconciliar.</p>
@@ -287,7 +287,7 @@ export function ImportarPorTexto({
                         </span>{" "}
                         {r.modelo}
                       </span>
-                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                         vendido {r.valor_vendido != null ? formatBRLCents(r.valor_vendido) : ""}
                       </span>
                     </li>
@@ -300,7 +300,7 @@ export function ImportarPorTexto({
                         </span>{" "}
                         {r.modelo}
                       </span>
-                      <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                      <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                         marcado
                       </span>
                     </li>
@@ -343,7 +343,7 @@ export function ImportarPorTexto({
                 gravar
               </h3>
               <p className="mt-1 text-xs text-rose-900 dark:text-rose-200">
-                {risco.total} de {risco.universo} carros subidos ({Math.round(risco.proporcao * 100)}
+                {risco.total} de {risco.universo} carros publicados no Auto Avaliar ({Math.round(risco.proporcao * 100)}
                 %) vão mudar de status porque não apareceram no texto colado. Isso é esperado se você
                 colou a lista INTEIRA do Auto Avaliar. Se a lista veio paginada, cortada ou
                 incompleta, cancele e cole de novo — reverter depois é carro por carro.
@@ -387,7 +387,7 @@ export function ImportarPorTexto({
                 }
                 className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
               >
-                {confirmando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                {confirmando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <CheckCircle2 className="h-4 w-4" />}
                 {confirmando ? "Gravando…" : "Confirmar gravação"}
               </button>
             </div>

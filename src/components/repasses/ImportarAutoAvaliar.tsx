@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 
 const CarregandoPlanilha = () => (
   <p className="flex items-center gap-2 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5 text-sm text-[var(--text-muted)]">
-    <Loader2 className="h-4 w-4 animate-spin" /> Carregando o leitor de planilha…
+    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Carregando o leitor de planilha…
   </p>
 );
 

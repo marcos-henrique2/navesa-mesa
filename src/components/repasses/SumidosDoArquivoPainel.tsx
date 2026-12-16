@@ -90,7 +90,7 @@ import {
 } from "@/lib/repasses/queries";
 import { calcularCustoReal } from "@/lib/repasses/margem-repasse";
 import { foiSinalizadoSumido } from "@/lib/repasses/sumido";
-import { STATUS_LABEL } from "@/lib/repasses/types";
+import { STATUS_BADGE_CURTO, STATUS_LABEL } from "@/lib/repasses/types";
 import { MarcarVendidoModal } from "./MarcarVendidoModal";
 import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui/Toast";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
@@ -100,6 +100,7 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
  * é estreitado pra `RepasseStatus`. Widening por atribuição, sem `as`.
  */
 const ROTULO_STATUS: Record<string, string> = STATUS_LABEL;
+const ROTULO_STATUS_CURTO: Record<string, string> = STATUS_BADGE_CURTO;
 
 export type SumidosDoArquivoPainelProps = {
   /**
@@ -346,7 +347,7 @@ export function SumidosDoArquivoPainel({
 
       {carregando && (
         <p className="mt-3 inline-flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Comparando o arquivo com os repasses do
+          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> Comparando o arquivo com os repasses do
           sistema…
         </p>
       )}
@@ -380,7 +381,7 @@ export function SumidosDoArquivoPainel({
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-soft)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-soft)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="w-8 py-1.5">
                     <input
                       type="checkbox"
@@ -400,7 +401,7 @@ export function SumidosDoArquivoPainel({
                   <th className="py-1.5 pr-2 font-semibold">Modelo</th>
                   <th className="py-1.5 pr-2 font-semibold">Status</th>
                   <th className="py-1.5 pr-2 font-semibold">Sumido</th>
-                  <th className="py-1.5 pr-2 text-right font-semibold">Custo real</th>
+                  <th className="py-1.5 pr-2 text-right font-semibold">Custo do repasse</th>
                 </tr>
               </thead>
               <tbody>
@@ -429,8 +430,11 @@ export function SumidosDoArquivoPainel({
                       <td className="max-w-[18rem] truncate py-1.5 pr-2 text-[var(--text-body)]">
                         {r.modelo || "—"}
                       </td>
-                      <td className="py-1.5 pr-2 text-[var(--text-muted)]">
-                        {ROTULO_STATUS[r.status] ?? r.status}
+                      <td
+                        className="py-1.5 pr-2 text-[var(--text-muted)]"
+                        title={ROTULO_STATUS[r.status] ?? r.status}
+                      >
+                        {ROTULO_STATUS_CURTO[r.status] ?? r.status}
                       </td>
                       <td className="py-1.5 pr-2 text-[var(--text-muted)]">
                         {foiSinalizadoSumido(r) ? (
@@ -469,7 +473,7 @@ export function SumidosDoArquivoPainel({
               onClick={iniciarFila}
               disabled={selecionadosArr.length === 0 || sinalizando}
               title="Registra valor e data de venda de cada um, um por vez."
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               <CheckCircle2 className="h-3 w-3" /> Marcar como vendido (
               {formatInt(selecionadosArr.length)})
@@ -481,7 +485,7 @@ export function SumidosDoArquivoPainel({
               title="Para carro que saiu do arquivo sem registro de venda. Não apaga nada: só sinaliza para conferência em /repasses."
               className="inline-flex items-center gap-1 rounded-md border border-orange-300 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-800 hover:bg-orange-100 disabled:opacity-50 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300"
             >
-              {sinalizando ? <Loader2 className="h-3 w-3 animate-spin" /> : <Flag className="h-3 w-3" />}{" "}
+              {sinalizando ? <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Flag className="h-3 w-3" />}{" "}
               Sinalizar como Sumido ({formatInt(selecionadosArr.length)})
             </button>
             {selecionados.size > 0 && (
@@ -497,7 +501,7 @@ export function SumidosDoArquivoPainel({
 
           <p className="mt-2 text-[11px] text-[var(--text-muted)]">
             Prefira <strong>marcar como vendido</strong> quando o carro saiu porque vendeu: é o que
-            fecha a margem real (custo de compra + gastos do repasse contra o valor de venda). Se
+            fecha a Margem do repasse (custo de compra + gastos do repasse contra o valor de venda). Se
             não há registro de venda, <strong>sinalize como Sumido</strong>: o carro continua no
             sistema, com gastos e interessados, e aparece em /repasses para conferência. Nada aqui
             apaga repasse.

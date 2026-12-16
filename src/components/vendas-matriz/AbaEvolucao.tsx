@@ -372,7 +372,7 @@ function GraficoMesAMes({ serie, diaHoje, onSelecionarMes }: { serie: SerieMensa
                   ))
                 )
               ) : grupos.length === 0 ? (
-                <Bar dataKey="total" name={modo === "qtd" ? "Vendas" : "Margem"} radius={[4, 4, 0, 0]} isAnimationActive={!semAnimacao}>
+                <Bar dataKey="total" name={modo === "qtd" ? "Vendas" : "Margem gerencial"} radius={[4, 4, 0, 0]} isAnimationActive={!semAnimacao}>
                   {dados.map((d) => {
                     const neg = modo === "margem" && Number(d.total ?? 0) < 0;
                     return (

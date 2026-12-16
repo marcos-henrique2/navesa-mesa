@@ -6,6 +6,7 @@
  */
 
 import * as Sentry from "@sentry/nextjs";
+import { filtrarBreadcrumb, limparSpanSupabase } from "./src/lib/sentry/breadcrumbs";
 
 const dsn = process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -26,6 +27,11 @@ if (dsn) {
       /ETIMEDOUT/,
       /ENOTFOUND/,
     ],
+
+    // Query string do Supabase (filtros com placa/nome) e console < warning fora.
+    beforeBreadcrumb: filtrarBreadcrumb,
+    // Mesma limpeza nos spans de tracing (http.client pro Supabase).
+    beforeSendSpan: limparSpanSupabase,
 
     // Hook pra filtrar/enriquecer eventos antes de mandar pro Sentry.
     beforeSend(event) {

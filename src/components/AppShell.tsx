@@ -20,6 +20,7 @@ import { SyncAlertaBanner } from "./SyncAlertaBanner";
 import { SyncIndicadorView, useIndicadorSync } from "./SyncIndicador";
 import { ICONE_MENU } from "./icones-menu";
 import { createClient } from "@/lib/supabase/client";
+import { useInventoryStore } from "@/lib/store/inventoryStore";
 import {
   MENU_PRINCIPAL,
   grupoAtivo,
@@ -93,6 +94,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-app)]">
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--bg-surface)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--text-strong)] focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--brand-600)]">Pular para o conteúdo</a>
       {/* Sidebar desktop */}
       <aside
         suppressHydrationWarning
@@ -134,7 +136,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
         {/* Alerta global: sync NBS parado/falhando (fora do DataGate — aparece mesmo carregando) */}
         <SyncAlertaBanner />
 
-        <main className="flex-1 min-w-0"><DataGate>{children}</DataGate></main>
+        <main id="conteudo" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none"><DataGate>{children}</DataGate></main>
       </div>
 
       {/* Toasts globais — montado 1x no shell, fora do <main> pra não afetar layout/scroll */}
@@ -154,31 +156,17 @@ function SearchTrigger() {
       title="Buscar (Ctrl+K)"
     >
       <Search className="h-3.5 w-3.5" />
-      <span>Buscar...</span>
-      <kbd className="rounded border border-[var(--border-soft)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px]">Ctrl+K</kbd>
+      <span>Buscar…</span>
+      <kbd className="rounded border border-[var(--border-soft)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">Ctrl+K</kbd>
     </button>
   );
 }
 
 function UserMenu() {
   const router = useRouter();
-  const [email, setEmail] = useState<string | null>(null);
+  // E-mail vem da escuta de auth única do InventoryProvider (sem getUser extra).
+  const email = useInventoryStore((s) => s.usuario?.email ?? null);
   const [signingOut, setSigningOut] = useState(false);
-
-  useEffect(() => {
-    const supabase = createClient();
-    let mounted = true;
-    supabase.auth.getUser().then(({ data }) => {
-      if (mounted) setEmail(data.user?.email ?? null);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) setEmail(session?.user.email ?? null);
-    });
-    return () => {
-      mounted = false;
-      sub.subscription.unsubscribe();
-    };
-  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -206,7 +194,7 @@ function UserMenu() {
         className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[var(--text-body)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)] disabled:opacity-50"
         title="Sair"
       >
-        {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogOut className="h-3.5 w-3.5" />}
+        {signingOut ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <LogOut className="h-3.5 w-3.5" />}
         <span>Sair</span>
       </button>
     </div>
@@ -336,6 +324,8 @@ function SidebarContent({
           <img
             src="/logo-navesa.png"
             alt="Grupo Navesa"
+            width={1081}
+            height={261}
             className={cn(
               "shrink-0 object-contain dark:brightness-0 dark:invert",
               collapsed ? "h-9 w-9" : "h-10 w-auto max-w-[170px]",
