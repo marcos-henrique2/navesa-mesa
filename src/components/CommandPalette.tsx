@@ -188,7 +188,7 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
             placeholder="Buscar carros, vendas, clientes, vendedores..."
             className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-subtle)] text-[var(--text-strong)]"
           />
-          <kbd className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">ESC</kbd>
+          <kbd className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">ESC</kbd>
         </div>
 
         <div className="max-h-[60vh] overflow-y-auto">

@@ -492,7 +492,7 @@ export function InteressadosCRM({ repasseId }: { repasseId: number }) {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-[var(--border-soft)]">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
                 <Th>Nome</Th>
                 <Th>Cidade/UF</Th>
@@ -563,7 +563,7 @@ export function InteressadosCRM({ repasseId }: { repasseId: number }) {
                             ? "Abrir WhatsApp com mensagem pronta"
                             : "Sem celular pra WhatsApp"
                         }
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <MessageCircle className="h-3 w-3" /> WhatsApp
                       </button>
@@ -645,7 +645,7 @@ function PainelNegociacao({ margem }: { margem: DadosMargemRepasse }) {
             Negociação
           </span>
           {incompleto && (
-            <span className="text-xs italic text-[var(--text-subtle)]">
+            <span className="text-xs italic text-[var(--text-muted)]">
               sem dados de margem
             </span>
           )}
@@ -678,7 +678,7 @@ function ValorMargem({
 }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {label}
       </p>
       <p
@@ -727,7 +727,7 @@ function SimuladorLance({
       {sim && (
         <div className="min-w-[150px] text-xs leading-tight">
           {!sim.completo ? (
-            <span className="italic text-[var(--text-subtle)]">{sim.motivo}</span>
+            <span className="italic text-[var(--text-muted)]">{sim.motivo}</span>
           ) : (
             <div className="flex items-center gap-1.5">
               <SemaforoBadge cor={sim.cor} compact />
@@ -740,17 +740,17 @@ function SimuladorLance({
                 >
                   {formatBRLCents(sim.margemValor)}
                 </span>
-                <span className="ml-1 text-[10px] text-[var(--text-muted)]">
+                <span className="ml-1 text-[11px] text-[var(--text-muted)]">
                   {sim.margemPct == null ? "" : `(${sim.margemPct.toFixed(1)}%)`}
                 </span>
                 <div className="flex gap-1">
                   {sim.abaixoDoCusto && (
-                    <span className="rounded bg-red-600 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-red-600 px-1 text-[11px] font-bold text-white">
                       PREJUÍZO
                     </span>
                   )}
                   {sim.abaixoDoMinimo && !sim.abaixoDoCusto && (
-                    <span className="rounded bg-orange-500 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-orange-500 px-1 text-[11px] font-bold text-white">
                       abaixo do mínimo
                     </span>
                   )}
@@ -779,7 +779,7 @@ function SemaforoBadge({ cor, compact = false }: { cor: CorMargem; compact?: boo
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-full font-medium",
-        compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs",
+        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-xs",
         COR_CLASSES[cor],
       )}
       title={COR_MARGEM_LABEL[cor]}
@@ -823,7 +823,7 @@ function ChipFiltro({
 function BadgeAltaIntencao() {
   return (
     <span
-      className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-orange-700 dark:bg-orange-950 dark:text-orange-300"
+      className="inline-flex items-center gap-0.5 rounded-full bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-orange-700 dark:bg-orange-950 dark:text-orange-300"
       title={`Visualizou ${LIMIAR_ALTA_INTENCAO}+ vezes — lead quente`}
     >
       <Flame className="h-2.5 w-2.5" /> alta intenção
@@ -836,7 +836,7 @@ function BadgeCrossSell({ outros }: { outros: OutroInteresseRepasse[] | undefine
   const modelos = outros.map((o) => o.modelo).join(", ");
   return (
     <span
-      className="inline-flex items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+      className="inline-flex items-center rounded-full bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300"
       title={`Também quer: ${modelos}`}
     >
       também quer +{outros.length} carro{outros.length > 1 ? "s" : ""}
@@ -865,7 +865,7 @@ function KpiFunil({
             : "text-[var(--text-body)]";
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {label}
       </p>
       <p className={cn("mt-1 text-xl font-bold tabular-nums", toneClass)}>{value}</p>

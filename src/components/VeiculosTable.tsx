@@ -183,7 +183,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             <span className="font-mono text-xs">{placa}</span>
             {reservado && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
+                className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
                 title={`Reservado — tem proposta ativa no NBS (cód. ${row.original.cod_proposta})`}
               >
                 <BadgeAlert className="h-2.5 w-2.5" /> Reservado
@@ -191,7 +191,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             )}
             {emRepasse && (
               <span
-                className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
+                className="inline-flex items-center gap-0.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
                 title="Já existe um repasse ativo pra este carro"
               >
                 <Repeat className="h-2.5 w-2.5" /> Em repasse
@@ -400,7 +400,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             <Repeat className="h-3.5 w-3.5" /> Marcar {previewBulk.elegiveis.length} pra subir
           </button>
           {previewBulk.jaEmRepasse.length > 0 && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               {previewBulk.jaEmRepasse.length} já em repasse — ignorado{previewBulk.jaEmRepasse.length === 1 ? "" : "s"}
             </span>
           )}
@@ -447,7 +447,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           table.getRowModel().rows.map((row) => {
             const emRepasse = chassisEmRepasse.has(row.original.chassi);
             return (
-              <div key={row.id} className={cn(emRepasse && "opacity-60")}>
+              <div key={row.id} className={cn(emRepasse && "rounded-lg bg-blue-50/70 dark:bg-blue-950/20")}>
                 <VeiculoCardMobile
                   veiculo={row.original}
                   loja={lojas[row.original.cod_empresa]}
@@ -480,7 +480,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => (
-                    <th key={h.id} style={{ width: h.column.columnDef.size }} className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-[var(--text-body)] whitespace-nowrap">
+                    <th key={h.id} style={{ width: h.column.columnDef.size }} className="px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)] whitespace-nowrap">
                       {h.column.getCanSort() ? (
                         <button onClick={h.column.getToggleSortingHandler()} className="inline-flex items-center gap-1 hover:text-[var(--text-strong)]">
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -501,7 +501,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
                     onClick={() => router.push(`/veiculos/${row.original.chassi}`)}
                     className={cn(
                       "cursor-pointer border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--bg-muted)]",
-                      emRepasse && "opacity-60",
+                      emRepasse && "bg-blue-50/70 dark:bg-blue-950/20",
                     )}
                     title={emRepasse ? "Carro em repasse ativo" : "Ver detalhe"}
                   >
@@ -618,7 +618,7 @@ function SegBtn({ active, onClick, children, accent }: { active: boolean; onClic
             : accent === "amber"
               ? "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
               : "bg-[var(--bg-muted)] text-[var(--text-strong)]"
-          : "text-[var(--text-subtle)] hover:text-[var(--text-body)]",
+          : "text-[var(--text-muted)] hover:text-[var(--text-body)]",
       )}
     >
       {children}
@@ -636,7 +636,7 @@ function Kpi({ tone, title, value, subtitle, active }: { tone: "green" | "amber"
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)] transition", t.bg, active && "ring-1 ring-[var(--brand-500)] shadow-md")}>
       <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", t.text)}>{title}</p>
       <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
       <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
     </div>

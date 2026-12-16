@@ -380,7 +380,7 @@ export function SumidosDoArquivoPainel({
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-soft)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-soft)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="w-8 py-1.5">
                     <input
                       type="checkbox"
@@ -469,7 +469,7 @@ export function SumidosDoArquivoPainel({
               onClick={iniciarFila}
               disabled={selecionadosArr.length === 0 || sinalizando}
               title="Registra valor e data de venda de cada um, um por vez."
-              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
             >
               <CheckCircle2 className="h-3 w-3" /> Marcar como vendido (
               {formatInt(selecionadosArr.length)})

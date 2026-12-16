@@ -49,7 +49,7 @@ export function StatusRodadaBadge({ r }: { r: RodadaResumo }) {
         <span className={cn(base, "text-emerald-700 dark:text-emerald-400")}><CheckCircle2 className="h-3.5 w-3.5" /> Conferida · 0 diverg.</span>
       );
     case "cancelada":
-      return <span className={cn(base, "text-[var(--text-subtle)]")}><XCircle className="h-3.5 w-3.5" /> Cancelada</span>;
+      return <span className={cn(base, "text-[var(--text-muted)]")}><XCircle className="h-3.5 w-3.5" /> Cancelada</span>;
   }
 }
 

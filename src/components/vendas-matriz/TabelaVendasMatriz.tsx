@@ -71,7 +71,7 @@ const BADGE_COMPRADOR: Record<CompradorChave, { texto: string; classe: string; t
 export function BadgeComprador({ l }: { l: LinhaVendaMatriz }) {
   const b = BADGE_COMPRADOR[classificarComprador(l)];
   return (
-    <span title={b.titulo} className={cn("inline-flex shrink-0 rounded border px-1 text-[10px] font-semibold leading-4", b.classe)}>
+    <span title={b.titulo} className={cn("inline-flex shrink-0 rounded border px-1 text-[11px] font-semibold leading-4", b.classe)}>
       <span aria-hidden="true">{b.texto}</span>
       <span className="sr-only">{b.titulo}</span>
     </span>
@@ -83,7 +83,7 @@ function Margem({ l, d, centavos = false }: { l: LinhaVendaMatriz; d: DerivadosV
   if (l.consignado) {
     return (
       <Tooltip content="Consignada: fora das margens do painel" focavel={false}>
-        <span className="italic text-[var(--text-subtle)]">
+        <span className="italic text-[var(--text-muted)]">
           {fmt(d.margemLiquida)}
           <span className="sr-only"> (consignada: fora das margens do painel)</span>
         </span>
@@ -112,7 +112,7 @@ export function Observacoes({ l, d }: { l: LinhaVendaMatriz; d: DerivadosVenda }
   return (
     <span className="inline-flex items-center justify-center gap-1.5">
       {l.consignado && (
-        <span className="rounded bg-[var(--bg-muted)] px-1 text-[10px] font-semibold leading-4 text-[var(--text-body)]">Consig.</span>
+        <span className="rounded bg-[var(--bg-muted)] px-1 text-[11px] font-semibold leading-4 text-[var(--text-body)]">Consig.</span>
       )}
       {l.usadoNaTroca && (
         <span title="Usado na troca">
@@ -161,7 +161,7 @@ type Coluna = {
 const brl = (v: number | null) => formatBRL(v);
 const brlC = (v: number | null) => formatBRLCents(v);
 const naoLancado = (v: number | null, fmt: (x: number | null) => string = brl): ReactNode =>
-  v == null ? <span className="italic text-[var(--text-subtle)]">não lançado</span> : fmt(v);
+  v == null ? <span className="italic text-[var(--text-muted)]">não lançado</span> : fmt(v);
 const pctVenda = (v: number | null, venda: number | null): string => (v == null || venda == null || venda <= 0 ? "" : fmtFrac(v / venda));
 
 const COL_DATA: Coluna = {
@@ -526,7 +526,7 @@ export function TabelaVendasMatriz({
                       scope="col"
                       aria-sort={ariaSort}
                       className={cn(
-                        "whitespace-nowrap bg-[var(--bg-muted)] px-2 py-2 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-body)]",
+                        "whitespace-nowrap bg-[var(--bg-muted)] px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-body)]",
                         alinhamento(c),
                         classeTablet(c),
                         classeSticky(c),

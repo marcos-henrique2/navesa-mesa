@@ -378,7 +378,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)]">
         <table className="w-full text-sm">
-          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             <tr>
               <th className="w-10 px-3 py-2" aria-label="Já subi" />
               <th className="px-3 py-2 font-semibold">Placa</th>
@@ -414,7 +414,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-[var(--text-strong)]">
                     {l.item.placa}
                     {extras?.republicar.has(l.item.id) && !subido && (
-                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
+                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
                     )}
                   </td>
                   <td className="max-w-[16rem] truncate px-3 py-2 text-xs text-[var(--text-body)]">{l.item.modelo ?? "—"}</td>
@@ -476,19 +476,19 @@ function CardProximo({
   return (
     <section aria-label="Próximo carro" className="rounded-xl border-2 border-[var(--brand-600)] bg-[var(--bg-surface)] p-4 shadow-sm">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Já subido" : "Próximo"}</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Já subido" : "Próximo"}</span>
         <span className="text-sm text-[var(--text-body)]">
           {l.item.modelo ?? "—"} · {l.item.ano_fabricacao ?? "—"}/{l.item.ano_modelo ?? "—"} · {l.item.km != null ? `${l.item.km.toLocaleString("pt-BR")} km` : "km —"}
         </span>
         {republicar && !subido && (
-          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">valor mudou: subir de novo</span>
         )}
       </div>
 
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {([1, 2, 3, 4] as const).map((c) => (
           <div key={c} className={cn("rounded-lg border p-2 transition", copiado === c ? "border-emerald-500" : "border-[var(--border-soft)]")}>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               <kbd className="mr-1 rounded border border-[var(--border-base)] px-1">{c}</kbd>
               {ROTULO_CAMPO[c]}
             </p>
@@ -503,7 +503,7 @@ function CardProximo({
                 {copiado === c ? <><Check className="h-3.5 w-3.5" /> Copiado</> : <><Copy className="h-3.5 w-3.5" /> Copiar</>}
               </button>
             </div>
-            {c !== 1 && c !== 4 && <p className="mt-0.5 text-[10px] text-[var(--text-subtle)]">copia: {textoDoCampo(c)}</p>}
+            {c !== 1 && c !== 4 && <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">copia: {textoDoCampo(c)}</p>}
           </div>
         ))}
       </div>

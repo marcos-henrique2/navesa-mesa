@@ -293,7 +293,7 @@ function ClassificacaoBox({
           {cautelar && (
             <button
               onClick={() => onCautelarChange(null)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
               title="Limpar cautelar"
             >
               ✕ limpar
@@ -310,19 +310,19 @@ function ClassificacaoBox({
       {/* Métricas */}
       <div className="mt-4 grid grid-cols-3 gap-3 text-center">
         <div className="rounded-lg bg-[var(--bg-surface)]/70 dark:bg-[var(--bg-surface)]/40 p-2">
-          <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Idade</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Idade</p>
           <p className="font-semibold tabular-nums text-[var(--text-strong)]">
             {classif.metricas.idade != null ? `${classif.metricas.idade} ${classif.metricas.idade === 1 ? "ano" : "anos"}` : "—"}
           </p>
         </div>
         <div className="rounded-lg bg-[var(--bg-surface)]/70 dark:bg-[var(--bg-surface)]/40 p-2">
-          <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">KM/ano</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">KM/ano</p>
           <p className="font-semibold tabular-nums text-[var(--text-strong)]">
             {classif.metricas.kmPorAno != null ? formatInt(classif.metricas.kmPorAno) : "—"}
           </p>
         </div>
         <div className="rounded-lg bg-[var(--bg-surface)]/70 dark:bg-[var(--bg-surface)]/40 p-2">
-          <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Iguais no estoque</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Iguais no estoque</p>
           <p className="font-semibold tabular-nums text-[var(--text-strong)]">{classif.metricas.qtMesmoModelo}</p>
         </div>
       </div>
@@ -348,7 +348,7 @@ function ClassificacaoBox({
         </ul>
       </details>
 
-      <p className="mt-3 text-[10px] text-[var(--text-muted)]">
+      <p className="mt-3 text-[11px] text-[var(--text-muted)]">
         Classificação automática pela política Auto Avaliar. KM, idade e dias de pátio vêm do NBS; avarias e documentação ficam pro avaliador validar.
       </p>
     </div>

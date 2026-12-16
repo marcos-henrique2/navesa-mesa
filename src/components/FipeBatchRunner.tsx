@@ -221,7 +221,7 @@ export function FipeBatchRunner() {
             </button>
             <button
               onClick={forcarRebusca}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-[var(--text-subtle)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-[var(--text-muted)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
               title="Descarta o cache local da FIPE e busca tudo de novo (leva alguns minutos)"
             >
               Forçar re-busca

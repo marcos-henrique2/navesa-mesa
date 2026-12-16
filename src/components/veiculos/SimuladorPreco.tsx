@@ -239,13 +239,13 @@ function SimuladorView({
         <div className="space-y-3">
           {/* Toggle de modo */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               {modoDecomposto ? "Composição do preço" : "Preço de venda simulado"}
             </span>
             <button
               type="button"
               onClick={toggleModo}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1 text-[10px] font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-soft)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)]"
               title={modoDecomposto ? "Voltar pro modo simples (preço único)" : "Decompor em Preço Básico + Acessórios + Frete − Desconto"}
             >
               <SlidersHorizontal className="h-3 w-3" />
@@ -298,7 +298,7 @@ function SimuladorView({
           {/* Atalhos rápidos — só em modo simples (no decomposto, edita-se o desconto) */}
           {!modoDecomposto && precoAtual != null && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Atalhos:</span>
+              <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Atalhos:</span>
               {[-0.05, -0.03, -0.01, 0.01, 0.03, 0.05].map((delta) => {
                 const novo = Math.round(precoAtual * (1 + delta));
                 const sign = delta > 0 ? "+" : "";
@@ -307,7 +307,7 @@ function SimuladorView({
                     key={delta}
                     type="button"
                     onClick={() => setPrecoSimples(novo)}
-                    className="rounded border border-[var(--border-soft)] bg-[var(--bg-app)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--text-muted)] hover:border-[var(--border-base)] hover:text-[var(--text-strong)]"
+                    className="rounded border border-[var(--border-soft)] bg-[var(--bg-app)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--text-muted)] hover:border-[var(--border-base)] hover:text-[var(--text-strong)]"
                   >
                     {sign}{(delta * 100).toFixed(0)}%
                   </button>
@@ -411,7 +411,7 @@ function StatusBadge({ status }: { status: StatusSemaforo }) {
         ? { bg: "bg-amber-100 dark:bg-amber-950/40", text: "text-amber-800 dark:text-amber-300", icon: <TrendingDown className="h-3 w-3" />, label: "Margem fina" }
         : { bg: "bg-red-100 dark:bg-red-950/40", text: "text-red-800 dark:text-red-300", icon: <AlertTriangle className="h-3 w-3" />, label: "Prejuízo" };
   return (
-    <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold", conf.bg, conf.text)}>
+    <span className={cn("ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", conf.bg, conf.text)}>
       {conf.icon} {conf.label}
     </span>
   );
@@ -446,13 +446,13 @@ function MetricCard({
   return (
     <div className={cn("rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3 transition-colors duration-200", dense && "py-2")}>
       <div className="flex items-center gap-1">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
         <Tooltip content={tooltip} side="top">
           <Info className="h-3 w-3 text-[var(--text-subtle)] opacity-60 hover:opacity-100" aria-label={`Sobre ${label}`} />
         </Tooltip>
       </div>
       <p className={cn("mt-0.5 text-lg font-bold tabular-nums transition-colors duration-200", toneClass, dense && "text-base")}>{value}</p>
-      {sub && <p className="text-[10px] tabular-nums text-[var(--text-muted)]">{sub}</p>}
+      {sub && <p className="text-[11px] tabular-nums text-[var(--text-muted)]">{sub}</p>}
     </div>
   );
 }
@@ -599,7 +599,7 @@ function ComposicaoEditor({
                 type="button"
                 onClick={() => trocarDescontoTipo("valor")}
                 className={cn(
-                  "px-1.5 py-0.5 text-[10px] font-medium transition",
+                  "px-1.5 py-0.5 text-[11px] font-medium transition",
                   composicao.descontoTipo === "valor"
                     ? "bg-[var(--brand-700)] text-white"
                     : "bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-app)]",
@@ -611,7 +611,7 @@ function ComposicaoEditor({
                 type="button"
                 onClick={() => trocarDescontoTipo("pct")}
                 className={cn(
-                  "px-1.5 py-0.5 text-[10px] font-medium transition",
+                  "px-1.5 py-0.5 text-[11px] font-medium transition",
                   composicao.descontoTipo === "pct"
                     ? "bg-[var(--brand-700)] text-white"
                     : "bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-app)]",
@@ -627,7 +627,7 @@ function ComposicaoEditor({
               onChange={(v) => setComposicao({ ...composicao, descontoValor: v ?? 0 })}
               className="w-24 rounded border border-[var(--border-soft)] bg-[var(--bg-app)] px-2 py-1 text-right text-xs tabular-nums focus:border-[var(--brand-500)] focus:outline-none"
             />
-            <span className="text-[10px] tabular-nums text-[var(--text-muted)]" style={{ minWidth: 64 }}>
+            <span className="text-[11px] tabular-nums text-[var(--text-muted)]" style={{ minWidth: 64 }}>
               {composicao.descontoTipo === "pct"
                 ? `= ${formatBRLCents(composto.descontoEmReais)}`
                 : `= ${composto.descontoEmPct.toFixed(2)}%`}
@@ -638,7 +638,7 @@ function ComposicaoEditor({
 
       {/* Preço final */}
       <div className={cn("flex items-center justify-between rounded-md border-2 border-dashed px-3 py-2 transition-colors duration-200", finalTone)}>
-        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider">
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider">
           <Plus className="h-3 w-3" /> Preço de Venda
         </span>
         <span className="text-xl font-bold tabular-nums">{formatBRLCents(composto.precoFinal)}</span>

@@ -128,7 +128,7 @@ function CardComparativo({ c }: { c: Comparacao }) {
           {subiu && "+"}
           {c.deltaPct.toFixed(1)}%
         </span>
-        <span className="text-[var(--text-subtle)]">
+        <span className="text-[var(--text-muted)]">
           ({c.delta > 0 ? "+" : ""}
           {fmt(c.delta)})
         </span>

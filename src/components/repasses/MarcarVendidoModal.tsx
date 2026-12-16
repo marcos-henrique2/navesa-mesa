@@ -205,7 +205,7 @@ export function MarcarVendidoModal({
             <span className="text-[var(--text-muted)]">Margem prévia</span>
             {margem == null ? (
               <span
-                className="text-[var(--text-subtle)]"
+                className="text-[var(--text-muted)]"
                 title={
                   gastos == null
                     ? "Falha ao carregar os gastos do repasse — margem indisponível"
@@ -240,7 +240,7 @@ export function MarcarVendidoModal({
             type="button"
             onClick={handleConfirmar}
             disabled={!podeConfirmar}
-            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
             {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
             Confirmar venda

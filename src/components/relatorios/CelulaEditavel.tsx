@@ -134,14 +134,14 @@ export function CelulaEditavel({
         <button
           type="button"
           onClick={() => onSalvar(estado.meu ?? null)}
-          className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded bg-red-600 px-1 text-[10px] font-semibold text-white"
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded bg-red-600 px-1 text-[11px] font-semibold text-white"
           title={estado.erro}
         >
           tentar
         </button>
       )}
       {temAviso && estado.status === "ocioso" && <AlertTriangle className="absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-orange-600" />}
-      {erroEntrada && <div className="absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded bg-red-600 px-1.5 py-0.5 text-[10px] text-white">{erroEntrada}</div>}
+      {erroEntrada && <div className="absolute left-0 top-full z-10 mt-0.5 whitespace-nowrap rounded bg-red-600 px-1.5 py-0.5 text-[11px] text-white">{erroEntrada}</div>}
     </div>
   );
 }

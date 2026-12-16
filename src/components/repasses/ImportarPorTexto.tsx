@@ -287,7 +287,7 @@ export function ImportarPorTexto({
                         </span>{" "}
                         {r.modelo}
                       </span>
-                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                      <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                         vendido {r.valor_vendido != null ? formatBRLCents(r.valor_vendido) : ""}
                       </span>
                     </li>
@@ -300,7 +300,7 @@ export function ImportarPorTexto({
                         </span>{" "}
                         {r.modelo}
                       </span>
-                      <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                      <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-amber-700 dark:bg-amber-950 dark:text-amber-300">
                         marcado
                       </span>
                     </li>

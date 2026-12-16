@@ -226,7 +226,7 @@ export function LeadsLista() {
           <FilterX className="h-3 w-3" />
           Limpar filtros
           {filtrosAtivos > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
               {filtrosAtivos}
             </span>
           )}
@@ -246,7 +246,7 @@ export function LeadsLista() {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-[var(--border-soft)]">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <tr>
                 <Th>Nome</Th>
                 <Th>Cidade/UF</Th>
@@ -270,7 +270,7 @@ export function LeadsLista() {
                       {l.nome}
                     </Link>
                     {l.email && (
-                      <div className="text-[10px] text-[var(--text-subtle)]">{l.email}</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">{l.email}</div>
                     )}
                   </Td>
                   <Td className="text-xs text-[var(--text-muted)]">{l.cidade_uf ?? "—"}</Td>
@@ -323,7 +323,7 @@ function KpiFunil({
             : "text-[var(--text-body)]";
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {label}
       </p>
       <p className={cn("mt-1 text-xl font-bold tabular-nums", toneClass)}>{value}</p>

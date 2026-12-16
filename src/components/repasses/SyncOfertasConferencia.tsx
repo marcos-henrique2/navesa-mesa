@@ -428,7 +428,7 @@ export function SyncOfertasConferencia({
                         {r.modelo ?? "—"}
                       </span>
                       <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 ${
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 ${
                           reconciliacaoPendente
                             ? "border border-dashed border-emerald-400 dark:border-emerald-700"
                             : "bg-emerald-100 dark:bg-emerald-950"
@@ -448,7 +448,7 @@ export function SyncOfertasConferencia({
                         {r.modelo ?? "—"}
                       </span>
                       <span
-                        className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300 ${
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-300 ${
                           reconciliacaoPendente
                             ? "border border-dashed border-amber-400 dark:border-amber-700"
                             : "bg-amber-100 dark:bg-amber-950"
@@ -530,7 +530,7 @@ export function SyncOfertasConferencia({
                     <li key={`${s.linha}-${s.repasse_id}`} className="flex items-baseline gap-2 truncate">
                       <Placa valor={s.placa_norm} />
                       <span className="truncate text-[var(--text-muted)]">{s.modelo ?? "—"}</span>
-                      <span className="shrink-0 text-[10px] text-[var(--text-subtle)]">
+                      <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
                         {formatInt(s.campos_observados)} campos conferidos
                       </span>
                     </li>
@@ -613,7 +613,7 @@ export function SyncOfertasConferencia({
                   <li key={`${o.linha}-${o.placa_norm}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <Placa valor={o.placa_norm} />
                     <span className="truncate text-[var(--text-muted)]">{o.modelo ?? "—"}</span>
-                    <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+                    <span className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
                       {o.loja}
                     </span>
                   </li>
@@ -712,11 +712,11 @@ function CarroDiff({ item, destaque = false }: { item: ItemComAlteracao; destaqu
         <Placa valor={item.placa_norm} />
         <span className="truncate text-xs text-[var(--text-body)]">{item.modelo ?? "—"}</span>
         {item.status && (
-          <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
+          <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-semibold uppercase text-[var(--text-muted)]">
             {item.status}
           </span>
         )}
-        <span className="ml-auto shrink-0 text-[10px] text-[var(--text-subtle)]">
+        <span className="ml-auto shrink-0 text-[11px] text-[var(--text-muted)]">
           linha {formatInt(item.linha)}
         </span>
       </div>
@@ -728,7 +728,7 @@ function CarroDiff({ item, destaque = false }: { item: ItemComAlteracao; destaqu
       </ul>
 
       {item.campos_observados_sem_mudanca.length > 0 && (
-        <p className="mt-2 text-[10px] text-[var(--text-subtle)]">
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
           O arquivo confirmou, iguais ao sistema:{" "}
           {item.campos_observados_sem_mudanca.map(rotuloCampo).join(" · ")}
         </p>
@@ -747,7 +747,7 @@ function LinhaDiff({ diff }: { diff: DiffCampo }) {
       <span
         className={cn(
           "tabular-nums",
-          troca ? "text-[var(--text-muted)] line-through" : "italic text-[var(--text-subtle)]",
+          troca ? "text-[var(--text-muted)] line-through" : "italic text-[var(--text-muted)]",
         )}
       >
         {formatarValorCampo(diff.campo, diff.antes)}
@@ -765,7 +765,7 @@ function LinhaDiff({ diff }: { diff: DiffCampo }) {
       </span>
       <span
         className={cn(
-          "rounded px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide",
+          "rounded px-1 py-0.5 text-[11px] font-semibold uppercase tracking-wide",
           troca
             ? "bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-200"
             : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
@@ -803,7 +803,7 @@ function Tile({
         tom === "neutro" && "border-[var(--border-soft)] bg-[var(--bg-surface)]",
       )}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
         {rotulo}
       </p>
       <p

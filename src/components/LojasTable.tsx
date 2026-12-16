@@ -52,11 +52,11 @@ export function LojasTable() {
         <table className="w-full text-sm">
           <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)]">
             <tr>
-              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-subtle)]" style={{ width: 80 }}>Código</th>
-              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-subtle)]">Nome da loja</th>
-              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-subtle)]" style={{ width: 200 }}>Cidade</th>
-              <th className="px-3 py-2 text-right text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-subtle)]" style={{ width: 120 }}>Carros</th>
-              <th className="px-3 py-2 text-center text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-subtle)]" style={{ width: 60 }}>Status</th>
+              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-muted)]" style={{ width: 80 }}>Código</th>
+              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-muted)]">Nome da loja</th>
+              <th className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-muted)]" style={{ width: 200 }}>Cidade</th>
+              <th className="px-3 py-2 text-right text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-muted)]" style={{ width: 120 }}>Carros</th>
+              <th className="px-3 py-2 text-center text-xs font-medium uppercase tracking-wide text-[var(--text-body)] dark:text-[var(--text-muted)]" style={{ width: 60 }}>Status</th>
             </tr>
           </thead>
           <tbody>

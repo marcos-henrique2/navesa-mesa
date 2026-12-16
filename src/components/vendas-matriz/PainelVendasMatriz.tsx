@@ -478,7 +478,7 @@ export function PainelVendasMatriz() {
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {baseCarregadaEm != null && (
-              <span className="text-[11px] tabular-nums text-[var(--text-subtle)]">dados carregados às {format(baseCarregadaEm, "HH:mm", { locale: ptBR })}</span>
+              <span className="text-[11px] tabular-nums text-[var(--text-muted)]">dados carregados às {format(baseCarregadaEm, "HH:mm", { locale: ptBR })}</span>
             )}
             {/* Consulta o sync_log no mount, a cada carga de base e a cada "Tentar de novo" — inclusive se a base falhar. */}
             <SyncIndicator recarga={`${tentativa}:${baseCarregadaEm ?? ""}`} />

@@ -218,15 +218,15 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
                 {modo === "custos-estoque" && <>{formatInt(custosEstoqueMeta!.total_veiculos)} carros com markup</>}
               </p>
               {modo === "vendas" && vendasMeta?.periodo_inicio && vendasMeta?.periodo_fim && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                   Período: {new Date(vendasMeta.periodo_inicio).toLocaleDateString("pt-BR")} → {new Date(vendasMeta.periodo_fim).toLocaleDateString("pt-BR")}
                 </p>
               )}
               {modo === "custos" && custosMeta?.periodo && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{custosMeta.periodo}</p>
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">{custosMeta.periodo}</p>
               )}
               {modo === "custos-estoque" && custosEstoqueMeta?.filial && (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                   {custosEstoqueMeta.filial}
                   {custosEstoqueMeta.data_impressao && ` · ${custosEstoqueMeta.data_impressao.toLocaleDateString("pt-BR")}`}
                 </p>
@@ -242,7 +242,7 @@ export function UploadDropzone({ modo }: { modo: Modo }) {
                     else clearCustosEstoque();
                   }
                 }}
-                className="shrink-0 rounded px-2 py-0.5 text-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-app)] hover:text-[var(--text-body)]"
+                className="shrink-0 rounded px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-app)] hover:text-[var(--text-body)]"
                 title="Limpar histórico acumulado"
               >
                 Limpar histórico

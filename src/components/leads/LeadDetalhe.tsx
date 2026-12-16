@@ -348,7 +348,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Relacionamento
             </label>
             <RelacionamentoSelect
@@ -360,7 +360,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
 
         {/* Observação */}
         <div className="mt-4">
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Observação
           </label>
           <ObservacaoInput
@@ -429,7 +429,7 @@ export function LeadDetalhe({ leadId }: { leadId: number }) {
                           ? "Abrir WhatsApp com mensagem pronta"
                           : "Sem celular pra WhatsApp"
                       }
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <MessageCircle className="h-3 w-3" /> WhatsApp
                     </button>
@@ -481,7 +481,7 @@ function OrigemBadge({ origem }: { origem: Origem }) {
       ? "bg-violet-100 text-violet-800 dark:bg-violet-950/40 dark:text-violet-300"
       : "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300";
   return (
-    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold", cor)}>
+    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", cor)}>
       {ORIGEM_BADGE[origem]}
     </span>
   );
@@ -496,7 +496,7 @@ function OrigemBadge({ origem }: { origem: Origem }) {
 function BadgeCarroRemovido() {
   return (
     <span
-      className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+      className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
       title={motivoAcaoIndisponivel({ tipo_carro: "repasse", repasse_id: null, chassi: null }) ?? ""}
     >
       {LABEL_CARRO_REMOVIDO}
@@ -536,7 +536,7 @@ function RefCarro({ interesse }: { interesse: LeadInteresse }) {
 
 function TipoBadge({ tipo }: { tipo: TipoCarro }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+    <span className="inline-flex items-center rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
       {TIPO_CARRO_LABEL[tipo]}
     </span>
   );

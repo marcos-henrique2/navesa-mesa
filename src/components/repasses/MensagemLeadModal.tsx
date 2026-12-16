@@ -151,7 +151,7 @@ export function MensagemLeadModal({
             type="button"
             onClick={abrirWhatsapp}
             disabled={!telefoneWhatsapp}
-            className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <MessageCircle className="h-4 w-4" /> Abrir no WhatsApp
           </button>

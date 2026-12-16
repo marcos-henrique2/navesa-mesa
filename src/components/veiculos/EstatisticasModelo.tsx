@@ -136,7 +136,7 @@ function StatCard({
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
       <div className="flex items-center gap-1.5 text-[var(--text-subtle)]">
         {icon}
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
         <Tooltip content={tooltip} side="top">
           <span className="text-[var(--text-subtle)] opacity-60 hover:opacity-100" aria-label={`Sobre ${label}`}>ⓘ</span>
         </Tooltip>

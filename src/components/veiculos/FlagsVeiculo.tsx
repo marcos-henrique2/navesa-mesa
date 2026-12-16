@@ -105,7 +105,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Marcações comerciais</h3>
         <span className="text-xs text-[var(--text-muted)]">— sinalizações sem impacto no cálculo</span>
         {dirty && (
-          <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             alterações não salvas
           </span>
         )}
@@ -135,7 +135,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         {/* Observação do brinde (só aparece se brinde ativo) */}
         {brinde && (
           <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-app)] p-3">
-            <label className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Qual brinde está incluso? (opcional)
             </label>
             <input

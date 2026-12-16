@@ -115,7 +115,7 @@ function CabecalhoColuna({ c, foco, onFoco }: { c: ColunaMargem; foco: boolean; 
         <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", PONTO[c.cor])} aria-hidden="true" />
         {c.titulo}
       </span>
-      <span className="mt-0.5 block text-[10px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ?? "(fora do Excel)"}</span>
+      <span className="mt-0.5 block text-[11px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ?? "(fora do Excel)"}</span>
     </button>
   );
 }
@@ -219,7 +219,7 @@ export function AbaMargens({
                   ))}
                 </select>
               </label>
-              {foco.blocoExcel && <p className="text-[10px] text-[var(--text-muted)]">Excel: {foco.blocoExcel}</p>}
+              {foco.blocoExcel && <p className="text-[11px] text-[var(--text-muted)]">Excel: {foco.blocoExcel}</p>}
               <dl className="divide-y divide-[var(--border-soft)] text-sm">
                 {LINHAS_DRE.map((l) => {
                   const cel = valorCelula(l, foco.metricas);
@@ -243,7 +243,7 @@ export function AbaMargens({
                 <caption className="sr-only">Margens de {nomeMes} em formato DRE, visão {OPCOES_VISAO.find((o) => o.valor === visao)?.label}</caption>
                 <thead>
                   <tr className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)]">
-                    <th scope="col" className="sticky left-0 z-10 bg-[var(--bg-muted)] px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    <th scope="col" className="sticky left-0 z-10 bg-[var(--bg-muted)] px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                       <span className="sr-only">Linha</span>
                     </th>
                     {v.colunas.map((c) => (

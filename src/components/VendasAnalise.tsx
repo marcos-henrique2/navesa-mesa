@@ -83,11 +83,11 @@ export function VendasAnalise() {
         <div className="text-xs">
           <p className="truncate" style={{ maxWidth: 200 }}>{info.getValue<string>()}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
-            {row.cliente_tipo && <span className={cn("inline-block rounded px-1 text-[10px] font-medium", row.cliente_tipo === "PF" ? "bg-blue-100 text-blue-800" : "bg-purple-100 text-purple-800")}>{row.cliente_tipo}</span>}
-            {row.cliente_uf && row.cliente_uf !== "GO" && <span className="text-[10px] text-amber-600">↗ {row.cliente_uf}</span>}
+            {row.cliente_tipo && <span className={cn("inline-block rounded px-1 text-[11px] font-medium", row.cliente_tipo === "PF" ? "bg-blue-100 text-blue-800" : "bg-purple-100 text-purple-800")}>{row.cliente_tipo}</span>}
+            {row.cliente_uf && row.cliente_uf !== "GO" && <span className="text-[11px] text-amber-600">↗ {row.cliente_uf}</span>}
             {n > 1 && (
               <span className={cn(
-                "inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-bold",
+                "inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-bold",
                 tier === "lojista-suspeito" ? "bg-red-600 text-white" :
                 tier === "recorrente" ? "bg-amber-200 text-amber-900" :
                 "bg-blue-100 text-blue-800",
@@ -107,7 +107,7 @@ export function VendasAnalise() {
       return (
         <span className={cn("tabular-nums", tone)} title={m.fonte === "oficial" ? "Margem oficial NBS" : "Estimativa (sem relatório de custos)"}>
           {formatBRL(m.margem)}
-          {m.fonte === "fallback" && <span className="ml-0.5 text-[10px] text-amber-600">~</span>}
+          {m.fonte === "fallback" && <span className="ml-0.5 text-[11px] text-amber-600">~</span>}
         </span>
       );
     } },
@@ -118,7 +118,7 @@ export function VendasAnalise() {
       return <span className={cn("tabular-nums", tone)}>{d}</span>;
     } },
     { accessorKey: "comissao_vendedor", header: "Comissão", cell: (info) => <span className="tabular-nums text-xs text-[var(--text-body)]">{formatBRL(info.getValue<number | null>())}</span> },
-    ...(hasAnyTroca ? [{ id: "troca", header: "Troca", cell: ({ row }: { row: { original: VendaParsed } }) => row.original.placa_troca ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">{row.original.placa_troca}</span> : null } as ColumnDef<VendaParsed>] : []),
+    ...(hasAnyTroca ? [{ id: "troca", header: "Troca", cell: ({ row }: { row: { original: VendaParsed } }) => row.original.placa_troca ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">{row.original.placa_troca}</span> : null } as ColumnDef<VendaParsed>] : []),
   ], [clientesIndex, custosPorPlaca, hasAnyTroca]);
 
   // TanStack Table v8 retorna funções não-puras que o React Compiler não consegue memorizar.
@@ -215,7 +215,7 @@ export function VendasAnalise() {
             <SlidersHorizontal className="h-3 w-3" />
             {avancadoOpen ? "▴ Ocultar" : "▾ Mais"} filtros
             {filtrosAvancadosAtivos > 0 && (
-              <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
                 +{filtrosAvancadosAtivos}
               </span>
             )}
@@ -417,7 +417,7 @@ function KpiCard({ title, value, subtitle, tone }: { title: string; value: strin
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-4 shadow-[var(--shadow-sm)]", t.bg)}>
       <div className={cn("absolute left-0 top-0 h-full w-1", t.bar)} />
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", t.label)}>{title}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", t.label)}>{title}</p>
       <p className="mt-1 text-xl font-bold tabular-nums tracking-tight text-[var(--text-strong)]">{value}</p>
       <p className="text-[11px] text-[var(--text-muted)]">{subtitle}</p>
     </div>
@@ -432,12 +432,12 @@ function RankCard({ title, icon, items }: { title: string; icon: React.ReactNode
         {items.map((item, i) => (
           <li key={i} className="flex items-center justify-between px-4 py-2">
             <div className="flex items-baseline gap-2 min-w-0">
-              <span className="text-xs text-[var(--text-subtle)] tabular-nums">{i + 1}.</span>
+              <span className="text-xs text-[var(--text-muted)] tabular-nums">{i + 1}.</span>
               <span className="truncate text-sm">{item.label}</span>
             </div>
             <div className="text-right">
               <p className={cn("text-sm font-semibold tabular-nums", item.tone === "good" && "text-green-700 dark:text-green-400", item.tone === "bad" && "text-red-700 dark:text-red-400")}>{item.primary}</p>
-              <p className="text-[10px] text-[var(--text-muted)]">{item.secondary}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{item.secondary}</p>
             </div>
           </li>
         ))}

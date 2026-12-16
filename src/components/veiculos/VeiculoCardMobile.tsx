@@ -58,7 +58,7 @@ export function VeiculoCardMobile({
 
   const margemTone =
     margemTeorica == null
-      ? "text-[var(--text-subtle)]"
+      ? "text-[var(--text-muted)]"
       : margemTeorica >= 5
         ? "text-emerald-700 dark:text-emerald-400"
         : margemTeorica >= 0
@@ -94,7 +94,7 @@ export function VeiculoCardMobile({
             <span className="font-mono text-xs font-semibold text-[var(--text-body)]">{veiculo.placa}</span>
             {classif && (
               <span
-                className={cn("inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold", CLASSE_COR[classif.classe].bg, CLASSE_COR[classif.classe].text)}
+                className={cn("inline-flex h-5 w-5 items-center justify-center rounded text-[11px] font-bold", CLASSE_COR[classif.classe].bg, CLASSE_COR[classif.classe].text)}
                 title={`Classe ${classif.classe}`}
               >
                 {classif.classe}
@@ -117,23 +117,23 @@ export function VeiculoCardMobile({
             {loja?.nome?.trim() ?? `Loja ${veiculo.cod_empresa}`}
           </span>
           {ehPrep && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
               <AlertTriangle className="h-2.5 w-2.5" /> Preparação
             </span>
           )}
           {cautelar && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-body)]" title={CAUTELAR_LABEL[cautelar]}>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-body)]" title={CAUTELAR_LABEL[cautelar]}>
               {CAUTELAR_ICONE[cautelar]} {CAUTELAR_LABEL[cautelar]}
             </span>
           )}
           {flags?.em_promocao && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-pink-100 px-1.5 py-0.5 text-[10px] font-medium text-pink-800 dark:bg-pink-950/40 dark:text-pink-300" title="Veículo em promoção">
+            <span className="inline-flex items-center gap-1 rounded-full bg-pink-100 px-1.5 py-0.5 text-[11px] font-medium text-pink-800 dark:bg-pink-950/40 dark:text-pink-300" title="Veículo em promoção">
               <Tag className="h-2.5 w-2.5" /> Promoção
             </span>
           )}
           {flags?.brinde_acessorios && (
             <span
-              className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-800 dark:bg-purple-950/40 dark:text-purple-300"
+              className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-1.5 py-0.5 text-[11px] font-medium text-purple-800 dark:bg-purple-950/40 dark:text-purple-300"
               title={flags.observacao_brinde ? `Brinde: ${flags.observacao_brinde}` : "Brinde de acessórios incluso"}
             >
               <Gift className="h-2.5 w-2.5" /> Brinde
@@ -144,11 +144,11 @@ export function VeiculoCardMobile({
         {/* Financeiro grid 2x2 */}
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-[var(--border-soft)] pt-3 text-xs">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Preço</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Preço</p>
             <p className="mt-0.5 font-semibold tabular-nums text-[var(--text-strong)]">{formatBRL(veiculo.preco_venda)}</p>
             {desvioFipe && (
               <p className={cn(
-                "text-[10px] tabular-nums",
+                "text-[11px] tabular-nums",
                 desvioFipe.pct > 5 ? "text-red-700 dark:text-red-400"
                   : desvioFipe.pct > 0 ? "text-amber-700 dark:text-amber-400"
                     : "text-emerald-700 dark:text-emerald-400",
@@ -158,7 +158,7 @@ export function VeiculoCardMobile({
             )}
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Margem</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Margem</p>
             <p className={cn("mt-0.5 font-semibold tabular-nums", margemTone)}>
               {margemTeorica != null
                 ? `${margemTeorica >= 0 ? "+" : ""}${margemTeorica.toFixed(1)}%`
@@ -166,11 +166,11 @@ export function VeiculoCardMobile({
             </p>
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Custo</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Custo</p>
             <p className="mt-0.5 tabular-nums text-[var(--text-body)]">{formatBRL(veiculo.custo_total)}</p>
             {gastoPos != null && gastoPos !== 0 && (
               <p className={cn(
-                "text-[10px] tabular-nums",
+                "text-[11px] tabular-nums",
                 gastoPos < 0 ? "text-red-700 dark:text-red-400" : "text-[var(--text-muted)]",
               )}>
                 {gastoPos < 0 ? "" : "+"}{formatBRL(gastoPos)} pós
@@ -178,7 +178,7 @@ export function VeiculoCardMobile({
             )}
           </div>
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Pátio</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Pátio</p>
             <p className="mt-0.5 tabular-nums text-[var(--text-body)]">
               {veiculo.dias_patio != null ? `${veiculo.dias_patio} dias` : "—"}
             </p>
@@ -206,7 +206,7 @@ export function VeiculoCardMobile({
               : "border-[var(--border-base)]",
           )}
         >
-          {selecionado && <span className="text-[10px] leading-none">✓</span>}
+          {selecionado && <span className="text-[11px] leading-none">✓</span>}
         </span>
       </button>
     </div>

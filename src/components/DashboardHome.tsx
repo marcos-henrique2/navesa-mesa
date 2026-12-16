@@ -216,7 +216,7 @@ function BigKpi({ label, value, sublabel, accent }: { label: string; value: stri
   const a = ACCENT_STYLES[accent];
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-[var(--border-soft)] bg-gradient-to-br p-5 shadow-[var(--shadow-sm)]", a.ring)}>
-      <p className={cn("text-[10px] font-semibold uppercase tracking-wider", a.label)}>{label}</p>
+      <p className={cn("text-[11px] font-semibold uppercase tracking-wider", a.label)}>{label}</p>
       <p className={cn("mt-2 text-3xl font-bold tabular-nums tracking-tight", a.valueText)}>{value}</p>
       <p className="mt-1 text-xs text-[var(--text-muted)]">{sublabel}</p>
     </div>

@@ -774,7 +774,7 @@ export function RepassesLista() {
           <FilterX className="h-3 w-3" />
           Limpar filtros
           {filtrosAtivos > 0 && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
               {filtrosAtivos}
             </span>
           )}
@@ -816,7 +816,7 @@ export function RepassesLista() {
             type="button"
             onClick={handleMarcarSubidoBulk}
             disabled={processando}
-            className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
             <CheckCircle2 className="h-3 w-3" /> Marcar {selecionadosArr.length} como subido(s)
           </button>
@@ -1089,14 +1089,14 @@ function TabelaRepasses({
                     <span className="font-medium text-[var(--text-strong)]">{r.modelo}</span>
                     {reservado && (
                       <span
-                        className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300"
+                        className="inline-flex items-center rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950/40 dark:text-red-300"
                         title="Carro reservado no estoque — não subir no Auto Avaliar"
                       >
                         Reservado
                       </span>
                     )}
                   </div>
-                  {r.marca && <div className="text-[10px] text-[var(--text-subtle)]">{r.marca}</div>}
+                  {r.marca && <div className="text-[11px] text-[var(--text-muted)]">{r.marca}</div>}
                 </Td>
                 <Td className="text-xs text-[var(--text-muted)]">{r.ano_modelo ?? "—"}</Td>
                 <Td className="text-right text-xs tabular-nums">{formatInt(r.km)}</Td>
@@ -1248,7 +1248,7 @@ function TabelaRepasses({
                       {(() => {
                         const n = interessadosPorRepasse.get(r.id) ?? 0;
                         return n > 0 ? (
-                          <span className="rounded-full bg-[var(--brand-100)] px-1.5 text-[10px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
+                          <span className="rounded-full bg-[var(--brand-100)] px-1.5 text-[11px] font-semibold text-[var(--brand-800)] dark:bg-[var(--brand-900)] dark:text-[var(--brand-100)]">
                             {n}
                           </span>
                         ) : null;
@@ -1259,7 +1259,7 @@ function TabelaRepasses({
                         type="button"
                         onClick={() => onMarcarSubido(r.id)}
                         disabled={processando}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
                         title="Marcar como subido pro Auto Avaliar"
                       >
                         <CheckCircle2 className="h-3 w-3" /> Já subi
@@ -1270,7 +1270,7 @@ function TabelaRepasses({
                         <button
                           type="button"
                           onClick={() => onAbrirVendido(r)}
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800"
                           title="Registrar venda"
                         >
                           <CheckCircle2 className="h-3 w-3" /> Vendido
@@ -1389,7 +1389,7 @@ function IpvaResponsavelSelect({
   return (
     <select
       aria-label={`Responsável pelo IPVA de ${placa}`}
-      className={cn(SELECT_BASE, "min-w-[130px] text-[10px]")}
+      className={cn(SELECT_BASE, "min-w-[130px] text-[11px]")}
       value={value ?? "comprador"}
       onChange={(e) => onChange(e.target.value as IpvaResponsavel)}
     >
@@ -1609,7 +1609,7 @@ function StatusBadge({ status }: { status: RepasseStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
         STATUS_BADGE_COR[status],
       )}
     >
@@ -1638,7 +1638,7 @@ function SumidoBadge({
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
-        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
+        className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-semibold text-orange-800 dark:bg-orange-950/50 dark:text-orange-300"
         title="Estava Publicado no Auto Avaliar e saiu do arquivo sem registro de venda. Não foi apagado: só está sinalizado para conferência."
       >
         <Flag className="h-2.5 w-2.5" /> Sumido{desde ? ` desde ${desde}` : ""}
@@ -1647,7 +1647,7 @@ function SumidoBadge({
         type="button"
         onClick={onConferido}
         disabled={processando}
-        className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline disabled:opacity-50"
+        className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline disabled:opacity-50"
         title="Conferi: o carro continua Publicado no Auto Avaliar. Tira o sinal de Sumido."
         aria-label={`Marcar Sumido ${placa} como conferido`}
       >
@@ -1692,7 +1692,7 @@ function ResultadoCell({
         </span>
         {margem == null ? (
           <span
-            className="text-[10px] text-[var(--text-muted)]"
+            className="text-[11px] text-[var(--text-muted)]"
             title={
               gastos == null
                 ? "Falha ao carregar os gastos do repasse — margem indisponível"
@@ -1703,7 +1703,7 @@ function ResultadoCell({
           </span>
         ) : (
           <span
-            className={cn("text-[10px] font-semibold tabular-nums", COR_MARGEM_TEXTO[cor])}
+            className={cn("text-[11px] font-semibold tabular-nums", COR_MARGEM_TEXTO[cor])}
             title={COR_MARGEM_LABEL[cor]}
           >
             {formatBRL(margem)}
@@ -1756,7 +1756,7 @@ function MaiorOfertaCell({
       </span>
       {delta == null ? (
         <span
-          className="text-[10px] text-[var(--text-muted)]"
+          className="text-[11px] text-[var(--text-muted)]"
           title={
             gastos == null
               ? "Falha ao carregar os gastos do repasse — custo real indisponível"
@@ -1768,7 +1768,7 @@ function MaiorOfertaCell({
       ) : (
         <span
           className={cn(
-            "text-[10px] font-semibold tabular-nums",
+            "text-[11px] font-semibold tabular-nums",
             delta < 0
               ? "text-red-700 dark:text-red-400"
               : "text-emerald-700 dark:text-emerald-400",
@@ -1816,7 +1816,7 @@ function Kpi({
             : "text-[var(--text-body)]";
   return (
     <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] p-4">
-      <p className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <p className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
         {icon}
         {label}
       </p>

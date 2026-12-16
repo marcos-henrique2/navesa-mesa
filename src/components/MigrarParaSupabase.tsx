@@ -82,7 +82,7 @@ export function MigrarParaSupabase() {
             <li>📸 Fotos KPI: <strong>{formatInt(resultado.snapshotsMigrados)}</strong> fotos (já tinham {formatInt(resultado.jaTinhamNoSupabase.snapshots)} antes)</li>
             <li>💬 Chat: <strong>{formatInt(resultado.chatMensagensMigradas)}</strong> mensagens {resultado.jaTinhamNoSupabase.chat > 0 ? <>(já tinha {formatInt(resultado.jaTinhamNoSupabase.chat)} no Supabase — pulei pra não duplicar)</> : null}</li>
           </ul>
-          <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+          <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
             Confira no painel do Supabase em <strong>Database → Tables</strong>.
             O localStorage continua intacto (segurança), você pode limpar depois se quiser.
           </p>

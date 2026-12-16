@@ -108,11 +108,11 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
         <header className="flex items-center gap-2 border-b border-[var(--border-soft)] px-5 py-3">
           <h3 className="font-semibold">💰 Composição financeira</h3>
           {temOficial ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
               <CheckCircle2 className="h-3 w-3" /> Oficial NBS
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
               <Info className="h-3 w-3" /> Estimada (sem relatório de custos)
             </span>
           )}
@@ -147,25 +147,25 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
 
             <div className="border-t border-[var(--border-soft)] pt-3">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-semibold">Custo total {temOficial && <span className="text-[10px] font-normal text-[var(--text-muted)]">(oficial NBS)</span>}</span>
+                <span className="font-semibold">Custo total {temOficial && <span className="text-[11px] font-normal text-[var(--text-muted)]">(oficial NBS)</span>}</span>
                 <span className="tabular-nums font-bold">{formatBRL(custoTotal)}</span>
               </div>
             </div>
           </div>
 
           <div className="rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Valor vendido</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Valor vendido</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-strong)]">{formatBRL(valorVenda)}</p>
             {venda.preco_venda_tabela && venda.preco_venda_tabela !== valorVenda && (
               <p className="text-[11px] text-[var(--text-muted)]">Tabela: {formatBRL(venda.preco_venda_tabela)}</p>
             )}
 
-            <p className="mt-4 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
+            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">(−) Custo Total NBS</p>
             <p className="mt-1 text-base font-semibold tabular-nums text-[var(--text-body)]">{formatBRL(custoTotal)}</p>
 
             <div className="my-3 border-t border-[var(--border-base)]" />
 
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem Real</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem Real</p>
             <p className={cn("mt-1 flex items-center gap-1 text-2xl font-bold tabular-nums", positiva ? "text-emerald-700" : "text-red-700")}>
               {positiva ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
               {formatBRL(margem)}
@@ -264,8 +264,8 @@ function ClienteCard({ venda, cliente }: { venda: NonNullable<ReturnType<typeof 
                 return (
                   <li key={vv.chassi} className={cn("flex items-center justify-between py-1.5 text-xs", isAtual && "font-semibold text-[var(--text-strong)]")}>
                     <span className="flex items-center gap-2">
-                      <span className="tabular-nums text-[var(--text-subtle)]" style={{ width: 18 }}>{i + 1}.</span>
-                      {isAtual && <span className="rounded bg-[var(--text-strong)] px-1 py-0.5 text-[9px] font-bold text-[var(--bg-surface)]">ATUAL</span>}
+                      <span className="tabular-nums text-[var(--text-muted)]" style={{ width: 18 }}>{i + 1}.</span>
+                      {isAtual && <span className="rounded bg-[var(--text-strong)] px-1 py-0.5 text-[11px] font-bold text-[var(--bg-surface)]">ATUAL</span>}
                       <span className="font-mono">{vv.placa}</span>
                       <span className="text-[var(--text-muted)]">{vv.marca} {vv.modelo.slice(0, 40)}</span>
                     </span>

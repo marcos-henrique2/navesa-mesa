@@ -218,7 +218,7 @@ function ConferenciaCarregada({ dados, onGravada }: { dados: DadosRodada; onGrav
 
       <div className="overflow-x-auto rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)]">
         <table className="w-full text-sm">
-          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+          <thead className="border-b border-[var(--border-soft)] bg-[var(--bg-muted)] text-left text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             <tr>
               <th className="px-3 py-2 font-semibold">Placa</th>
               <th className="px-3 py-2 font-semibold">Modelo</th>

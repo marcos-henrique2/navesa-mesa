@@ -60,7 +60,7 @@ export function Avatar({ iniciais, titulo, className }: { iniciais: string; titu
     <span
       title={titulo}
       aria-label={titulo}
-      className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-100)] text-[9px] font-bold text-[var(--brand-800)] dark:bg-[var(--brand-800)] dark:text-[var(--brand-100)]", className)}
+      className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--brand-100)] text-[11px] font-bold text-[var(--brand-800)] dark:bg-[var(--brand-800)] dark:text-[var(--brand-100)]", className)}
     >
       {iniciais}
     </span>
@@ -77,7 +77,7 @@ export function Selo({ children, tom = "neutro", titulo }: { children: ReactNode
     ciano: "bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300",
   } as const;
   return (
-    <span title={titulo} className={cn("inline-flex items-center rounded px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide", cores[tom])}>
+    <span title={titulo} className={cn("inline-flex items-center rounded px-1.5 py-px text-[11px] font-semibold uppercase tracking-wide", cores[tom])}>
       {children}
     </span>
   );

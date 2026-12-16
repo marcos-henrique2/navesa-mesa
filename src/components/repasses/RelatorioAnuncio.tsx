@@ -385,13 +385,13 @@ function MargemCell({
   incompleto: boolean;
 }) {
   if (incompleto) {
-    return <span className="text-xs italic text-[var(--text-subtle)]">indisponível</span>;
+    return <span className="text-xs italic text-[var(--text-muted)]">indisponível</span>;
   }
   const neg = valor != null && valor < 0;
   return (
     <div className={cn("leading-tight", neg ? "text-red-600 dark:text-red-400" : "text-[var(--text-strong)]")}>
       <div className="font-medium">{formatBRLCents(valor)}</div>
-      <div className="text-[10px] text-[var(--text-muted)]">{pct == null ? "—" : `${pct.toFixed(1)}%`}</div>
+      <div className="text-[11px] text-[var(--text-muted)]">{pct == null ? "—" : `${pct.toFixed(1)}%`}</div>
     </div>
   );
 }
@@ -424,9 +424,9 @@ function SimuladorCell({ it }: { it: CarroAnuncioItem }) {
       {sim && (
         <div className="min-w-[150px] text-xs leading-tight">
           {!sim.valido ? (
-            <span className="italic text-[var(--text-subtle)]">{sim.motivo}</span>
+            <span className="italic text-[var(--text-muted)]">{sim.motivo}</span>
           ) : !sim.completo ? (
-            <span className="italic text-[var(--text-subtle)]">{sim.motivo}</span>
+            <span className="italic text-[var(--text-muted)]">{sim.motivo}</span>
           ) : (
             <div className="flex items-center gap-1.5">
               <SemaforoBadge cor={sim.cor} compact />
@@ -439,17 +439,17 @@ function SimuladorCell({ it }: { it: CarroAnuncioItem }) {
                 >
                   {formatBRLCents(sim.margemValor)}
                 </span>
-                <span className="ml-1 text-[10px] text-[var(--text-muted)]">
+                <span className="ml-1 text-[11px] text-[var(--text-muted)]">
                   {sim.margemPct == null ? "" : `(${sim.margemPct.toFixed(1)}%)`}
                 </span>
                 <div className="flex gap-1">
                   {sim.abaixoDoCusto && (
-                    <span className="rounded bg-red-600 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-red-600 px-1 text-[11px] font-bold text-white">
                       PREJUÍZO
                     </span>
                   )}
                   {sim.abaixoDoMinimo && !sim.abaixoDoCusto && (
-                    <span className="rounded bg-orange-500 px-1 text-[9px] font-bold text-white">
+                    <span className="rounded bg-orange-500 px-1 text-[11px] font-bold text-white">
                       abaixo do mínimo
                     </span>
                   )}
@@ -478,7 +478,7 @@ function SemaforoBadge({ cor, compact = false }: { cor: CorMargem; compact?: boo
     <span
       className={cn(
         "inline-flex items-center gap-1 rounded-full font-medium",
-        compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs",
+        compact ? "px-1.5 py-0.5 text-[11px]" : "px-2 py-0.5 text-xs",
         COR_CLASSES[cor],
       )}
       title={COR_MARGEM_LABEL[cor]}

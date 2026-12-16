@@ -155,7 +155,7 @@ function SearchTrigger() {
     >
       <Search className="h-3.5 w-3.5" />
       <span>Buscar...</span>
-      <kbd className="rounded border border-[var(--border-soft)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px]">Ctrl+K</kbd>
+      <kbd className="rounded border border-[var(--border-soft)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px]">Ctrl+K</kbd>
     </button>
   );
 }

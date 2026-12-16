@@ -649,7 +649,7 @@ function Aviso({
 function Campo({ label, valor }: { label: string; valor: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">{label}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{label}</p>
       <p className="text-sm text-[var(--text-strong)]">{valor}</p>
     </div>
   );
@@ -729,7 +729,7 @@ function BlocoCusto({
   return (
     <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
       <h3 className="text-sm font-semibold text-[var(--text-strong)]">Custo real</h3>
-      <p className="mt-0.5 text-[11px] text-[var(--text-subtle)]">
+      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
         R$ Compra do repasse + Σ gastos. Nunca o valor de aquisição — esse é custo de varejo.
       </p>
 
@@ -773,7 +773,7 @@ function BlocoCusto({
       {/* AC9 — lançar gasto aqui mesmo; a sugestão recalcula na hora. */}
       <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-[var(--border-soft)] pt-4">
         <div className="w-32">
-          <label htmlFor="gasto-valor" className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+          <label htmlFor="gasto-valor" className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             Novo gasto (R$)
           </label>
           <input
@@ -786,7 +786,7 @@ function BlocoCusto({
           />
         </div>
         <div className="min-w-[160px] flex-1">
-          <label htmlFor="gasto-desc" className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+          <label htmlFor="gasto-desc" className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
             Descrição (opcional)
           </label>
           <input
@@ -827,7 +827,7 @@ function Linha({
       <span
         className={cn(
           "text-xs",
-          discreta ? "text-[var(--text-subtle)]" : "text-[var(--text-muted)]",
+          discreta ? "text-[var(--text-muted)]" : "text-[var(--text-muted)]",
           forte && "text-sm font-semibold text-[var(--text-strong)]",
         )}
       >
@@ -1071,7 +1071,7 @@ function BlocoSugestao({
       {/* C17 — a evidência declarada. Duas versões: no colapsado o texto da
           3.1a fica SEM UMA PALAVRA A MAIS (não há segunda base a explicar). */}
       {doisModos ? (
-        <p className="mt-3 text-[10px] leading-relaxed text-[var(--text-subtle)]">
+        <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           Régua calibrada em 16 vendas reais (jun–ago/2026) — amostra pequena, número editável. É a{" "}
           <strong>mesma</strong> régua nos dois modos (mínimo ={" "}
           {pctRegua(REGUA_PADRAO.REGUA_MINIMO_PCT)} da base; compre por derivado da razão
@@ -1082,7 +1082,7 @@ function BlocoSugestao({
           número fechado.
         </p>
       ) : (
-        <p className="mt-3 text-[10px] leading-relaxed text-[var(--text-subtle)]">
+        <p className="mt-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
           Régua calibrada em 16 vendas reais (jun–ago/2026) — amostra pequena, número editável.
           Mínimo = {pctRegua(REGUA_PADRAO.REGUA_MINIMO_PCT)} do custo; compre por derivado da razão
           mínimo÷compre-por de {pctRegua(REGUA_PADRAO.RAZAO_MINIMO_SOBRE_COMPRE_POR)}.
@@ -1238,7 +1238,7 @@ function ColunaModo({
             {off && " — indisponível neste carro"}
           </span>
           {selecionado && (
-            <span className="block text-[10px] font-medium uppercase tracking-wide text-[var(--brand-700)]">
+            <span className="block text-[11px] font-medium uppercase tracking-wide text-[var(--brand-700)]">
               Selecionado
             </span>
           )}
@@ -1249,7 +1249,7 @@ function ColunaModo({
             {BASE_DA_COLUNA[modo]} ·{" "}
             <strong className="tabular-nums">{formatBRLCents(base)}</strong>
           </span>
-          <span className="block text-[11px] text-[var(--text-subtle)]">
+          <span className="block text-[11px] text-[var(--text-muted)]">
             {AMOSTRA_DA_COLUNA[modo]}
           </span>
         </span>
@@ -1360,7 +1360,7 @@ function PrecoCard({
       }
       role={rotuloModo != null ? "group" : undefined}
     >
-      <p className="text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">{titulo}</p>
+      <p className="text-[11px] uppercase tracking-wide text-[var(--text-muted)]">{titulo}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-strong)]">
         {formatBRL(arredondado)}
       </p>
@@ -1371,7 +1371,7 @@ function PrecoCard({
         {descricao} · {(razao * 100).toFixed(1)}% do custo
       </p>
       {arredondado !== exato && (
-        <p className="mt-0.5 text-[10px] text-[var(--text-subtle)]">
+        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
           Régua crua: {formatBRLCents(exato)}
         </p>
       )}
@@ -1451,7 +1451,7 @@ function BlocoAplicar({
           {MODO_LABEL[modo]}
         </span>
       </div>
-      <p className="mt-0.5 text-[11px] text-[var(--text-subtle)]">
+      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
         Os dois campos vêm preenchidos com o par de &quot;{modoEmFrase(modo)}&quot; e são editáveis.
         Sua correção é gravada junto com a sugestão — é ela que ensina onde a régua erra.
       </p>
@@ -1622,7 +1622,7 @@ function CampoPreco({
   const diff = numero != null ? Math.round((numero - sugerido + Number.EPSILON) * 100) / 100 : null;
   return (
     <div>
-      <label htmlFor={id} className="block text-[10px] uppercase tracking-wide text-[var(--text-subtle)]">
+      <label htmlFor={id} className="block text-[11px] uppercase tracking-wide text-[var(--text-muted)]">
         {label}
       </label>
       <input

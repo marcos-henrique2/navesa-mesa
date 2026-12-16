@@ -138,7 +138,7 @@ function LoginForm() {
           </form>
         </div>
 
-        <p className="mt-6 text-center text-[11px] text-[var(--text-subtle)]">
+        <p className="mt-6 text-center text-[11px] text-[var(--text-muted)]">
           Mesa de Precificação · Versão MVP · {new Date().getFullYear()}
         </p>
       </div>

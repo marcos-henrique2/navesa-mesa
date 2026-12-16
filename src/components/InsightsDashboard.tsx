@@ -235,9 +235,9 @@ function Kpi({
         : "text-[var(--text-strong)]";
   return (
     <div className="rounded-lg bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-sm)]">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
       <p className={cn("mt-1 text-base font-bold tabular-nums", color)}>{value}</p>
-      {sub && <p className="text-[10px] text-[var(--text-muted)]">{sub}</p>}
+      {sub && <p className="text-[11px] text-[var(--text-muted)]">{sub}</p>}
     </div>
   );
 }
@@ -407,10 +407,10 @@ function ClassificacaoCard({ dados }: { dados: ReturnType<typeof distribuicaoCla
                 <div className={cn("flex h-7 w-7 items-center justify-center rounded text-sm font-black", cor.bg, cor.text)}>
                   {c.classe}
                 </div>
-                <p className="text-[10px] text-[var(--text-body)]">{CLASSE_DESC[c.classe]}</p>
+                <p className="text-[11px] text-[var(--text-body)]">{CLASSE_DESC[c.classe]}</p>
               </div>
               <p className="mt-2 text-xl font-bold tabular-nums text-[var(--text-strong)]">{formatInt(c.qt)}</p>
-              <p className="text-[10px] text-[var(--text-muted)]">{pct.toFixed(1)}% · {formatBRL(c.valor)}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">{pct.toFixed(1)}% · {formatBRL(c.valor)}</p>
             </div>
           );
         })}
@@ -420,7 +420,7 @@ function ClassificacaoCard({ dados }: { dados: ReturnType<typeof distribuicaoCla
           ⚠️ <strong>{formatInt(dados.rebaixadosPorEstoque)} carros</strong> seriam Show Room pela política, mas viraram Repasse por estarem parados +30 dias ou ter ≥5 iguais no estoque.
         </p>
       )}
-      <p className="text-[10px] text-[var(--text-muted)]">
+      <p className="text-[11px] text-[var(--text-muted)]">
         Classificação automática com base em idade, KM/ano, dias de pátio e repetição. Avarias, sinistro, modificações documentais e histórico de táxi precisam ser validados manualmente pelo avaliador.
       </p>
     </div>
@@ -548,7 +548,7 @@ function TabelaVendedores({
         {titulo}
       </div>
       <table className="w-full text-sm">
-        <thead className="text-left text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        <thead className="text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           <tr>
             <th className="px-4 py-1.5">Vendedor</th>
             <th className="px-4 py-1.5 text-right">Vendas</th>
@@ -640,7 +640,7 @@ function TabelaOutliers({
             <div className="min-w-0 flex-1">
               <p className="font-mono text-[var(--text-muted)]">{o.placa}</p>
               <p className="truncate text-[var(--text-strong)]">{o.modelo}</p>
-              <p className="truncate text-[10px] text-[var(--text-subtle)]">
+              <p className="truncate text-[11px] text-[var(--text-muted)]">
                 {o.loja ?? "—"} · {o.vendedor ?? "—"}
               </p>
             </div>
@@ -649,7 +649,7 @@ function TabelaOutliers({
               <p className={cn("tabular-nums font-bold", cor === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
                 {formatBRL(o.margem)}
               </p>
-              <p className={cn("text-[10px]", cor === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
+              <p className={cn("text-[11px]", cor === "emerald" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
                 {o.margemPct.toFixed(1)}%
               </p>
             </div>

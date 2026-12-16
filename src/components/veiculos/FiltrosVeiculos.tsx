@@ -180,7 +180,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           <SlidersHorizontal className="h-3 w-3" />
           {avancadoOpen ? "▴ Ocultar" : "▾ Mais"} filtros
           {filtrosAvancadosAtivos > 0 && (
-            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
               +{filtrosAvancadosAtivos}
             </span>
           )}
@@ -202,7 +202,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           <FilterX className="h-3 w-3" />
           Limpar filtros
           {temFiltro && (
-            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+            <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
               {filtrosAtivos}
             </span>
           )}
