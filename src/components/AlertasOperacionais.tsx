@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { useCautelares } from "@/lib/inventory/cautelar";
 import { gerarAlertas, type Alerta, type SeveridadeAlerta } from "@/lib/analytics/insights";
 import { aplicarFiltrosDrillDown } from "@/lib/navigation/drill-down";
 import { cn } from "@/lib/utils";
+import { Botao } from "@/components/ui/Botao";
+import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
 
 const COLLAPSE_LIMIT = 3;
 
@@ -35,123 +37,85 @@ export function AlertasOperacionais() {
   const ocultos = alertas.length - visiveis.length;
 
   return (
-    <section>
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-strong)]">
-          <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+    <section aria-labelledby="h-alertas" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+      <div className="px-5 pt-4 pb-3">
+        <h2 id="h-alertas" className="flex flex-wrap items-center gap-2 text-secao font-bold text-[var(--text-strong)]">
+          <AlertTriangle className="size-4 text-warn" aria-hidden="true" />
           Alertas operacionais
-          <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[11px] font-bold text-[var(--text-body)]">
-            {alertas.length}
-          </span>
+          <StatusChip tom="neutro">{alertas.length}</StatusChip>
+          {criticos.length > 0 && (
+            <StatusChip tom="erro">
+              {criticos.length} crítico{criticos.length === 1 ? "" : "s"}
+            </StatusChip>
+          )}
         </h2>
-        {criticos.length > 0 && (
-          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-950/60 dark:text-red-300">
-            {criticos.length} crítico{criticos.length === 1 ? "" : "s"}
-          </span>
-        )}
       </div>
 
-      <div className="grid gap-2 md:grid-cols-2">
+      <ul>
         {visiveis.map((a) => (
-          <AlertaCard key={a.id} alerta={a} />
+          <AlertaLinha key={a.id} alerta={a} />
         ))}
-      </div>
+      </ul>
 
-      {ocultos > 0 && (
-        <button
-          onClick={() => setExpandido(true)}
-          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--brand-700)] hover:text-[var(--brand-900)] dark:text-[var(--brand-300)] dark:hover:text-[var(--brand-100)]"
-        >
-          <ChevronDown className="h-3 w-3" /> Ver mais {ocultos} alerta{ocultos === 1 ? "" : "s"}
-        </button>
-      )}
-      {expandido && alertas.length > COLLAPSE_LIMIT && (
-        <button
-          onClick={() => setExpandido(false)}
-          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-body)]"
-        >
-          <ChevronUp className="h-3 w-3" /> Recolher
-        </button>
+      {(ocultos > 0 || (expandido && alertas.length > COLLAPSE_LIMIT)) && (
+        <div className="border-t border-line px-3.5 py-1.5">
+          {ocultos > 0 ? (
+            <button
+              type="button"
+              onClick={() => setExpandido(true)}
+              className="inline-flex min-h-7 items-center text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
+            >
+              Ver mais {ocultos} alerta{ocultos === 1 ? "" : "s"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setExpandido(false)}
+              className="inline-flex min-h-7 items-center text-apoio font-semibold text-acc hover:underline focus-visible:outline-2 focus-visible:outline-acc"
+            >
+              Recolher
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
-const TONE_BY_SEV: Record<SeveridadeAlerta, { bg: string; border: string; text: string; chip: string }> = {
-  critico: {
-    bg: "bg-red-50 dark:bg-red-950/30",
-    border: "border-red-300 dark:border-red-900/70",
-    text: "text-red-900 dark:text-red-200",
-    chip: "bg-red-200 text-red-800 dark:bg-red-900/60 dark:text-red-200",
-  },
-  atencao: {
-    bg: "bg-amber-50 dark:bg-amber-950/30",
-    border: "border-amber-300 dark:border-amber-900/70",
-    text: "text-amber-900 dark:text-amber-200",
-    chip: "bg-amber-200 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200",
-  },
-  info: {
-    bg: "bg-[var(--bg-muted)]",
-    border: "border-[var(--border-soft)]",
-    text: "text-[var(--text-strong)]",
-    chip: "bg-[var(--bg-app)] text-[var(--text-body)]",
-  },
+const SEV: Record<SeveridadeAlerta, { rotulo: string; tom: TomStatus; losango: string }> = {
+  critico: { rotulo: "Crítico", tom: "erro", losango: "bg-neg" },
+  atencao: { rotulo: "Atenção", tom: "aviso", losango: "bg-warnbar" },
+  info: { rotulo: "Info", tom: "info", losango: "bg-acc" },
 };
 
-function AlertaCard({ alerta }: { alerta: Alerta }) {
+/** Uma linha por alerta (`.al` do protótipo): losango de severidade, texto e UMA ação à direita. */
+function AlertaLinha({ alerta }: { alerta: Alerta }) {
   const router = useRouter();
-  const tone = TONE_BY_SEV[alerta.severidade];
-  const clicavel = !!alerta.acao;
-
-  const conteudo = (
-    <div className="flex items-start gap-3">
-      <span className="mt-0.5 text-lg leading-none">{alerta.icone}</span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className={cn("text-sm font-semibold leading-snug text-left", tone.text)}>{alerta.titulo}</h3>
-          <span className={cn(
-            "shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider",
-            tone.chip,
-          )}>
-            {alerta.severidade}
-          </span>
-        </div>
-        <p className="mt-1 text-left text-xs text-[var(--text-body)] opacity-90">{alerta.detalhe}</p>
-        {alerta.acao && (
-          <p className="mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-medium text-[var(--brand-700)] opacity-60 transition group-hover:opacity-100 group-focus-visible:opacity-100 dark:text-[var(--brand-300)]">
-            {alerta.acao.label ?? "Ver detalhes"} <ChevronRight className="h-3 w-3" />
-          </p>
-        )}
-      </div>
-    </div>
-  );
-
-  const baseClass = cn(
-    "group block w-full rounded-xl border p-3 text-left shadow-[var(--shadow-sm)] transition",
-    tone.bg,
-    tone.border,
-  );
-
-  if (!clicavel || !alerta.acao) {
-    return <div className={baseClass}>{conteudo}</div>;
-  }
-
+  const sev = SEV[alerta.severidade];
   const acao = alerta.acao;
+
   return (
-    <button
-      type="button"
-      onClick={() => {
-        const rota = aplicarFiltrosDrillDown(acao.rota, acao.filtros);
-        router.push(rota);
-      }}
-      aria-label={`${acao.label ?? "Ver detalhes"} — ${alerta.titulo}`}
-      className={cn(
-        baseClass,
-        "cursor-pointer hover:shadow-[var(--shadow-md)] hover:-translate-y-px",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)] focus-visible:ring-offset-2",
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-5 py-[13px] max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-2.5">
+      <span className={cn("mx-1 size-[9px] shrink-0 rotate-45 rounded-[2px]", sev.losango)} aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-[14.5px] font-bold text-[var(--text-strong)]">
+          {alerta.titulo}{" "}
+          <StatusChip tom={sev.tom} className="ml-1 align-[2px]">
+            {sev.rotulo}
+          </StatusChip>
+        </p>
+        <p className="mt-0.5 text-apoio text-[var(--text-muted)]">{alerta.detalhe}</p>
+      </div>
+      {acao && (
+        <Botao
+          tamanho="sm"
+          className="max-md:col-start-2 max-md:justify-self-start"
+          aria-label={`${acao.label ?? "Ver detalhes"} — ${alerta.titulo}`}
+          onClick={() => router.push(aplicarFiltrosDrillDown(acao.rota, acao.filtros))}
+        >
+          {acao.label ?? "Ver detalhes"}
+        </Botao>
       )}
-    >
-      {conteudo}
-    </button>
+    </li>
   );
 }

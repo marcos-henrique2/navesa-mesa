@@ -1,13 +1,15 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type TomKpi = "acc" | "pos" | "warn" | "neg";
+export type TomKpi = "acc" | "pos" | "warn" | "neg" | "neutro";
 
 const COR_TOM: Record<TomKpi, string> = {
   acc: "var(--acc)",
   pos: "var(--pos)",
   warn: "var(--warnbar)",
   neg: "var(--neg)",
+  /** Traço cinza (Em trânsito, Custo total na Visão geral): número sem juízo de bom/ruim. */
+  neutro: "var(--text-muted)",
 };
 
 /**
