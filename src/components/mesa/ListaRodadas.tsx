@@ -274,7 +274,7 @@ export function ListaRodadas() {
                               onSelect: () => router.push(`/mesa/${r.numero}/upload`),
                             },
                             { label: "Publicar", disabled: r.decididos === 0, onSelect: () => router.push(`/mesa/${r.numero}/publicar`) },
-                            { label: "Conferir com o AA", disabled: r.uploads === 0, onSelect: () => router.push(`/mesa/${r.numero}/conferencia`) },
+                            { label: "Conferir com o Auto Avaliar", disabled: r.uploads === 0, onSelect: () => router.push(`/mesa/${r.numero}/conferencia`) },
                             r.pode_excluir
                               ? { label: "Excluir rodada", description: "Só enquanto aguarda planilha", separadorAntes: true, onSelect: () => acaoExcluir(r) }
                               : { label: "Cancelar rodada", description: "O histórico fica guardado", separadorAntes: true, disabled: r.status === "cancelada", onSelect: () => acaoCancelar(r) },

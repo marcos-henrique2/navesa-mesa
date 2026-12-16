@@ -98,7 +98,7 @@ export function BlocoKpis({
         </div>
       </KpiCard>
 
-      <KpiCard rotulo="Margem" tooltip={tooltipConsig} valor={formatBRL(atual.margem)} negativo={(atual.margem ?? 0) < 0}>
+      <KpiCard rotulo="Margem gerencial" tooltip={tooltipConsig} valor={formatBRL(atual.margem)} negativo={(atual.margem ?? 0) < 0}>
         {soConsignadas ? (
           <p className="mt-1 text-[11px] text-[var(--text-muted)]">{NOTA_SO_CONSIGNADAS}</p>
         ) : (

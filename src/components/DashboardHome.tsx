@@ -136,7 +136,7 @@ export function DashboardHome() {
                   />
                   <BigKpi
                     accent={vendasMargem >= 0 ? "emerald" : "red"}
-                    label={vendasTemOficial ? "Margem (oficial NBS)" : "Margem (estimada)"}
+                    label={vendasTemOficial ? "Margem NBS" : "Margem NBS (estimada)"}
                     value={formatBRL(vendasMargem)}
                     sublabel={(() => {
                       const pct = vendasValor > 0 ? formatDecimal(((vendasMargem / vendasValor) * 100), 2) : "—";
@@ -176,7 +176,7 @@ export function DashboardHome() {
               <SectionHeader title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car className="h-5 w-5" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Giro, margem, ranking"} />
+                <QuickCard href="/vendas" icon={<TrendingUp className="h-5 w-5" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Dias em estoque, Margem NBS e ranking"} />
               </div>
             </section>
           </div>

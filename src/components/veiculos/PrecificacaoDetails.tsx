@@ -169,7 +169,7 @@ export function ComparaveisSecao({ sugestao }: { sugestao: PrecoSuggestion }) {
                   <th className="px-2 py-1.5">Placa</th>
                   <th className="px-2 py-1.5 text-right">Vendido</th>
                   <th className="px-2 py-1.5 text-right">KM</th>
-                  <th className="px-2 py-1.5 text-right">Dias</th>
+                  <th className="px-2 py-1.5 text-right">Dias em estoque</th>
                   <th className="px-2 py-1.5 text-right">Data</th>
                 </tr>
               </thead>

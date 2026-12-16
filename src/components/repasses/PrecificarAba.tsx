@@ -728,14 +728,14 @@ function BlocoCusto({
 }) {
   return (
     <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface)] p-5">
-      <h3 className="text-sm font-semibold text-[var(--text-strong)]">Custo real</h3>
+      <h3 className="text-sm font-semibold text-[var(--text-strong)]">Custo do repasse</h3>
       <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
         R$ Compra do repasse + Σ gastos. Nunca o valor de aquisição — esse é custo de varejo.
       </p>
 
       {carro.valorCompraRepasse == null ? (
         <p className="mt-3 text-sm text-[var(--text-muted)]">
-          Sem R$ Compra do Auto Avaliar — não há custo real e, portanto, não há sugestão.
+          Sem R$ Compra do Auto Avaliar — não há Custo do repasse e, portanto, não há sugestão.
         </p>
       ) : (
         <div className="mt-3 space-y-1.5 text-sm">
@@ -762,7 +762,7 @@ function BlocoCusto({
           )}
           <div className="border-t border-[var(--border-soft)] pt-1.5">
             <Linha
-              rotulo="= Custo real"
+              rotulo="= Custo do repasse"
               valor={formatBRLCents(sugestao?.custo.custoReal ?? null)}
               forte
             />
@@ -882,7 +882,7 @@ function AlertaAbaixoDoCusto({
 
   return (
     <Aviso tom="erro">
-      O mínimo já gravado ({formatBRLCents(valorMinimo)}) está ABAIXO do custo real de hoje (
+      O mínimo já gravado ({formatBRLCents(valorMinimo)}) está ABAIXO do Custo do repasse de hoje (
       {formatBRLCents(custoReal)}). Vender no mínimo anunciado hoje dá prejuízo.
       {origem === "fora_do_sistema" && " Não há registro de decisão de preço para este valor."}
     </Aviso>
@@ -891,7 +891,7 @@ function AlertaAbaixoDoCusto({
 
 /** Rótulo da BASE de cada modo no cabeçalho da coluna (§5 da spec de UX). */
 const BASE_DA_COLUNA: Record<ModoPreco, string> = {
-  recuperar_tudo: "sobre o custo real",
+  recuperar_tudo: "sobre o Custo do repasse",
   girar_rapido: "sobre a compra",
 };
 
@@ -1365,7 +1365,7 @@ function PrecoCard({
         {formatBRL(arredondado)}
       </p>
       {/* `text-xs` (12px), não 11px: quatro números de razão num tablet em pé de
-          pátio é pouco. A razão é sempre SOBRE O CUSTO REAL nos dois modos
+          pátio é pouco. A razão é sempre SOBRE O CUSTO DO REPASSE nos dois modos
           (ADR-003 §12.5) — por isso o texto continua dizendo "do custo". */}
       <p className="mt-1 text-xs text-[var(--text-muted)]">
         {descricao} · {formatDecimal(razao * 100, 1)}% do custo
@@ -1484,7 +1484,7 @@ function BlocoAplicar({
       {modo === "recuperar_tudo" && (minimoAbaixo || comprePorAbaixo) && (
         <div className="mt-3">
           <Aviso tom="erro">
-            Valor abaixo do custo real ({formatBRLCents(custo)}) — vender assim dá prejuízo. Dá pra
+            Valor abaixo do Custo do repasse ({formatBRLCents(custo)}) — vender assim dá prejuízo. Dá pra
             aplicar assim mesmo: o piso de 0% é regra do motor de sugestão, não do que você pode
             decidir.
           </Aviso>

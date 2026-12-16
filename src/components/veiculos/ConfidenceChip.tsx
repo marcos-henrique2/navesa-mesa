@@ -42,7 +42,7 @@ const CONFIG: Record<
     tone: "amber",
   },
   "no-dias-patio": {
-    label: () => "Sem dias pátio",
+    label: () => "Sem dias em estoque",
     tooltip: "Permanência não considerada no cálculo",
     tone: "amber",
   },

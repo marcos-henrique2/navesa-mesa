@@ -91,7 +91,7 @@ export function AnomaliasSection() {
         </summary>
         <div className="mt-2 space-y-1.5 text-[11px] leading-relaxed">
           <p>
-            Cada carro do estoque é comparado com a <strong>média histórica do próprio modelo</strong> (preço de venda, custo total, dias no pátio).
+            Cada carro do estoque é comparado com a <strong>média histórica do próprio modelo</strong> (preço de venda, custo total, dias em estoque).
             Quando um valor está muito longe da média, sinalizamos como anomalia.
           </p>
           <p>

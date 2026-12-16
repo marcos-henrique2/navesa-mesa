@@ -56,7 +56,7 @@ export function ComparativoMensal() {
             invertido={false}
           />
           <DeltaCard
-            label="Margem real"
+            label="Margem NBS"
             atual={formatBRL(comp.ultimoMes.margem)}
             anterior={formatBRL(comp.penultimoMes.margem)}
             deltaAbs={comp.deltas.margem.abs}
@@ -65,7 +65,7 @@ export function ComparativoMensal() {
             invertido={false}
           />
           <DeltaCard
-            label="Margem %"
+            label="Margem NBS %"
             atual={`${formatDecimal(comp.ultimoMes.margemPct, 2)}%`}
             anterior={`${formatDecimal(comp.penultimoMes.margemPct, 2)}%`}
             deltaAbs={comp.deltas.margemPct.pp}

@@ -234,7 +234,7 @@ function PainelAlertas({ alertas }: { alertas: ReturnType<typeof calcularAlertas
             Prejuízo latente — {prejuizoLatente.length} carro(s)
           </div>
           <p className="mt-1 text-xs text-red-600/90 dark:text-red-400/90">
-            Mínimo abaixo do custo real. Os piores anunciam abaixo do custo (
+            Mínimo abaixo do Custo do repasse. Os piores anunciam abaixo do custo (
             <AlertTriangle className="inline h-3 w-3" /> destacados).
           </p>
           <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -304,7 +304,7 @@ function TabelaAnuncio({ itens }: { itens: ReadonlyArray<CarroAnuncioItem> }) {
             <Th>Modelo</Th>
             <Th>Ano</Th>
             <Th className="text-right">KM</Th>
-            <Th className="text-right">Custo real</Th>
+            <Th className="text-right">Custo do repasse</Th>
             <Th className="text-right">Mínimo</Th>
             <Th className="text-right">Compre por</Th>
             <Th className="text-right">Dias</Th>

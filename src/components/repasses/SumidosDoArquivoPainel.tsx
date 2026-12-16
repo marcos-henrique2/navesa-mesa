@@ -400,7 +400,7 @@ export function SumidosDoArquivoPainel({
                   <th className="py-1.5 pr-2 font-semibold">Modelo</th>
                   <th className="py-1.5 pr-2 font-semibold">Status</th>
                   <th className="py-1.5 pr-2 font-semibold">Sumido</th>
-                  <th className="py-1.5 pr-2 text-right font-semibold">Custo real</th>
+                  <th className="py-1.5 pr-2 text-right font-semibold">Custo do repasse</th>
                 </tr>
               </thead>
               <tbody>
@@ -497,7 +497,7 @@ export function SumidosDoArquivoPainel({
 
           <p className="mt-2 text-[11px] text-[var(--text-muted)]">
             Prefira <strong>marcar como vendido</strong> quando o carro saiu porque vendeu: é o que
-            fecha a margem real (custo de compra + gastos do repasse contra o valor de venda). Se
+            fecha a Margem do repasse (custo de compra + gastos do repasse contra o valor de venda). Se
             não há registro de venda, <strong>sinalize como Sumido</strong>: o carro continua no
             sistema, com gastos e interessados, e aparece em /repasses para conferência. Nada aqui
             apaga repasse.

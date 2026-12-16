@@ -69,7 +69,7 @@ export function MigrarParaSupabase() {
           <ul className="space-y-0.5 text-emerald-800 dark:text-emerald-300">
             <li>📦 Vendas: <strong>{formatInt(resultado.vendasMigradas)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.vendas)} antes){resultado.duplicatas.vendas > 0 && <> · {formatInt(resultado.duplicatas.vendas)} duplicatas no localStorage ignoradas</>}</li>
             <li>💰 Custos: <strong>{formatInt(resultado.custosMigrados)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.custos)} antes){resultado.duplicatas.custos > 0 && <> · {formatInt(resultado.duplicatas.custos)} duplicatas ignoradas</>}</li>
-            <li>🚗 Estoque: <strong>{formatInt(resultado.veiculosMigrados)}</strong> veículos no novo snapshot (já tinham {formatInt(resultado.jaTinhamNoSupabase.veiculos)} antes)</li>
+            <li>🚗 Estoque: <strong>{formatInt(resultado.veiculosMigrados)}</strong> veículos na nova posição do estoque (já tinham {formatInt(resultado.jaTinhamNoSupabase.veiculos)} antes)</li>
             <li>📋 Cautelares: <strong>{formatInt(resultado.cautelaresMigrados)}</strong> subiram (já tinham {formatInt(resultado.jaTinhamNoSupabase.cautelares)} antes)</li>
             <li>💲 FIPE batch: <strong>{formatInt(resultado.fipeBatchMigrados)}</strong> preços (já tinham {formatInt(resultado.jaTinhamNoSupabase.fipeBatch)} antes)</li>
             {resultado.fipeBatchPuladosSemReferencia > 0 && (

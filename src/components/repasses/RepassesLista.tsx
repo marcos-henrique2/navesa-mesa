@@ -137,7 +137,7 @@ function tomMargemReal(r: ResumoMargemReal): "neutro" | "good" | "warn" | "bad" 
 
 const STATUS_FILTROS: ReadonlyArray<{ value: StatusFiltro; label: string }> = [
   { value: "marcado", label: "Marcados" },
-  { value: "subido", label: "Subidos" },
+  { value: "subido", label: "Publicados no Auto Avaliar" },
   { value: "vendido", label: "Vendidos" },
   { value: "nao_vendido", label: "Não vendidos" },
   { value: "todos", label: "Todos" },
@@ -351,7 +351,7 @@ export function RepassesLista() {
     try {
       const atualizado = await marcarComoSubido(id);
       setRepasses((prev) => prev.map((r) => (r.id === id ? atualizado : r)));
-      showSuccessToast("Marcado como subido.");
+      showSuccessToast("Marcado como publicado no Auto Avaliar.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       showErrorToast(msg);
@@ -438,7 +438,7 @@ export function RepassesLista() {
     setProcessando(true);
     try {
       const n = await marcarVariosComoSubido(marcaveis.map((r) => r.id));
-      showSuccessToast(`${n} carro${n === 1 ? "" : "s"} marcado${n === 1 ? "" : "s"} como subido${n === 1 ? "" : "s"}.`);
+      showSuccessToast(`${n} carro${n === 1 ? "" : "s"} marcado${n === 1 ? "" : "s"} como publicado${n === 1 ? "" : "s"} no Auto Avaliar.`);
       await recarregar();
       setSelecionados(new Set());
     } catch (err) {
@@ -632,7 +632,7 @@ export function RepassesLista() {
         />
         <Kpi
           icon={<CheckCircle2 className="h-4 w-4" />}
-          label="Subidos (aguardando desfecho)"
+          label="Publicados no Auto Avaliar (aguardando desfecho)"
           value={String(kpis.subidos)}
           tone="good"
         />
@@ -658,7 +658,7 @@ export function RepassesLista() {
         />
         <Kpi
           icon={<TrendingUp className="h-4 w-4" />}
-          label="Margem real"
+          label="Margem do repasse"
           value={kpis.margem.total == null ? "—" : formatBRL(kpis.margem.total)}
           hint={kpis.margem.hint}
           tone={tomMargemReal(kpis.margem)}
@@ -818,7 +818,7 @@ export function RepassesLista() {
             disabled={processando}
             className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            <CheckCircle2 className="h-3 w-3" /> Marcar {selecionadosArr.length} como subido(s)
+            <CheckCircle2 className="h-3 w-3" /> Marcar {selecionadosArr.length} como publicado(s) no Auto Avaliar
           </button>
           <button
             type="button"
@@ -1037,7 +1037,7 @@ function TabelaRepasses({
             <Th className="text-right">KM</Th>
             <Th>Loja</Th>
             <Th>Pátio</Th>
-            <Th className="text-right">Dias pátio</Th>
+            <Th className="text-right">Dias em estoque</Th>
             <Th className="text-right">Preço atual</Th>
             <Th className="text-right">Custo</Th>
             {/* Campos manuais (Caminho B — inline edit) */}
@@ -1235,7 +1235,7 @@ function TabelaRepasses({
                     <Link
                       href={`/precificar?placa=${encodeURIComponent(r.placa)}`}
                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
-                      title="Sugerir mínimo e compre por sobre o custo real"
+                      title="Sugerir Mínimo e Compre por sobre o Custo do repasse"
                     >
                       <Calculator className="h-3 w-3" /> Precificar
                     </Link>
@@ -1260,7 +1260,7 @@ function TabelaRepasses({
                         onClick={() => onMarcarSubido(r.id)}
                         disabled={processando}
                         className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                        title="Marcar como subido pro Auto Avaliar"
+                        title="Marcar como publicado no Auto Avaliar"
                       >
                         <CheckCircle2 className="h-3 w-3" /> Já subi
                       </button>
@@ -1290,7 +1290,7 @@ function TabelaRepasses({
                         type="button"
                         onClick={() => onReverter(r.id)}
                         className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline"
-                        title="Reabrir como subido"
+                        title="Reabrir como publicado no Auto Avaliar"
                       >
                         <RotateCcw className="h-3 w-3" /> Reabrir
                       </button>
@@ -1759,8 +1759,8 @@ function MaiorOfertaCell({
           className="text-[11px] text-[var(--text-muted)]"
           title={
             gastos == null
-              ? "Falha ao carregar os gastos do repasse — custo real indisponível"
-              : "Sem valor de compra do repasse — custo real indisponível"
+              ? "Falha ao carregar os gastos do repasse — Custo do repasse indisponível"
+              : "Sem valor de compra do repasse — Custo do repasse indisponível"
           }
         >
           vs custo —
@@ -1773,7 +1773,7 @@ function MaiorOfertaCell({
               ? "text-red-700 dark:text-red-400"
               : "text-emerald-700 dark:text-emerald-400",
           )}
-          title={`Maior oferta ${formatBRLCents(oferta)} − custo real ${formatBRLCents(custoReal)} = ${formatBRLCents(delta)} (compra de repasse + gastos; nunca valor de aquisição)`}
+          title={`Maior oferta ${formatBRLCents(oferta)} − Custo do repasse ${formatBRLCents(custoReal)} = ${formatBRLCents(delta)} (compra de repasse + gastos; nunca valor de aquisição)`}
         >
           {delta < 0 ? "−" : "+"}
           {formatBRL(Math.abs(delta))} vs custo

@@ -41,8 +41,8 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
   // Itens da composição: 9 se temos relatório de custos, 4 caso contrário
   const itens = temOficial && m.componentes ? [
     { label: "Aquisição (Nota Fábrica − ICMS)", icon: <ShoppingCart className="h-3.5 w-3.5" />, value: m.componentes.nota_fabrica, color: "bg-blue-500" },
-    { label: "(−) Ganhos Indiretos (Bônus + Valorização)", icon: <Gift className="h-3.5 w-3.5" />, value: m.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true as const },
-    { label: "Despesas Oficina", icon: <Wrench className="h-3.5 w-3.5" />, value: m.componentes.despesas_oficina, color: "bg-slate-400" },
+    { label: "(−) Ganhos indiretos", icon: <Gift className="h-3.5 w-3.5" />, value: m.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true as const },
+    { label: "Despesas de preparação", icon: <Wrench className="h-3.5 w-3.5" />, value: m.componentes.despesas_oficina, color: "bg-slate-400" },
     { label: "Frete + ICMS Frete", icon: <Truck className="h-3.5 w-3.5" />, value: m.componentes.frete, color: "bg-slate-500" },
     { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" />, value: m.componentes.forplan, color: "bg-purple-500" },
     { label: "Impostos (PIS+COFINS+ICMS)", icon: <Landmark className="h-3.5 w-3.5" />, value: m.componentes.impostos, color: "bg-rose-500" },
@@ -165,7 +165,7 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
 
             <div className="my-3 border-t border-[var(--border-base)]" />
 
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem Real</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem NBS</p>
             <p className={cn("mt-1 flex items-center gap-1 text-2xl font-bold tabular-nums", positiva ? "text-emerald-700" : "text-red-700")}>
               {positiva ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
               {formatBRL(margem)}

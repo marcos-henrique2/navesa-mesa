@@ -658,7 +658,7 @@ function PainelNegociacao({ margem }: { margem: DadosMargemRepasse }) {
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <ValorMargem label="Custo real" valor={custoReal} />
+        <ValorMargem label="Custo do repasse" valor={custoReal} />
         <ValorMargem label="Mínimo" valor={minimo} />
         <ValorMargem label="Compre por" valor={comprePor} destaque />
         <ValorMargem label="FIPE" valor={fipe} />

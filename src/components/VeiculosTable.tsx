@@ -202,7 +202,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         );
       },
     },
-    { accessorKey: "dias_patio", header: "Dias pátio", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
+    { accessorKey: "dias_patio", header: "Dias em estoque", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs">{info.getValue<number | null>() ?? "—"}</span>, size: 50 },
     { accessorKey: "marca", header: "Marca", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>()}</span> },
     {
       accessorKey: "modelo",
@@ -227,10 +227,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     { accessorKey: "patio", header: "Pátio", cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue<string>().trim()}</span> },
     {
       id: "custo_real",
-      header: "Custo Real",
+      header: "Custo de entrada",
       cell: ({ row }) => {
         const v = calcularCustoReal(row.original.valor_aquisicao, row.original.valoriza);
-        return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo Real (Entrada − Valoriza)">{formatBRL(v)}</span>;
+        return <span className="tabular-nums whitespace-nowrap text-xs text-[var(--text-body)]" title="Custo de entrada (NF de entrada − Ganhos indiretos)">{formatBRL(v)}</span>;
       },
     },
     { accessorKey: "preco_venda", header: "Preço", cell: (info) => <span className="tabular-nums whitespace-nowrap text-xs" title="Preço de venda">{formatBRL(info.getValue<number | null>())}</span> },

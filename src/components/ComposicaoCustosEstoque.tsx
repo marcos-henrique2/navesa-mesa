@@ -43,12 +43,12 @@ export function ComposicaoCustosEstoque({ custo, valoriza }: { custo: CustoEstoq
     {
       label: "Aquisição (Nota Fábrica, líq. Valoriza)",
       icon: <ShoppingCart className="h-3.5 w-3.5" />, value: custo.nota_fabrica - valoriza, color: "bg-blue-500",
-      tooltip: "Valor pago à fábrica pela aquisição do veículo, já descontado o Valoriza (mostrado na linha abaixo) — mesma base usada no resto do sistema (Custo Real = Entrada − Valoriza).",
+      tooltip: "Valor pago à fábrica pela aquisição do veículo, já descontado o Valoriza (mostrado na linha abaixo) — mesma base usada no resto do sistema (Custo de entrada = NF de entrada − Ganhos indiretos).",
     },
     {
       label: "(−) Valoriza",
       icon: <Gift className="h-3.5 w-3.5" />, value: valoriza, color: "bg-emerald-500", redutor: true,
-      tooltip: "Ganhos Indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do NBS (sync a cada 2h).",
+      tooltip: "Ganhos indiretos do NBS (Ford Valoriza, bônus, ajustes, Venda+Ganhe, reembolsos) já descontado do valor de entrada acima — mostrado aqui separado pra você ver quanto é. Vem direto do NBS (sync a cada 2h).",
     },
     {
       label: "Revisões",

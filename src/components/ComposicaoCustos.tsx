@@ -28,8 +28,8 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
   // Itens da composição. Se temos custos oficiais: 9 linhas. Senão: fallback com aviso.
   const itens: LineItem[] = temCustosOficiais ? [
     { label: "Aquisição (Nota Fábrica)", icon: <ShoppingCart className="h-3.5 w-3.5" />, value: agg.componentes.nota_fabrica, color: "bg-blue-500" },
-    { label: "(−) Ganhos Indiretos (Bônus + Valorização)", icon: <Gift className="h-3.5 w-3.5" />, value: agg.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true },
-    { label: "Despesas Oficina", icon: <Wrench className="h-3.5 w-3.5" />, value: agg.componentes.despesas_oficina, color: "bg-slate-400" },
+    { label: "(−) Ganhos indiretos", icon: <Gift className="h-3.5 w-3.5" />, value: agg.componentes.ganhos_indiretos, color: "bg-emerald-500", redutor: true },
+    { label: "Despesas de preparação", icon: <Wrench className="h-3.5 w-3.5" />, value: agg.componentes.despesas_oficina, color: "bg-slate-400" },
     { label: "Frete + ICMS Frete", icon: <Truck className="h-3.5 w-3.5" />, value: agg.componentes.frete, color: "bg-[var(--bg-muted)]0" },
     { label: "Floor Plan", icon: <Banknote className="h-3.5 w-3.5" />, value: agg.componentes.forplan, color: "bg-purple-500" },
     { label: "Impostos (PIS+COFINS+ICMS)", icon: <Landmark className="h-3.5 w-3.5" />, value: agg.componentes.impostos, color: "bg-rose-500" },
@@ -64,7 +64,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
             A margem mostrada usa o campo <code className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-xs">custo_total_final</code> do relatório de vendas como aproximação.
           </p>
           <p className="text-sm text-[var(--text-body)]">
-            Pra ter os 9 componentes detalhados e a margem oficial NBS centavo-a-centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.
+            Pra ter os 9 componentes detalhados e a Margem NBS centavo a centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.
           </p>
           <div className="mt-4 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem estimada</p>
@@ -106,7 +106,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
                 <span className="tabular-nums font-bold text-[var(--text-strong)]">{formatBRL(agg.custo)}</span>
               </div>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                = Σ(componentes) − Ganhos Indiretos
+                = Σ(componentes) − Ganhos indiretos
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
 
             <div className="my-3 border-t border-[var(--border-base)]" />
 
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem Real</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem NBS</p>
             <p className={cn("mt-1 text-2xl font-bold tabular-nums", positivaMargem ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
               {formatBRL(agg.margem)}
             </p>

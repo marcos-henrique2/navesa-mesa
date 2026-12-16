@@ -165,7 +165,7 @@ export function isCautelarStatus(v: unknown): v is CautelarStatus {
 
 export const STATUS_LABEL: Record<RepasseStatus, string> = {
   marcado: "Marcado",
-  subido: "Subido",
+  subido: "Publicado no Auto Avaliar",
   vendido: "Vendido",
   nao_vendido: "Não vendido",
   cancelado: "Cancelado",

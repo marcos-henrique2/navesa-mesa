@@ -228,7 +228,7 @@ export function OferecerCarroModal({
             ) : repassesFiltrados.length === 0 ? (
               <p className="p-8 text-center text-sm text-[var(--text-muted)]">
                 {repasses.length === 0
-                  ? "Nenhum repasse ativo (subido) no momento."
+                  ? "Nenhum repasse ativo (publicado no Auto Avaliar) no momento."
                   : "Nenhum repasse encontrado."}
               </p>
             ) : (

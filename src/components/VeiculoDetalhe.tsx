@@ -151,7 +151,7 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
             muted
           />
           <Row label="Margem bruta" value={margemAtual === null ? "—" : `${formatDecimal(margemAtual, 1)}%`} bold tone={margemAtual !== null ? (margemAtual >= 7 ? "good" : margemAtual >= 3 ? "warn" : "bad") : undefined} />
-          <Row label="Dias de pátio" value={formatInt(veiculo.dias_patio)} />
+          <Row label="Dias em estoque" value={formatInt(veiculo.dias_patio)} />
           <Row label="Data entrada" value={veiculo.data_entrada ? new Date(veiculo.data_entrada).toLocaleDateString("pt-BR") : "—"} />
           {!custoDetalhado && !custoEstoque && (
             <p className="mt-3 text-xs italic text-[var(--text-muted)]">
@@ -349,7 +349,7 @@ function ClassificacaoBox({
       </details>
 
       <p className="mt-3 text-[11px] text-[var(--text-muted)]">
-        Classificação automática pela política Auto Avaliar. KM, idade e dias de pátio vêm do NBS; avarias e documentação ficam pro avaliador validar.
+        Classificação automática pela política Auto Avaliar. KM, idade e dias em estoque vêm do NBS; avarias e documentação ficam pro avaliador validar.
       </p>
     </div>
   );

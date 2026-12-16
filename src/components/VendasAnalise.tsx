@@ -102,17 +102,17 @@ export function VendasAnalise() {
       );
     } },
     { accessorKey: "valor_venda", header: "Valor", cell: (info) => <span className="tabular-nums font-medium">{formatBRL(info.getValue<number | null>())}</span> },
-    { id: "margem_real", header: "Margem R$", cell: ({ row }) => {
+    { id: "margem_real", header: "Margem NBS (R$)", cell: ({ row }) => {
       const m = calcMargemVenda(row.original, custosPorPlaca);
       const tone = m.margem > 5000 ? "text-emerald-700" : m.margem > 0 ? "" : "text-red-700";
       return (
-        <span className={cn("tabular-nums", tone)} title={m.fonte === "oficial" ? "Margem oficial NBS" : "Estimativa (sem relatório de custos)"}>
+        <span className={cn("tabular-nums", tone)} title={m.fonte === "oficial" ? "Margem NBS" : "Margem NBS estimada (sem relatório de custos)"}>
           {formatBRL(m.margem)}
           {m.fonte === "fallback" && <span className="ml-0.5 text-[11px] text-amber-600">~</span>}
         </span>
       );
     } },
-    { accessorKey: "dias_estoque", header: "Dias", cell: (info) => {
+    { accessorKey: "dias_estoque", header: "Dias em estoque", cell: (info) => {
       const d = info.getValue<number | null>();
       if (d === null) return <span className="text-[var(--text-subtle)]">—</span>;
       const tone = d < 30 ? "text-green-700 dark:text-green-400" : d < 90 ? "" : d < 180 ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400";
@@ -157,7 +157,7 @@ export function VendasAnalise() {
         <KpiCard title="Vendas" value={formatInt(kpis.qt)} subtitle={`${kpis.pf} PF · ${kpis.pj} PJ`} />
         <KpiCard title="Faturamento" value={formatBRL(kpis.valor)} subtitle={`Ticket ${formatBRL(kpis.ticketMedio)}`} />
         <KpiCard
-          title={kpis.temCustosOficiais ? "Margem (oficial NBS)" : "Margem (estimada)"}
+          title={kpis.temCustosOficiais ? "Margem NBS" : "Margem NBS (estimada)"}
           value={formatBRL(kpis.margem)}
           subtitle={`${formatDecimal(kpis.margemPct, 2)}% s/ faturamento${kpis.temCustosOficiais && kpis.cobertura < 1 ? ` · cobertura ${(kpis.cobertura * 100).toFixed(0)}%` : ""}`}
           tone={kpis.margem > 0 ? "good" : "bad"}

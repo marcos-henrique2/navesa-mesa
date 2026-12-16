@@ -109,8 +109,8 @@ export function HeatmapLojas() {
             <tr className="border-b border-[var(--border-soft)] text-left text-xs font-medium text-[var(--text-muted)]">
               <th className="pb-2 pr-3 font-normal">Loja</th>
               <th className="pb-2 px-3 font-normal text-right">Estoque</th>
-              <th className="pb-2 px-3 font-normal text-center">Dias pátio</th>
-              <th className="pb-2 px-3 font-normal text-center">Margem</th>
+              <th className="pb-2 px-3 font-normal text-center">Dias em estoque</th>
+              <th className="pb-2 px-3 font-normal text-center">Margem NBS</th>
               <th className="pb-2 px-3 font-normal text-center">Subprec</th>
             </tr>
           </thead>

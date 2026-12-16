@@ -225,7 +225,7 @@ export function ForecastSection() {
               stroke="none"
               fill="var(--bg-surface)"
               fillOpacity={1}
-              name="(piso)"
+              name="Limite inferior"
               legendType="none"
             />
             <Line

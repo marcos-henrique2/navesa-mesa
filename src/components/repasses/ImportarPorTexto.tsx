@@ -261,7 +261,7 @@ export function ImportarPorTexto({
                   {preview.reconciliacao.length}{" "}
                   {preview.reconciliacao.length === 1 ? "carro vai" : "carros vão"} mudar de status
                   {risco != null && risco.universo > 0
-                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${risco.universo} subidos`
+                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${risco.universo} publicados no Auto Avaliar`
                     : ""}
                   . Não tem desfazer.
                 </p>
@@ -273,7 +273,7 @@ export function ImportarPorTexto({
                     : "mt-1 text-xs text-rose-900/80 dark:text-rose-200/80"
                 }
               >
-                Subidos que sumiram da lista: cruzam com vendas (vendido) ou voltam pra marcado.
+                Publicados no Auto Avaliar que sumiram da lista: cruzam com vendas (vendido) ou voltam pra marcado.
               </p>
               {preview.reconciliacao.length === 0 ? (
                 <p className="mt-3 text-xs text-[var(--text-muted)]">Nada a reconciliar.</p>
@@ -343,7 +343,7 @@ export function ImportarPorTexto({
                 gravar
               </h3>
               <p className="mt-1 text-xs text-rose-900 dark:text-rose-200">
-                {risco.total} de {risco.universo} carros subidos ({Math.round(risco.proporcao * 100)}
+                {risco.total} de {risco.universo} carros publicados no Auto Avaliar ({Math.round(risco.proporcao * 100)}
                 %) vão mudar de status porque não apareceram no texto colado. Isso é esperado se você
                 colou a lista INTEIRA do Auto Avaliar. Se a lista veio paginada, cortada ou
                 incompleta, cancele e cole de novo — reverter depois é carro por carro.

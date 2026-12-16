@@ -538,7 +538,7 @@ function UploadCarregado({ dados }: { dados: DadosRodada }) {
             <tr>
               <th className="px-3 py-2 font-semibold">Placa</th>
               <th className="px-3 py-2 font-semibold">Modelo</th>
-              <th className="px-3 py-2 text-right font-semibold">Custo real</th>
+              <th className="px-3 py-2 text-right font-semibold">Custo de entrada</th>
               <th className="px-3 py-2 font-semibold">Mínimo</th>
               <th className="px-3 py-2 font-semibold">Compre por</th>
               {(origem === "manual" || arquivo?.temObservacao) && <th className="px-3 py-2 font-semibold">Observação</th>}

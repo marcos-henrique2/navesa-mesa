@@ -45,15 +45,15 @@ const LINHAS_DRE: LinhaDre[] = [
   { rotulo: "Ticket médio", rotuloExcel: "Ticket Médio", campo: "ticketMedio", fmt: "brl" },
   { rotulo: "KM média", rotuloExcel: "KM Média", campo: "kmMedia", fmt: "int" },
   { rotulo: "FIPE total", rotuloExcel: "FIPE Total", campo: "fipeTotal", fmt: "brl" },
-  { rotulo: "Custo real (NF entrada − valoriza)", rotuloExcel: "NF Entrada - Valoriza Total", campo: "custoRealTotal", fmt: "brl", comPct: true },
+  { rotulo: "Custo de entrada (NF de entrada − Ganhos indiretos)", rotuloExcel: "NF Entrada - Valoriza Total", campo: "custoRealTotal", fmt: "brl", comPct: true },
   { rotulo: "Lucro bruto", rotuloExcel: "Lucro Bruto", campo: "lucroBrutoTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
   { rotulo: "(−) Despesas gerais", rotuloExcel: "Despesas Gerais", campo: "despesaGeralTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) F Plan", rotuloExcel: "F Plan", campo: "forplanTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) Impostos", rotuloExcel: "Impostos", campo: "impostosTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) Comissão", rotuloExcel: "Comissão", campo: "comissaoTotal", fmt: "brl", comPct: true },
   { rotulo: "(−) ADM", rotuloExcel: "ADM", campo: "admTotal", fmt: "brl", comPct: true },
-  { rotulo: "Margem líquida", rotuloExcel: "Margem Líquida", campo: "margemLiquidaTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
-  { rotulo: "Dias estoque médio", rotuloExcel: "Dias Estoque Médio", campo: "diasEstoqueMedio", fmt: "int" },
+  { rotulo: "Margem gerencial", rotuloExcel: "Margem Líquida", campo: "margemLiquidaTotal", fmt: "brl", comPct: true, forte: true, vermelhoSeNegativo: true },
+  { rotulo: "Dias em estoque (média)", rotuloExcel: "Dias Estoque Médio", campo: "diasEstoqueMedio", fmt: "int" },
 ];
 
 const PONTO: Record<CorColunaMargem, string> = {
@@ -94,7 +94,7 @@ function CoberturaCustos({ linhasMes }: { linhasMes: LinhaVendaMatriz[] }) {
         {CUSTOS_LINHA.map((k) => `${ROTULO_CUSTO[k]} ${formatInt(c.porCusto[k])}`).join(" · ")}
         {c.semNfEntrada > 0 && ` · ${formatInt(c.semNfEntrada)} sem NF de entrada (fora do lucro bruto)`}
       </p>
-      <p className="mt-1">Custo não lançado conta como zero, igual ao Excel: a margem líquida pode estar maior que a real.</p>
+      <p className="mt-1">Custo não lançado conta como zero, igual ao Excel: a Margem gerencial pode estar maior que a de fato.</p>
     </div>
   );
 }

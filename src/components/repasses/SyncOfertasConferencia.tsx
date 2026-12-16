@@ -392,15 +392,15 @@ export function SyncOfertasConferencia({
               Reconciliação automática ({formatInt(rel.resumo.reconciliar)})
             </h3>
             <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              Carros <strong>subidos</strong> cuja placa não aparece nem na Matriz nem nas outras
-              lojas deste arquivo — ao gravar, saem de &quot;subido&quot; sozinhos: viram{" "}
+              Carros <strong>publicados no Auto Avaliar</strong> cuja placa não aparece nem na Matriz nem nas outras
+              lojas deste arquivo — ao gravar, saem de &quot;Publicado no Auto Avaliar&quot; sozinhos: viram{" "}
               <strong>vendido</strong> quando cruzam com uma venda do NBS, ou <strong>marcado</strong>{" "}
               quando não cruzam. Não tem desfazer.
             </p>
 
             {rel.resumo.reconciliar === 0 ? (
               <p className="mt-3 text-xs text-[var(--text-muted)]">
-                Nenhum carro subido sumiu desta comparação.
+                Nenhum carro publicado no Auto Avaliar sumiu desta comparação.
               </p>
             ) : (
               <>
@@ -408,7 +408,7 @@ export function SyncOfertasConferencia({
                   {formatInt(rel.resumo.reconciliar)}{" "}
                   {rel.resumo.reconciliar === 1 ? "carro vai" : "carros vão"} mudar de status
                   {risco.universo > 0
-                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${formatInt(risco.universo)} subidos`
+                    ? ` — ${Math.round(risco.proporcao * 100)}% dos ${formatInt(risco.universo)} publicados no Auto Avaliar`
                     : ""}
                   {!aplicado
                     ? "."
@@ -470,7 +470,7 @@ export function SyncOfertasConferencia({
                   de gravar
                 </p>
                 <p className="mt-1 text-xs text-rose-900 dark:text-rose-200">
-                  {formatInt(risco.total)} de {formatInt(risco.universo)} carros subidos (
+                  {formatInt(risco.total)} de {formatInt(risco.universo)} carros publicados no Auto Avaliar (
                   {Math.round(risco.proporcao * 100)}%) vão mudar de status porque não apareceram
                   neste arquivo. Isso é esperado se o arquivo tem a lista INTEIRA do Auto Avaliar.
                   Se o download saiu paginado, cortado ou incompleto, cancele e suba o arquivo de

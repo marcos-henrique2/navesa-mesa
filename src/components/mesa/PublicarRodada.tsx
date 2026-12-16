@@ -148,7 +148,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
       setVigentes((m) => new Map(m).set(l.item.id, { ...l.decisao, publicado_em: gravado }));
       if (publicado) {
         ultimoMarcado.current = l.item.id;
-        showInfoToast(`${l.item.placa} marcado como subido`, {
+        showInfoToast(`${l.item.placa} marcado como publicado no Auto Avaliar`, {
           duracaoMs: 5000,
           acao: { label: "Desfazer (U)", onClick: () => void desmarcar(l) },
         });
@@ -298,7 +298,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
       {nFaltam === 0 ? (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-8 text-center dark:border-emerald-800 dark:bg-emerald-950/30">
           <PartyPopper className="mx-auto h-8 w-8 text-emerald-600" />
-          <p className="mt-2 text-base font-semibold text-emerald-900 dark:text-emerald-200">Todos os {total} carros subidos.</p>
+          <p className="mt-2 text-base font-semibold text-emerald-900 dark:text-emerald-200">Todos os {total} carros publicados no Auto Avaliar.</p>
           <p className="mt-1 text-sm text-emerald-900/80 dark:text-emerald-200/80">
             Depois que o Auto Avaliar atualizar, baixe o VeiculosEmOferta e confira.
           </p>
@@ -335,7 +335,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
           {(
             [
               ["faltam", `Faltam (${nFaltam})`],
-              ["subidos", `Já subidos (${total - nFaltam})`],
+              ["subidos", `Publicados no Auto Avaliar (${total - nFaltam})`],
               ["todos", `Todos (${total})`],
             ] as const
           ).map(([k, label]) => (
@@ -476,7 +476,7 @@ function CardProximo({
   return (
     <section aria-label="Próximo carro" className="rounded-xl border-2 border-[var(--brand-600)] bg-[var(--bg-surface)] p-4 shadow-sm">
       <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Já subido" : "Próximo"}</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand-700)] dark:text-[var(--brand-300)]">{subido ? "Publicado no Auto Avaliar" : "Próximo"}</span>
         <span className="text-sm text-[var(--text-body)]">
           {l.item.modelo ?? "—"} · {l.item.ano_fabricacao ?? "—"}/{l.item.ano_modelo ?? "—"} · {l.item.km != null ? `${l.item.km.toLocaleString("pt-BR")} km` : "km —"}
         </span>

@@ -81,7 +81,7 @@ export function ComparativoMesAnterior() {
       cards: [
         build("Vendas", vendasAtual.length, vendasAnterior.length, "int", "good"),
         build("Faturamento", aggAtual.valor, aggAnterior.valor, "money", "good"),
-        build("Margem", aggAtual.margem, aggAnterior.margem, "money", "good"),
+        build("Margem NBS", aggAtual.margem, aggAnterior.margem, "money", "good"),
         build("Ticket médio", ticketAtual, ticketAnterior, "money", "good"),
       ],
     };

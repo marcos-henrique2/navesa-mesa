@@ -341,7 +341,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
               <InputRange label="KM" valMin={kmMin} setMin={setKmMin} valMax={kmMax} setMax={setKmMax} placeholder="Ex: 50000" />
               <InputRange label="Preço venda (R$)" valMin={precoMin} setMin={setPrecoMin} valMax={precoMax} setMax={setPrecoMax} placeholder="Ex: 85000" />
               <InputRange label="Margem teórica (%)" valMin={margemMin} setMin={setMargemMin} valMax={margemMax} setMax={setMargemMax} placeholder="Ex: 5" />
-              <InputRange label="Dias pátio" valMin={diasMin} setMin={setDiasMin} valMax={diasMax} setMax={setDiasMax} placeholder="Ex: 30" />
+              <InputRange label="Dias em estoque" valMin={diasMin} setMin={setDiasMin} valMax={diasMax} setMax={setDiasMax} placeholder="Ex: 30" />
               <InputRange label="Data de entrada" tipo="date" valMin={dataEntradaDe} setMin={setDataEntradaDe} valMax={dataEntradaAte} setMax={setDataEntradaAte}
                 aviso={periodoEntradaInvertido(dataEntradaDe, dataEntradaAte) ? "A data inicial é depois da final" : undefined}
               />

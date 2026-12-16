@@ -256,7 +256,7 @@ const COL_PCT_FIPE: Coluna = {
 
 const COL_MARGEM: Coluna = {
   id: "margem",
-  header: "Margem",
+  header: "Margem gerencial",
   alinhar: "dir",
   ordenar: "margem",
   tablet: true,
@@ -276,8 +276,8 @@ const COL_PCT_MARGEM: Coluna = {
 
 const COL_DIAS: Coluna = {
   id: "dias",
-  header: "Dias",
-  headerLongo: "Dias de estoque",
+  header: "Dias em estoque",
+  headerLongo: "Dias em estoque",
   alinhar: "dir",
   ordenar: "dias",
   celula: (l) => formatInt(l.diasEstoque),
@@ -309,7 +309,7 @@ const COLUNAS_CUSTOS: Coluna[] = [
   COL_ORIGEM,
   COL_VENDA,
   COL_PCT_FIPE,
-  { id: "custoReal", header: "Custo real", alinhar: "dir", celula: (_l, d) => brl(d.custoReal) },
+  { id: "custoReal", header: "Custo de entrada", alinhar: "dir", celula: (_l, d) => brl(d.custoReal) },
   { id: "lucroBruto", header: "Lucro bruto", alinhar: "dir", celula: (_l, d) => <span className={cn((d.lucroBruto ?? 0) < 0 && CLASSE_NEGATIVO)}>{brl(d.lucroBruto)}</span> },
   custo("despesa", "Despesa", "despesaGeral"),
   custo("fplan", "F Plan", "forplan"),
@@ -334,10 +334,10 @@ const COLUNAS_COMPLETO: Coluna[] = [
   { id: "placa", header: "Placa", celula: (l) => <span className="whitespace-nowrap">{l.placa}</span> },
   { id: "anoModelo", header: "Ano/modelo", celula: (l) => l.anoModelo },
   { id: "km", header: "KM", alinhar: "dir", celula: (l) => formatInt(l.km), rodape: (t) => (t.kmMedio == null ? "—" : formatInt(Math.round(t.kmMedio))) },
-  { ...COL_DIAS, header: "Dias" },
+  { ...COL_DIAS, header: "Dias em estoque" },
   { id: "nf", header: "NF entrada", alinhar: "dir", celula: (l) => brlC(l.nfEntrada) },
   { id: "valoriza", header: "Valoriza", alinhar: "dir", celula: (l) => brlC(l.valoriza) },
-  { id: "custoReal", header: "Custo real", alinhar: "dir", celula: (_l, d) => brlC(d.custoReal) },
+  { id: "custoReal", header: "Custo de entrada", alinhar: "dir", celula: (_l, d) => brlC(d.custoReal) },
   { id: "fipe", header: "Valor FIPE", alinhar: "dir", celula: (l) => (l.valorFipe == null ? "" : brlC(l.valorFipe)) },
   { ...COL_VENDA, header: "Valor da venda", celula: (l) => brlC(l.valorVenda), rodape: (t) => <span className="font-semibold">{brlC(t.venda)}</span> },
   COL_PCT_FIPE,
@@ -351,7 +351,7 @@ const COLUNAS_COMPLETO: Coluna[] = [
   { id: "pctImp", header: "%", headerLongo: "% impostos", alinhar: "dir", celula: (l) => pctVenda(l.impostos, l.valorVenda) },
   { id: "comissao", header: "Comissão", alinhar: "dir", celula: (l) => brlC(l.comissao) },
   { id: "pctCom", header: "%", headerLongo: "% comissão", alinhar: "dir", celula: (l) => pctVenda(l.comissao, l.valorVenda) },
-  { ...COL_MARGEM, header: "Margem líquida", celula: (l, d) => <Margem l={l} d={d} centavos /> },
+  { ...COL_MARGEM, header: "Margem gerencial", celula: (l, d) => <Margem l={l} d={d} centavos /> },
   { ...COL_PCT_MARGEM, header: "%Margem" },
   { id: "troca", header: "Usado na troca", celula: (l) => simNao(l.usadoNaTroca) },
   { id: "financiou", header: "Financiou", celula: (l) => simNao(l.financiou) },
@@ -415,12 +415,12 @@ export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; co
         <dl className="mt-1 space-y-0.5">
           <LinhaConta rotulo="NF entrada" valor={formatBRLCents(l.nfEntrada)} />
           <LinhaConta rotulo="(−) Valoriza" valor={formatBRLCents(l.valoriza)} />
-          <LinhaConta rotulo="= Custo real" valor={formatBRLCents(d.custoReal)} forte />
+          <LinhaConta rotulo="= Custo de entrada" valor={formatBRLCents(d.custoReal)} forte />
           <LinhaConta rotulo="FIPE" valor={l.valorFipe == null ? "não confirmada" : formatBRLCents(l.valorFipe)} />
           <LinhaConta rotulo="Venda" valor={formatBRLCents(venda)} pct={d.pctFipe != null ? `${fmtFrac(d.pctFipe)} FIPE` : undefined} />
           <LinhaConta rotulo="= Lucro bruto" valor={formatBRLCents(d.lucroBruto)} pct={pct(d.lucroBruto)} forte negativo={(d.lucroBruto ?? 0) < 0} />
           {(["despesaGeral", "forplan", "impostos", "comissao", "adm"] as const).map(custoLinha)}
-          <LinhaConta rotulo="= Margem líquida" valor={formatBRLCents(d.margemLiquida)} pct={pct(d.margemLiquida)} forte negativo={(d.margemLiquida ?? 0) < 0} />
+          <LinhaConta rotulo="= Margem gerencial" valor={formatBRLCents(d.margemLiquida)} pct={pct(d.margemLiquida)} forte negativo={(d.margemLiquida ?? 0) < 0} />
         </dl>
         {faltando > 0 && (
           <p className="mt-2 flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-400">
@@ -428,7 +428,7 @@ export function LinhaVendaExpandida({ l, codEmpresa }: { l: LinhaVendaMatriz; co
             {faltando} custo{faltando === 1 ? "" : "s"} não lançado{faltando === 1 ? "" : "s"} conta{faltando === 1 ? "" : "m"} como zero na margem, como no Excel.
           </p>
         )}
-        {d.custoReal == null && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Sem NF de entrada: sem custo real, a margem não é calculada.</p>}
+        {d.custoReal == null && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Sem NF de entrada: sem Custo de entrada, a Margem gerencial não é calculada.</p>}
         {l.consignado && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Consignada: fora das margens do painel.</p>}
       </div>
       <div className="space-y-1">

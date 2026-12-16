@@ -86,12 +86,12 @@ export function InsightsDashboard() {
       <SectionCriticidade sumario={dados.sumario} />
 
       {/* 2. Ranking de lojas */}
-      <Section title="Margem por loja" icon={<Building2 className="h-4 w-4" />}>
+      <Section title="Margem NBS por loja" icon={<Building2 className="h-4 w-4" />}>
         <TabelaLojas dados={dados.lojas} />
       </Section>
 
       {/* 3. Giro vs margem */}
-      <Section title="Giro × Margem — quanto mais parado, pior" icon={<Clock className="h-4 w-4" />}>
+      <Section title="Dias em estoque × Margem NBS — quanto mais parado, pior" icon={<Clock className="h-4 w-4" />}>
         <TabelaGiro dados={dados.giro} />
       </Section>
 
@@ -110,7 +110,7 @@ export function InsightsDashboard() {
       )}
 
       {/* 5. Margem por marca */}
-      <Section title="Margem por marca" icon={<Tag className="h-4 w-4" />}>
+      <Section title="Margem NBS por marca" icon={<Tag className="h-4 w-4" />}>
         <TabelaMarcas dados={dados.marcas} />
       </Section>
 
@@ -197,7 +197,7 @@ function SectionCriticidade({ sumario }: { sumario: ReturnType<typeof sumarioGlo
             {sumario.dependeDeBonus && (
               <>
                 {" "}
-                Sem os <strong>{formatBRL(sumario.ganhosIndiretos)}</strong> de Ganhos Indiretos (bônus + valorização), a operação estaria com{" "}
+                Sem os <strong>{formatBRL(sumario.ganhosIndiretos)}</strong> de Ganhos indiretos, a operação estaria com{" "}
                 <strong className={positivaSemBonus ? "text-emerald-700" : "text-red-700"}>
                   {formatBRL(sumario.margemSemBonus)}
                 </strong>.
@@ -207,8 +207,8 @@ function SectionCriticidade({ sumario }: { sumario: ReturnType<typeof sumarioGlo
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
             <Kpi label="Faturamento" value={formatBRL(sumario.faturamento)} sub={`${formatInt(sumario.qt)} vendas`} />
             <Kpi label="Custo total" value={formatBRL(sumario.custo)} sub="oficial NBS" />
-            <Kpi label="Margem REAL" value={formatBRL(sumario.margem)} tone={sumario.margem >= 0 ? "good" : "bad"} />
-            <Kpi label="Margem SEM bônus" value={formatBRL(sumario.margemSemBonus)} tone={positivaSemBonus ? "good" : "bad"} />
+            <Kpi label="Margem NBS" value={formatBRL(sumario.margem)} tone={sumario.margem >= 0 ? "good" : "bad"} />
+            <Kpi label="Margem NBS sem Ganhos indiretos" value={formatBRL(sumario.margemSemBonus)} tone={positivaSemBonus ? "good" : "bad"} />
           </div>
         </div>
       </div>
@@ -251,7 +251,7 @@ function TabelaLojas({ dados }: { dados: ReturnType<typeof margemPorLoja> }) {
             <th className="px-4 py-2">Loja</th>
             <th className="px-4 py-2 text-right">Vendas</th>
             <th className="px-4 py-2 text-right">Faturamento</th>
-            <th className="px-4 py-2 text-right">Margem</th>
+            <th className="px-4 py-2 text-right">Margem NBS</th>
             <th className="px-4 py-2 text-right">Mg%</th>
             <th className="px-4 py-2 text-right">Bônus</th>
             <th className="px-4 py-2 text-right">Giro</th>
@@ -421,7 +421,7 @@ function ClassificacaoCard({ dados }: { dados: ReturnType<typeof distribuicaoCla
         </p>
       )}
       <p className="text-[11px] text-[var(--text-muted)]">
-        Classificação automática com base em idade, KM/ano, dias de pátio e repetição. Avarias, sinistro, modificações documentais e histórico de táxi precisam ser validados manualmente pelo avaliador.
+        Classificação automática com base em idade, KM/ano, dias em estoque e repetição. Avarias, sinistro, modificações documentais e histórico de táxi precisam ser validados manualmente pelo avaliador.
       </p>
     </div>
   );
@@ -436,7 +436,7 @@ function TabelaMarcas({ dados }: { dados: ReturnType<typeof margemPorMarca> }) {
             <th className="px-4 py-2">Marca</th>
             <th className="px-4 py-2 text-right">Vendas</th>
             <th className="px-4 py-2 text-right">Faturamento</th>
-            <th className="px-4 py-2 text-right">Margem</th>
+            <th className="px-4 py-2 text-right">Margem NBS</th>
             <th className="px-4 py-2 text-right">Mg%</th>
             <th className="px-4 py-2 text-right">Bônus</th>
           </tr>
@@ -474,7 +474,7 @@ function TabelaModelos({ dados }: { dados: ReturnType<typeof margemPorModelo> })
             <th className="px-4 py-2">Modelo</th>
             <th className="px-4 py-2 text-right">Vendas</th>
             <th className="px-4 py-2 text-right">Faturamento</th>
-            <th className="px-4 py-2 text-right">Margem</th>
+            <th className="px-4 py-2 text-right">Margem NBS</th>
             <th className="px-4 py-2 text-right">Mg%</th>
           </tr>
         </thead>
@@ -553,7 +553,7 @@ function TabelaVendedores({
             <th className="px-4 py-1.5">Vendedor</th>
             <th className="px-4 py-1.5 text-right">Vendas</th>
             <th className="px-4 py-1.5 text-right">Faturamento</th>
-            <th className="px-4 py-1.5 text-right">Margem</th>
+            <th className="px-4 py-1.5 text-right">Margem NBS</th>
             <th className="px-4 py-1.5 text-right">Mg%</th>
           </tr>
         </thead>
@@ -670,7 +670,7 @@ function TabelaClientes({ dados }: { dados: ReturnType<typeof clientesRecorrente
             <th className="px-4 py-2 text-center">Tipo</th>
             <th className="px-4 py-2 text-right">Compras</th>
             <th className="px-4 py-2 text-right">Faturamento</th>
-            <th className="px-4 py-2 text-right">Margem</th>
+            <th className="px-4 py-2 text-right">Margem NBS</th>
           </tr>
         </thead>
         <tbody>

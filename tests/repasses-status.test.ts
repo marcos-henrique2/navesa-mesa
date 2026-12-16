@@ -27,7 +27,7 @@ describe("RepasseStatus (ciclo completo)", () => {
   });
 
   it("label de 'subido' é 'Subido'", () => {
-    assert.equal(STATUS_LABEL.subido, "Subido");
+    assert.equal(STATUS_LABEL.subido, "Publicado no Auto Avaliar");
   });
 
   it("label de 'cancelado' é 'Cancelado'", () => {

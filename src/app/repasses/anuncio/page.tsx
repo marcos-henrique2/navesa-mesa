@@ -6,7 +6,7 @@ export default function RepassesAnuncioPage() {
     <>
       <PageHeader
         title="Carros em anúncio"
-        subtitle="Inteligência de repasse — custo real, margem, semáforo, simulador de lance e alertas"
+        subtitle="Inteligência de repasse — Custo do repasse, Margem do repasse, semáforo, simulador de lance e alertas"
       />
       <div className="px-6 py-8">
         <RelatorioAnuncio />

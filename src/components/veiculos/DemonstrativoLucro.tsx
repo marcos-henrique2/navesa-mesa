@@ -63,7 +63,7 @@ const ROTULO_GASTO: Record<ChaveGasto, Omit<Linha, "valor">> = {
 };
 
 const ROTULO_GANHO: Record<ChaveGanho, Omit<Linha, "valor">> = {
-  valoriza: { label: "Valoriza (Ganhos Indiretos)", icon: <Gift className="h-3.5 w-3.5" /> },
+  valoriza: { label: "Ganhos indiretos", icon: <Gift className="h-3.5 w-3.5" /> },
   holdback: { label: "HoldBack", icon: <Gift className="h-3.5 w-3.5" /> },
 };
 

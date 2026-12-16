@@ -30,7 +30,7 @@ const SUGESTOES = [
   "Quais 5 modelos eu não deveria mais aceitar em troca e por quê?",
   // Comparações
   "Compare as lojas: quem é a melhor, quem é a pior, e o que diferencia uma da outra?",
-  "Como a margem varia por idade do veículo? Em qual faixa de ano eu ganho mais?",
+  "Como a Margem NBS varia pela idade do modelo? Em qual faixa de ano eu ganho mais?",
   // Filtros operacionais
   "Tem algum HAVAL PHEV parado a mais de 60 dias? Quanto isso está custando?",
   "Quais carros têm KM muito acima da média do modelo no estoque?",

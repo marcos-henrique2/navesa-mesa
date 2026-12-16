@@ -58,7 +58,7 @@ export function UltimosDiasCard({ dias = 7 }: { dias?: number }) {
           formatDelta={(v) => `${v >= 0 ? "+" : ""}${formatBRL(v)}`}
         />
         <Kpi
-          label="Margem real"
+          label="Margem NBS"
           valor={formatBRL(resumo.margem)}
           deltaAbs={resumo.vsAnterior?.margem.abs ?? null}
           deltaPct={resumo.vsAnterior?.margem.pct ?? null}
