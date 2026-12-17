@@ -57,7 +57,7 @@ export function TabsRolaveis<T extends string>({
   }
 
   const temOverflow = lados.esq || lados.dir;
-  const seta = "inline-flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-opacity duration-150 hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)] disabled:pointer-events-none disabled:opacity-25";
+  const seta = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] transition-opacity duration-150 hover:bg-[var(--bg-muted)] hover:text-[var(--text-strong)] disabled:pointer-events-none disabled:opacity-25";
   const degrade = "pointer-events-none absolute inset-y-0 w-6 transition-opacity duration-150";
 
   return (
