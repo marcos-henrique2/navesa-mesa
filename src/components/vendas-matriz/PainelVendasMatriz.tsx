@@ -22,8 +22,8 @@ import { EstadoVazioMes, type AoFiltrarVendas } from "@/components/vendas-matriz
 import type { EstadoAno } from "@/components/vendas-matriz/AbaVendedores";
 import { mesAnoCurto, mesCurto, nomeMesAno, nomeMesAnoCapitalizado, type ContextoComparacao } from "@/components/vendas-matriz/formato";
 import { COD_EMPRESA_MATRIZ, nomeMesExtenso, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
-import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, type LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
-import { nomeOuCodigo, useLojasCadastro } from "@/lib/store/lojas-cadastro";
+import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, nomeLojaPainel, type LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
+import { useLojasCadastro } from "@/lib/store/lojas-cadastro";
 import {
   carregarBaseVendasMatriz,
   coletarPainelMatriz,
@@ -218,13 +218,13 @@ export function PainelVendasMatriz() {
   const temPlayPlan = codEmpresa === COD_EMPRESA_MATRIZ;
   const aba: AbaPainel = estadoUrl.aba === "playplan" && !temPlayPlan ? "resumo" : estadoUrl.aba;
   const lojasCadastro = useLojasCadastro();
-  const nomeLoja = nomeOuCodigo(lojasCadastro, codEmpresa);
   const primeiraVisita = usePrimeiraVisita("vendas-matriz");
 
   const [tentativa, setTentativa] = useState(0);
   const [tentativaAno, setTentativaAno] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
-  const [ultimo, setUltimo] = useState<DadosMes | null>(null);
+  /** Último mês carregado, com a loja dele: só serve de "carregando…" na MESMA loja. */
+  const [ultimo, setUltimo] = useState<{ codEmpresa: number; dados: DadosMes } | null>(null);
   const [resultadoAno, setResultadoAno] = useState<ResultadoAno | null>(null);
   const [gerando, setGerando] = useState(false);
   /** Incrementa quando a base expira (aba volta ao foco) → recarrega base + painel. */
@@ -232,6 +232,8 @@ export function PainelVendasMatriz() {
   const [baseCarregadaEm, setBaseCarregadaEm] = useState<number | null>(null);
   /** Base da tela (todas as lojas) — de onde sai a lista de abas de loja. */
   const [baseAtual, setBaseAtual] = useState<BaseVendasMatriz | null>(null);
+  // Cadastro → nome que veio com as vendas → "Loja N" (fora do DataGate o cadastro pode ter só a semente).
+  const nomeLoja = nomeLojaPainel(codEmpresa, lojasCadastro, baseAtual?.nomePorCodEmpresa);
   const [focoVendas, setFocoVendas] = useState(0);
   const [painelFocavel, setPainelFocavel] = useState(false);
   const baseRef = useRef<CacheBase | null>(null);
@@ -274,7 +276,7 @@ export function PainelVendasMatriz() {
         const dados = await montarDadosMes(base, codEmpresa, alvo.mes, alvo.ano);
         if (!vivo) return;
         setResultado({ chave: chaveAtual, dados });
-        setUltimo(dados);
+        setUltimo({ codEmpresa, dados });
       } catch (err) {
         if (!vivo) return;
         setResultado({ chave: chaveAtual, erro: err instanceof Error ? err.message : String(err) });
@@ -319,7 +321,9 @@ export function PainelVendasMatriz() {
 
   const atualizado = resultado?.chave === chave ? resultado : null;
   const carregando = atualizado == null;
-  const exibido = atualizado && "dados" in atualizado ? atualizado.dados : carregando ? ultimo : null;
+  // Enquanto carrega, mostra o último mês SÓ se for da mesma loja (trocar de loja não exibe a anterior).
+  const ultimoDaLoja = ultimo?.codEmpresa === codEmpresa ? ultimo.dados : null;
+  const exibido = atualizado && "dados" in atualizado ? atualizado.dados : carregando ? ultimoDaLoja : null;
   const painelExibido = exibido?.painel ?? null;
   const vazio = atualizado != null && "dados" in atualizado && atualizado.dados.painel.atual.total.qtd === 0;
   const estadoAno: EstadoAno = useMemo(
@@ -442,7 +446,7 @@ export function PainelVendasMatriz() {
 
   const acoes = (
     <div className="flex flex-wrap items-center gap-2">
-      {carregando && ultimo && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
+      {carregando && ultimoDaLoja && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
       <Botao tamanho="sm" className="w-[34px] px-0" aria-label="Mês anterior" onClick={() => selecionarMes(deslocarMes(mesAno, -1))}>
         <ChevronLeft />
       </Botao>
@@ -480,7 +484,7 @@ export function PainelVendasMatriz() {
   // URL sempre aparece (mesmo sem venda no ano), pra a aba ativa existir.
   const lojasAno = useMemo((): LojaPainel[] => {
     if (baseAtual == null || anoSel == null) return [];
-    return lojasComVendaNoAno(baseAtual.todasVendas, anoSel, (cod) => nomeOuCodigo(lojasCadastro, cod));
+    return lojasComVendaNoAno(baseAtual.todasVendas, anoSel, (cod) => nomeLojaPainel(cod, lojasCadastro, baseAtual.nomePorCodEmpresa));
   }, [baseAtual, anoSel, lojasCadastro]);
   const itensLojas: TabItem<string>[] = [
     ...lojasAno.map((l) => ({ id: String(l.cod), rotulo: l.nome, contador: formatInt(l.qtd) })),

@@ -3,7 +3,7 @@
  * loja escolhida na URL (`?loja=31`). Puro, sem React — testável.
  */
 
-import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import type { VendaParsed } from "@/lib/parsers/tipos-nbs";
 import { isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
 import { COD_EMPRESA_MATRIZ, isNomeAutoAvaliar } from "@/lib/export/vendas-matriz/tipos";
 import { FILTROS_VAZIOS, escreverEstadoUrl, type AbaPainel } from "@/lib/export/vendas-matriz/filtrar-vendas";
@@ -41,12 +41,29 @@ export function lojasComVendaNoAno(
     .sort((a, b) => b.qtd - a.qtd || a.cod - b.cod);
 }
 
-/** `?loja=31` → 31. Ausente ou inválido → `null` (o painel usa `COD_EMPRESA_PADRAO`). */
+/** `?loja=31` → 31. Ausente, inválido ou loja ignorada → `null` (o painel usa `COD_EMPRESA_PADRAO`). */
 export function lerLojaUrl(sp: URLSearchParams): number | null {
   const raw = sp.get("loja");
   if (raw == null || !/^\d{1,6}$/.test(raw)) return null;
   const cod = Number(raw);
-  return cod > 0 ? cod : null;
+  return cod > 0 && !isLojaIgnorada(cod) ? cod : null;
+}
+
+/**
+ * Nome da loja no painel e no Excel: 1º o cadastro de lojas; 2º o nome que veio com as vendas
+ * (`BaseVendasMatriz.nomePorCodEmpresa` — fora do DataGate o cadastro pode ter só a semente);
+ * 3º "Loja N". Os dois nomes passam pelo mesmo trato do cadastro (`trim`); o da base perde
+ * ainda um prefixo com o próprio código ("31 CIAASA FORD" → "CIAASA FORD"), que só repete a loja.
+ */
+export function nomeLojaPainel(
+  cod: number,
+  cadastro: Readonly<Record<number, { nome?: string | null } | undefined>>,
+  nomesBase?: ReadonlyMap<number, string> | null,
+): string {
+  const doCadastro = cadastro[cod]?.nome?.trim();
+  if (doCadastro) return doCadastro;
+  const daBase = nomesBase?.get(cod)?.trim().replace(new RegExp(`^0*${cod}\\s*[-–]?\\s+`), "").trim();
+  return daBase ? daBase : `Loja ${cod}`;
 }
 
 /** Põe a loja na frente de uma query pronta ("" ou "?a=1"). A loja padrão não vai pra URL. */

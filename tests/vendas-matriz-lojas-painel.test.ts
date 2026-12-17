@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, urlPainelVendas } from "@/lib/export/vendas-matriz/lojas-painel";
+import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, nomeLojaPainel, urlPainelVendas } from "@/lib/export/vendas-matriz/lojas-painel";
 import { lerEstadoUrl } from "@/lib/export/vendas-matriz/filtrar-vendas";
 import { lerRecorteUrl } from "@/lib/export/vendas-matriz/filtro-rapido";
 import { gerarAlertas } from "@/lib/analytics/insights";
@@ -65,6 +65,32 @@ describe("lojasComVendaNoAno", () => {
   });
 });
 
+describe("nomeLojaPainel", () => {
+  const base = new Map<number, string>([
+    [31, "31 CIAASA FORD"],
+    [82, "  NAVESA RENAULT T-63 "],
+    [7, "07 - GEELY"],
+    [5, "310 MOTOS"],
+  ]);
+
+  it("ordem: cadastro → nome da base → Loja N", () => {
+    assert.equal(nomeLojaPainel(31, { 31: { nome: " CIAASA (cadastro) " } }, base), "CIAASA (cadastro)");
+    assert.equal(nomeLojaPainel(31, { 31: { nome: "  " } }, base), "CIAASA FORD", "cadastro vazio usa a base");
+    assert.equal(nomeLojaPainel(82, { 2: { nome: "NAVESA FORD AEROPORTO" } }, base), "NAVESA RENAULT T-63", "só a semente: usa a base");
+    assert.equal(nomeLojaPainel(99, {}, base), "Loja 99");
+    assert.equal(nomeLojaPainel(31, {}, null), "Loja 31", "base ainda não carregou");
+  });
+
+  it("tira da base só o prefixo com o próprio código", () => {
+    assert.equal(nomeLojaPainel(7, {}, base), "GEELY");
+    assert.equal(nomeLojaPainel(5, {}, base), "310 MOTOS", "número que não é o código fica");
+  });
+
+  it("vale pro Excel: o rótulo sai do mesmo nome", () => {
+    assert.equal(rotuloLojaExcel(31, nomeLojaPainel(31, {}, base)), "CIAASA FORD");
+  });
+});
+
 describe("loja na URL", () => {
   it("lê ?loja= tolerante: ausente/inválido = null (painel cai na Matriz)", () => {
     assert.equal(lerLojaUrl(new URLSearchParams("?loja=31")), 31);
@@ -72,6 +98,7 @@ describe("loja na URL", () => {
     assert.equal(lerLojaUrl(new URLSearchParams("?loja=abc")), null);
     assert.equal(lerLojaUrl(new URLSearchParams("?loja=0")), null);
     assert.equal(lerLojaUrl(new URLSearchParams("?loja=-3")), null);
+    assert.equal(lerLojaUrl(new URLSearchParams("?loja=29")), null, "loja ignorada cai na padrão");
     assert.equal(COD_EMPRESA_PADRAO, 2);
   });
 
