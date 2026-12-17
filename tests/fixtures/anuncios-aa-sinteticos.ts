@@ -116,3 +116,48 @@ export const CENARIO: AnuncioSintetico[] = [
   { numero: 1108, placa: "TST9J99", status: "Em Oferta", inclusao: "16/12/2026 09:00", validade: "16/12/2026 18:00", visualizacoes: "0" },
   { numero: 1109, anunciante: "NAVESA - GO/GWM", placa: "GWM1K11", status: "Em Oferta", inclusao: "16/12/2026 10:00", validade: "17/12/2026 09:00" },
 ];
+
+// ─── Veículos Disponíveis (Dashboard do portal) ──────────────────────────────
+
+export const CAB_DISPONIVEIS = [
+  "ID Veículo", "Loja", "UF", "Placa", "Tipo", "Data Cadastro", "Marca", "Modelo", "Versão", "Ano", "Km", "Link Laudo",
+  "Valor Compra / Mínimo", "Valor Compre Por", "Status", "Valor FIPE", "Média Web", "Média AAV", "Dias Estoque",
+  "Quantidade Visualização", "Data da Última Oferta", "Quantidade de Ofertas", "Quantidade de Anúncios", "Origem",
+  "ID Avaliação USBI", "Usuário Inclusão",
+] as const;
+
+/** Marcadores inventados: se aparecerem em qualquer saída do parser, o descarte quebrou. */
+export const LAUDO_FALSO = "https://laudo.exemplo.invalid/assinado?token=FICTICIO";
+export const USUARIO_FALSO = "USUARIO FICTICIO 0000";
+
+export type DisponivelSintetico = { id: number; placa: string; status: string; cadastro: string; loja?: string };
+
+/** Planilha "Veículos Disponíveis" com linha em branco e o rodapé "Total de veículos: N" no fim. */
+export function planilhaDisponiveis(veiculos: ReadonlyArray<DisponivelSintetico>, rodape: number = veiculos.length): Uint8Array {
+  const linhas = veiculos.map((v) => [
+    String(v.id), v.loja ?? "NAVESA - GO/GWM", "GO", v.placa, "USADO", v.cadastro, "MARCA", "MODELO", "1.5 TURBO", "2024", "30000",
+    LAUDO_FALSO, "100000", "110000", v.status, "120000", "", "98000.5", "12", "4", "", "0", "2", "ADM New", "999", USUARIO_FALSO,
+  ]);
+  const vazia = CAB_DISPONIVEIS.map(() => "");
+  const total = CAB_DISPONIVEIS.map((_, i) => (i === 0 ? "Totais" : i === 1 ? `Total de veículos: ${rodape}` : i === 12 ? "1234567.89" : ""));
+  return xlsx(CAB_DISPONIVEIS, [...linhas, vazia, total], "Veículos Disponíveis");
+}
+
+/**
+ * Disponíveis (placas inventadas, nenhuma Em oferta):
+ *  - DSP1A11 Ativo, no estoque · DSP2B22 Pendente, no estoque
+ *  - DSP3C33 Ativo, fora do estoque, venda NBS depois do cadastro → excluir
+ *  - DSP4D44 Pendente, fora do estoque, venda NBS ANTES do cadastro → não vale
+ *  - QKF8670 Ativo, estoque tem QKF8G70 → MESMA placa no formato Mercosul (no sistema)
+ *  - PRC1A23 Ativo, fora do estoque, sem venda, estoque tem PRC1A28 → placa parecida
+ *  - TST3C33 Ativo — também nos anúncios (Suspenso)
+ */
+export const DISPONIVEIS: DisponivelSintetico[] = [
+  { id: 1, placa: "DSP1A11", status: "Ativo", cadastro: "01/12/2026" },
+  { id: 2, placa: "DSP2B22", status: "Pendente", cadastro: "02/12/2026" },
+  { id: 3, placa: "DSP3C33", status: "Ativo", cadastro: "03/12/2026" },
+  { id: 4, placa: "DSP4D44", status: "Pendente", cadastro: "10/12/2026" },
+  { id: 5, placa: "QKF8670", status: "Ativo", cadastro: "05/12/2026" },
+  { id: 6, placa: "TST3C33", status: "ativo", cadastro: "06/12/2026" },
+  { id: 7, placa: "PRC1A23", status: "Ativo", cadastro: "07/12/2026" },
+];

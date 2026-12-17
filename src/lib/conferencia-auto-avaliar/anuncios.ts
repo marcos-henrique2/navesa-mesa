@@ -14,7 +14,13 @@
  * 100% PURO: sem I/O, sem `Date.now()`, sem rede, sem banco.
  */
 
-import type { AnuncioLido, MetaFonteAA, SituacaoAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import type {
+  AnuncioLido,
+  MetaFonteAA,
+  SituacaoAA,
+  StatusDisponivelAA,
+  VeiculoDisponivelAA,
+} from "@/lib/auto-avaliar/anuncios/tipos";
 import {
   ANUNCIANTES_AUTO_AVALIAR,
   COD_EMPRESA_AEROPORTO,
@@ -24,6 +30,7 @@ import {
 import type { EntradaConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { classificarPatio } from "@/lib/inventory/status";
+import { placaOutroFormato } from "@/lib/utils/placa";
 
 // ─── Parâmetros (defaults das Q4/Q5/Q6, confirmados pelo Marcos em 16/12/2026) ───────────────
 
@@ -334,6 +341,40 @@ export function ehPreparacao(patio: string | null): boolean {
   return classificarPatio(patio) === "preparacao";
 }
 
+// ─── Placa antiga × Mercosul ─────────────────────────────────────────────────
+
+/**
+ * Busca por placa aceitando a mesma placa no outro formato (antigo ↔ Mercosul, ex.: QKF8670 ↔
+ * QKF8G70): o portal e o NBS podem ter gravado formatos diferentes do MESMO carro. Vale para todos
+ * os cruzamentos novos (anúncios e Disponíveis). A classificação antiga (`classificar.ts`) não muda.
+ */
+export function pelaPlaca<T>(map: ReadonlyMap<string, T>, placa: string): T | null {
+  if (placa === "") return null;
+  const v = map.get(placa);
+  if (v !== undefined) return v;
+  const outra = placaOutroFormato(placa);
+  return outra === null ? null : map.get(outra) ?? null;
+}
+
+export function temPlaca(set: ReadonlySet<string>, placa: string): boolean {
+  if (placa === "") return false;
+  if (set.has(placa)) return true;
+  const outra = placaOutroFormato(placa);
+  return outra !== null && set.has(outra);
+}
+
+/** Venda mais recente entre os dois formatos da placa (sem data perde para com data). */
+export function vendaDaPlaca(vendas: ReadonlyMap<string, VendaNbsAA>, placa: string): VendaNbsAA | null {
+  if (placa === "") return null;
+  const a = vendas.get(placa) ?? null;
+  const outra = placaOutroFormato(placa);
+  const b = outra === null ? null : vendas.get(outra) ?? null;
+  if (!a || !b) return a ?? b;
+  if (a.data_venda === null) return b;
+  if (b.data_venda === null) return a;
+  return a.data_venda >= b.data_venda ? a : b;
+}
+
 /** Dia YYYY-MM-DD de um DATE ou de um timestamptz (este, no calendário de São Paulo). */
 function diaDe(valor: string): string {
   return valor.length > 10 ? diaSaoPaulo(valor) : valor;
@@ -381,9 +422,9 @@ export function cruzarForaDeOferta(
   for (const p of placas) {
     const saida = saidaDaOferta(p, agora, params);
     if (!saida) continue;
-    const veiculo = estoque.get(p.placa_norm) ?? null;
+    const veiculo = pelaPlaca(estoque, p.placa_norm);
     // CA27: venda anterior à entrada do carro que está no estoque é de uma passagem antiga da placa.
-    const venda = vendaValida(vendas.get(p.placa_norm) ?? null, veiculo?.data_entrada ?? null);
+    const venda = vendaValida(vendaDaPlaca(vendas, p.placa_norm), veiculo?.data_entrada ?? null);
     let estado: EstadoForaDeOferta;
     if (venda) estado = "vendido_nbs";
     else if (!veiculo) estado = "fora_do_estoque";
@@ -420,14 +461,23 @@ export function cruzarVendidosNoAA(
     .map((p) => {
       // CA28: só vale venda a partir da inclusão do primeiro anúncio da placa na janela.
       const primeiro = p.anuncios[p.anuncios.length - 1];
-      const venda = vendaValida(vendas.get(p.placa_norm) ?? null, primeiro.inclusao);
+      const venda = vendaValida(vendaDaPlaca(vendas, p.placa_norm), primeiro.inclusao);
       const desde = desdeQuando(p.atual, agora);
       const dias = desde === null ? 0 : diasUteisEntre(diaSaoPaulo(desde), hojeLocal(agora));
       return { placa: p, venda, atrasado: !venda && dias > params.carenciaVendidoSemNbsDiasUteis };
     });
 }
 
-export type ItemNaoAnunciado = { veiculo: VeiculoEstoqueAA; dias_desde_entrada: number | null };
+export type ItemNaoAnunciado = {
+  veiculo: VeiculoEstoqueAA;
+  dias_desde_entrada: number | null;
+  /**
+   * O carro está na lista "Veículos Disponíveis" do portal: cadastrado no Auto Avaliar, só sem
+   * anúncio no ar. Continua no grupo (a decisão do grupo está pendente), mas a tela NÃO pode
+   * sugerir que ele nunca esteve no portal. `null` sem o arquivo de Disponíveis ou fora dele.
+   */
+  cadastrado_no_portal: VeiculoDisponivelAA | null;
+};
 
 /**
  * CA32 — No estoque e não anunciado: Loja Aeroporto (`cod_empresa = 2`, nunca Pátio), fora de
@@ -439,13 +489,15 @@ export function naoAnunciados(
   placasComAnuncio: ReadonlySet<string>,
   agora: Date,
   codEmpresa: number = COD_EMPRESA_AEROPORTO,
+  disponiveisPorPlaca: ReadonlyMap<string, VeiculoDisponivelAA> = new Map(),
 ): ItemNaoAnunciado[] {
   const hoje = hojeLocal(agora);
   return estoque
-    .filter((v) => v.cod_empresa === codEmpresa && v.placa_norm !== "" && !ehPreparacao(v.patio) && !placasComAnuncio.has(v.placa_norm))
+    .filter((v) => v.cod_empresa === codEmpresa && v.placa_norm !== "" && !ehPreparacao(v.patio) && !temPlaca(placasComAnuncio, v.placa_norm))
     .map((v) => ({
       veiculo: v,
       dias_desde_entrada: v.data_entrada ? diasCorridos(diaDe(v.data_entrada), hoje) : null,
+      cadastrado_no_portal: pelaPlaca(disponiveisPorPlaca, v.placa_norm),
     }))
     .sort((a, b) => (b.dias_desde_entrada ?? -1) - (a.dias_desde_entrada ?? -1) || a.veiculo.placa_norm.localeCompare(b.veiculo.placa_norm));
 }
@@ -469,6 +521,8 @@ export type ItemPresencaAA = {
   /** A placa está em `veiculos_atual` (qualquer Loja, qualquer Pátio, inclusive Preparação). */
   no_sistema: boolean;
   veiculo: VeiculoEstoqueAA | null;
+  /** Achada no estoque pela mesma placa no outro formato (antigo ↔ Mercosul). */
+  outro_formato: boolean;
   /**
    * Só para quem NÃO está no sistema: venda no NBS a partir da inclusão do primeiro anúncio da
    * placa na janela (mesma regra `vendaValida` do CA28). `null` = não encontrada.
@@ -510,19 +564,141 @@ export function quadroPresencaNoSistema(
       linha = { situacao: s, sim: [], nao: [] };
       linhas.set(s, linha);
     }
-    const veiculo = estoquePorPlaca.get(p.placa_norm) ?? null;
+    const veiculo = pelaPlaca(estoquePorPlaca, p.placa_norm);
     if (veiculo) {
-      linha.sim.push({ placa: p, no_sistema: true, veiculo, venda: null });
+      linha.sim.push({ placa: p, no_sistema: true, veiculo, outro_formato: veiculo.placa_norm !== p.placa_norm, venda: null });
     } else {
       const primeiro = p.anuncios[p.anuncios.length - 1];
-      const venda = vendaValida(vendas.get(p.placa_norm) ?? null, primeiro.inclusao);
-      linha.nao.push({ placa: p, no_sistema: false, veiculo: null, venda });
+      const venda = vendaValida(vendaDaPlaca(vendas, p.placa_norm), primeiro.inclusao);
+      linha.nao.push({ placa: p, no_sistema: false, veiculo: null, outro_formato: false, venda });
     }
   }
   return ORDEM_SITUACAO_QUADRO.flatMap((s) => {
     const l = linhas.get(s);
     return l ? [l] : [];
   });
+}
+
+// ─── Veículos Disponíveis: painel do portal e "está no sistema?" (17/12/2026) ─────────────
+
+/**
+ * Placas do estoque que diferem da placa dada em EXATAMENTE 1 caractere, na mesma posição
+ * (provável erro de digitação no portal). Só placas de 7 caracteres. A mesma placa no outro
+ * formato (antigo ↔ Mercosul, ex.: QKF8670 × QKF8G70) NÃO é "parecida": é a mesma (`pelaPlaca`).
+ */
+export function placasParecidas(placaNorm: string, estoquePorPlaca: ReadonlyMap<string, VeiculoEstoqueAA>): VeiculoEstoqueAA[] {
+  if (placaNorm.length !== 7) return [];
+  const outra = placaOutroFormato(placaNorm);
+  const out: VeiculoEstoqueAA[] = [];
+  for (const [p, v] of estoquePorPlaca) {
+    if (p.length !== 7 || p === placaNorm || p === outra) continue;
+    let dif = 0;
+    for (let i = 0; i < 7 && dif < 2; i++) if (p[i] !== placaNorm[i]) dif++;
+    if (dif === 1) out.push(v);
+  }
+  return out.sort((a, b) => a.placa_norm.localeCompare(b.placa_norm));
+}
+
+export type ItemDisponivelAA = {
+  disponivel: VeiculoDisponivelAA;
+  /** A placa está em `veiculos_atual` (qualquer Loja, qualquer Pátio, inclusive Preparação). */
+  no_sistema: boolean;
+  veiculo: VeiculoEstoqueAA | null;
+  /** Achado no estoque pela mesma placa no outro formato (antigo ↔ Mercosul). */
+  outro_formato: boolean;
+  /**
+   * Só para quem NÃO está no sistema: venda no NBS a partir da Data Cadastro do veículo no portal
+   * (mesma regra `vendaValida`). `null` = não encontrada.
+   */
+  venda: VendaNbsAA | null;
+  /** Só para quem NÃO está no sistema e não tem venda: placas do estoque a 1 caractere desta. */
+  parecidas: VeiculoEstoqueAA[];
+};
+
+export type LinhaDisponivelAA = { status: StatusDisponivelAA; sim: ItemDisponivelAA[]; nao: ItemDisponivelAA[] };
+
+export type VisaoDisponiveisAA = {
+  /** "Anúncios" do painel do portal: placas cujo anúncio mais recente está Em oferta. `null` sem Listagem/Resultados. */
+  anuncios: number | null;
+  /** "Veículos Disponíveis" do painel: linhas do arquivo (sem o rodapé). */
+  disponiveis: number;
+  /** Rodapé "Total de veículos: N" do arquivo, para conferir a contagem. */
+  total_rodape: number | null;
+  /** Total da loja no portal = Anúncios + Disponíveis. `null` sem os anúncios. */
+  total_portal: number | null;
+  ativos: number;
+  pendentes: number;
+  /** Ativo primeiro, depois Pendente; "desconhecido" só se aparecer. Todas as linhas do arquivo. */
+  linhas: LinhaDisponivelAA[];
+  /**
+   * As mesmas linhas para o quadro "está no sistema?", sem as placas cujo anúncio mais recente
+   * está Em oferta (essas contam na linha Em oferta): cada placa conta uma vez só no quadro.
+   */
+  linhasQuadro: LinhaDisponivelAA[];
+  /** Vendido no NBS e ainda cadastrado no portal → excluir (vermelho). */
+  vendidosCadastrados: ItemDisponivelAA[];
+  /** Não está no sistema, sem venda, e há placa a 1 caractere no estoque (amarelo). */
+  placasParecidas: ItemDisponivelAA[];
+  /** Placas que estão nos Disponíveis E nos anúncios do arquivo (esperado: nenhuma Em oferta). */
+  tambemNosAnuncios: string[];
+};
+
+export function cruzarDisponiveis(
+  disponiveis: ReadonlyArray<VeiculoDisponivelAA>,
+  estoquePorPlaca: ReadonlyMap<string, VeiculoEstoqueAA>,
+  vendas: ReadonlyMap<string, VendaNbsAA>,
+): LinhaDisponivelAA[] {
+  const linhas = new Map<StatusDisponivelAA, LinhaDisponivelAA>(
+    (["ativo", "pendente"] as const).map((s) => [s, { status: s, sim: [], nao: [] }]),
+  );
+  for (const d of disponiveis) {
+    let linha = linhas.get(d.status);
+    if (!linha) {
+      linha = { status: d.status, sim: [], nao: [] };
+      linhas.set(d.status, linha);
+    }
+    const veiculo = pelaPlaca(estoquePorPlaca, d.placa_norm);
+    if (veiculo) {
+      linha.sim.push({ disponivel: d, no_sistema: true, veiculo, outro_formato: veiculo.placa_norm !== d.placa_norm, venda: null, parecidas: [] });
+    } else {
+      const venda = d.placa_norm === "" ? null : vendaValida(vendaDaPlaca(vendas, d.placa_norm), d.data_cadastro);
+      const parecidas = venda ? [] : placasParecidas(d.placa_norm, estoquePorPlaca);
+      linha.nao.push({ disponivel: d, no_sistema: false, veiculo: null, outro_formato: false, venda, parecidas });
+    }
+  }
+  return (["ativo", "pendente", "desconhecido"] as const).flatMap((s) => {
+    const l = linhas.get(s);
+    return l ? [l] : [];
+  });
+}
+
+export function montarVisaoDisponiveis(
+  disponiveis: { veiculos: ReadonlyArray<VeiculoDisponivelAA>; total_rodape: number | null },
+  placas: ReadonlyArray<PlacaAA> | null,
+  estoquePorPlaca: ReadonlyMap<string, VeiculoEstoqueAA>,
+  vendas: ReadonlyMap<string, VendaNbsAA>,
+): VisaoDisponiveisAA {
+  const linhas = cruzarDisponiveis(disponiveis.veiculos, estoquePorPlaca, vendas);
+  const nao = linhas.flatMap((l) => l.nao);
+  const anuncios = placas ? placas.filter((p) => p.atual.situacao === "em_oferta").length : null;
+  const placasAnunciadas = new Set((placas ?? []).map((p) => p.placa_norm));
+  const emOferta = new Set((placas ?? []).filter((p) => p.atual.situacao === "em_oferta").map((p) => p.placa_norm));
+  const foraDaOferta = (i: ItemDisponivelAA) => !temPlaca(emOferta, i.disponivel.placa_norm);
+  return {
+    anuncios,
+    disponiveis: disponiveis.veiculos.length,
+    total_rodape: disponiveis.total_rodape,
+    total_portal: anuncios === null ? null : anuncios + disponiveis.veiculos.length,
+    ativos: disponiveis.veiculos.filter((v) => v.status === "ativo").length,
+    pendentes: disponiveis.veiculos.filter((v) => v.status === "pendente").length,
+    linhas,
+    linhasQuadro: linhas.map((l) => ({ ...l, sim: l.sim.filter(foraDaOferta), nao: l.nao.filter(foraDaOferta) })),
+    vendidosCadastrados: nao.filter((i) => i.venda !== null),
+    placasParecidas: nao.filter((i) => i.venda === null && i.parecidas.length > 0),
+    tambemNosAnuncios: [
+      ...new Set(disponiveis.veiculos.map((d) => d.placa_norm).filter((p) => temPlaca(placasAnunciadas, p))),
+    ].sort(),
+  };
 }
 
 // ─── Visão completa (o que a tela usa) ───────────────────────────────────────
@@ -543,6 +719,8 @@ export type VisaoAA = {
   anunciantesSemMapa: string[];
   /** Visão geral por placa: Situação no AA × está no sistema (qualquer Loja/Pátio). */
   presenca: LinhaPresencaAA[];
+  /** Painel do portal + "Disponível (sem anúncio)". `null` sem o arquivo de Veículos Disponíveis. */
+  disponiveis: VisaoDisponiveisAA | null;
 };
 
 export function montarVisaoAA(
@@ -556,6 +734,11 @@ export function montarVisaoAA(
   },
   params: ParametrosAA = PARAMETROS_AA,
   mapa: readonly AnuncianteMapeado[] = ANUNCIANTES_AUTO_AVALIAR,
+  /**
+   * Veículos Disponíveis do portal. `temAnuncios = false` quando só esse arquivo veio: o painel
+   * mostra "—" em Anúncios e os grupos que dependem dos anúncios ficam vazios.
+   */
+  disponiveis: { veiculos: ReadonlyArray<VeiculoDisponivelAA>; total_rodape: number | null; temAnuncios: boolean } | null = null,
 ): VisaoAA {
   const placas = agruparPorPlaca(anuncios);
   const porPlaca = new Map(placas.map((p) => [p.placa_norm, p]));
@@ -565,7 +748,11 @@ export function montarVisaoAA(
     ? { fora: [], carencia: [] }
     : cruzarForaDeOferta(placas, agora, nbs.estoquePorPlaca, nbs.vendas, params, mapa);
   const vendidosAA = cruzarVendidosNoAA(placas, agora, nbs.vendas, params);
-  const naoAnunciadosLista = soEmOferta ? [] : naoAnunciados(nbs.estoque, new Set(porPlaca.keys()), agora);
+  const disponiveisPorPlaca = new Map<string, VeiculoDisponivelAA>();
+  for (const d of disponiveis?.veiculos ?? []) if (d.placa_norm !== "" && !disponiveisPorPlaca.has(d.placa_norm)) disponiveisPorPlaca.set(d.placa_norm, d);
+  const naoAnunciadosLista = soEmOferta
+    ? []
+    : naoAnunciados(nbs.estoque, new Set(porPlaca.keys()), agora, COD_EMPRESA_AEROPORTO, disponiveisPorPlaca);
   const anunciantesSemMapa = [...new Set(placas.map((p) => p.atual.anunciante))].filter(
     (a) => a !== "" && mapeamentoDoAnunciante(a, mapa) === null,
   );
@@ -580,6 +767,17 @@ export function montarVisaoAA(
     vendidosAA,
     naoAnunciados: naoAnunciadosLista,
     anunciantesSemMapa,
-    presenca: quadroPresencaNoSistema(placas, nbs.estoquePorPlaca, nbs.vendas),
+    // Com Disponíveis, a placa que está neles e não está Em oferta conta só em "Disponível (sem
+    // anúncio)": cada placa uma vez só no quadro. Sem o arquivo, o quadro é o de sempre.
+    presenca: quadroPresencaNoSistema(
+      disponiveis
+        ? placas.filter((p) => p.atual.situacao === "em_oferta" || pelaPlaca(disponiveisPorPlaca, p.placa_norm) === null)
+        : placas,
+      nbs.estoquePorPlaca,
+      nbs.vendas,
+    ),
+    disponiveis: disponiveis
+      ? montarVisaoDisponiveis(disponiveis, disponiveis.temAnuncios ? placas : null, nbs.estoquePorPlaca, nbs.vendas)
+      : null,
   };
 }

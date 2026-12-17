@@ -1,8 +1,12 @@
 /**
- * Parser PURO das duas exportações novas do Auto Avaliar — Story 2.3a (CA5–CA10).
+ * Parser PURO das exportações novas do Auto Avaliar — Story 2.3a (CA5–CA10).
  *
  *  - "Listagem de Anúncios" (16 colunas): situação, datas e preços de cada Anúncio.
  *  - "Resultados Gerenciais" (31 colunas): veículo, ofertas e visualizações de cada Anúncio.
+ *  - "Veículos Disponíveis" (Dashboard do portal, 26 colunas): veículos cadastrados SEM anúncio
+ *    ativo — o número "Veículos Disponíveis" do painel. Não se junta aos anúncios: é uma lista à
+ *    parte (`juntarDisponiveis`). "Link Laudo" (URL assinada) e "Usuário Inclusão" são
+ *    descartados na leitura, e a última linha ("Total de veículos: N") é rodapé.
  *
  * As duas são juntadas pelo número do anúncio (`Anúncio` = `ID da Avaliação`). Diferente do
  * `.xls` antigo (HTML disfarçado, `auto-avaliar-ofertas-xls.ts`, intocado), estas são `.xlsx` de
@@ -21,7 +25,14 @@
 
 import * as XLSX from "xlsx";
 import { normalizarPlaca } from "@/lib/utils/placa";
-import type { AnuncioLido, MetaFonteAA, SituacaoAA, TipoArquivoAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import type {
+  AnuncioLido,
+  MetaFonteAA,
+  SituacaoAA,
+  StatusDisponivelAA,
+  TipoArquivoAA,
+  VeiculoDisponivelAA,
+} from "@/lib/auto-avaliar/anuncios/tipos";
 
 // ─── Erros ───────────────────────────────────────────────────────────────────
 
@@ -45,9 +56,9 @@ export type ErroAnuncios = {
 const ROTULO_ERRO: Record<ErroAnunciosCodigo, string> = {
   ARQUIVO_ILEGIVEL: "Não consegui ler o arquivo \"{arquivo}\". Ele é a exportação .xlsx do Auto Avaliar?",
   ARQUIVO_DESCONHECIDO:
-    "Não reconheci o arquivo \"{arquivo}\". Suba a Listagem de Anúncios e os Resultados Gerenciais do Auto Avaliar (ou o .xls Veículos em Oferta).",
+    "Não reconheci o arquivo \"{arquivo}\". Suba a Listagem de Anúncios, os Resultados Gerenciais e/ou os Veículos Disponíveis do Auto Avaliar (ou o .xls Veículos em Oferta).",
   COLUNA_OBRIGATORIA_AUSENTE: "A coluna \"{coluna}\" não está no arquivo \"{arquivo}\". O Auto Avaliar mudou a exportação?",
-  ARQUIVO_SEM_LINHAS: "O arquivo \"{arquivo}\" não tem nenhum anúncio.",
+  ARQUIVO_SEM_LINHAS: "O arquivo \"{arquivo}\" não tem nenhuma linha.",
   ARQUIVO_GRANDE_DEMAIS: "O arquivo \"{arquivo}\" tem {n} linhas — acima do limite de {max}. Filtre um período menor no portal.",
 };
 
@@ -152,6 +163,52 @@ const MAPA_RESULTADOS: Record<string, ColResultados> = {
   "qtde lojas visual": "lojas_visualizaram",
 };
 
+type ColDisponiveis =
+  | "id_veiculo"
+  | "loja"
+  | "placa"
+  | "data_cadastro"
+  | "marca"
+  | "modelo"
+  | "versao"
+  | "ano"
+  | "km"
+  | "minimo"
+  | "compre_por"
+  | "status"
+  | "fipe"
+  | "web"
+  | "aav"
+  | "dias"
+  | "visualizacoes"
+  | "qtd_ofertas"
+  | "qtd_anuncios"
+  | "origem";
+
+/** Sem entrada para "Link Laudo" (URL assinada) nem "Usuário Inclusão": nunca são lidas. */
+const MAPA_DISPONIVEIS: Record<string, ColDisponiveis> = {
+  "id veiculo": "id_veiculo",
+  "loja": "loja",
+  "placa": "placa",
+  "data cadastro": "data_cadastro",
+  "marca": "marca",
+  "modelo": "modelo",
+  "versao": "versao",
+  "ano": "ano",
+  "km": "km",
+  "valor compra minimo": "minimo",
+  "valor compre por": "compre_por",
+  "status": "status",
+  "valor fipe": "fipe",
+  "media web": "web",
+  "media aav": "aav",
+  "dias estoque": "dias",
+  "quantidade visualizacao": "visualizacoes",
+  "quantidade de ofertas": "qtd_ofertas",
+  "quantidade de anuncios": "qtd_anuncios",
+  "origem": "origem",
+};
+
 /** Obrigatórias, com o nome como aparece no portal (para a mensagem da CA6). */
 const OBRIGATORIAS_LISTAGEM: ReadonlyArray<[string, ColListagem]> = [
   ["Anúncio", "numero"],
@@ -175,6 +232,14 @@ const OBRIGATORIAS_RESULTADOS: ReadonlyArray<[string, ColResultados]> = [
   ["Valor Maior Oferta", "maior_oferta"],
   ["Qtde Total Visual.", "visualizacoes"],
   ["Qtde Lojas Visual.", "lojas_visualizaram"],
+];
+
+const OBRIGATORIAS_DISPONIVEIS: ReadonlyArray<[string, ColDisponiveis]> = [
+  ["ID Veículo", "id_veiculo"],
+  ["Loja", "loja"],
+  ["Placa", "placa"],
+  ["Data Cadastro", "data_cadastro"],
+  ["Status", "status"],
 ];
 
 const ACENTOS = /[̀-ͯ]/g;
@@ -285,10 +350,14 @@ function lerPlanilha(bytes: Uint8Array): Planilha | null {
   return { cabecalho: (matriz[0] ?? []).map((c) => normalizarRotuloAA(texto(c))), linhas: matriz.slice(1) };
 }
 
+/** Tipo de um arquivo lido: os dois de anúncios + a lista de Veículos Disponíveis. */
+export type TipoArquivoLidoAA = TipoArquivoAA | "disponiveis";
+
 /** Identifica pelo CABEÇALHO (CA6). */
-function tipoDoCabecalho(cab: ReadonlyArray<string>): TipoArquivoAA | null {
+function tipoDoCabecalho(cab: ReadonlyArray<string>): TipoArquivoLidoAA | null {
   const s = new Set(cab);
   if (s.has("id da avaliacao")) return "resultados";
+  if (s.has("id veiculo") && s.has("data cadastro")) return "disponiveis";
   if (s.has("anuncio") && s.has("anunciante")) return "listagem";
   return null;
 }
@@ -307,7 +376,7 @@ function indices<K extends string>(cab: ReadonlyArray<string>, mapa: Record<stri
 export type ArquivoAA = { nome: string; bytes: Uint8Array | ArrayBuffer };
 
 /** O que o dropzone precisa saber antes de escolher o caminho (CA6, CA11, E12). */
-export type IdentificacaoArquivo = "listagem" | "resultados" | "xls_antigo" | "desconhecido";
+export type IdentificacaoArquivo = "listagem" | "resultados" | "disponiveis" | "xls_antigo" | "desconhecido";
 
 /**
  * Identifica o arquivo pelo conteúdo: `.xlsx` de verdade (zip) pelo cabeçalho; o resto é
@@ -447,6 +516,67 @@ function lerResultados(arquivo: string, p: Planilha): Lido<ParteResultados> {
   return { ok: true, itens, avisos };
 }
 
+const STATUS_DISPONIVEL: Record<string, StatusDisponivelAA> = { ativo: "ativo", pendente: "pendente" };
+
+const RODAPE_TOTAL = /total de ve[ií]culos:?\s*(\d+)/i;
+
+type LidoDisponiveis = { ok: true; itens: VeiculoDisponivelAA[]; avisos: string[]; total_rodape: number | null } | { ok: false; erro: ErroAnuncios };
+
+function lerDisponiveis(arquivo: string, p: Planilha): LidoDisponiveis {
+  const idx = indices(p.cabecalho, MAPA_DISPONIVEIS);
+  const erro = validar(arquivo, p, OBRIGATORIAS_DISPONIVEIS, idx);
+  if (erro) return { ok: false, erro };
+  const c = (row: unknown[], k: ColDisponiveis): unknown => (idx[k] === undefined ? null : row[idx[k] as number]);
+  const itens: VeiculoDisponivelAA[] = [];
+  const avisos: string[] = [];
+  let total_rodape: number | null = null;
+  for (const row of p.linhas) {
+    if (row.every((v) => texto(v) === "")) continue;
+    const placa_raw = texto(c(row, "placa"));
+    const id_veiculo = inteiro(c(row, "id_veiculo"));
+    // Rodapé do portal: "Totais" | "Total de veículos: 102", sem placa nem ID.
+    if (placa_raw === "" && id_veiculo === null) {
+      for (const v of row) {
+        const m = RODAPE_TOTAL.exec(texto(v));
+        if (m) total_rodape = Number(m[1]);
+      }
+      continue;
+    }
+    if (placa_raw === "") avisos.push("Veículo(s) Disponível(is) sem placa, fora do cruzamento com o sistema.");
+    const status_texto = texto(c(row, "status"));
+    itens.push({
+      id_veiculo,
+      loja: anuncianteSemSufixo(texto(c(row, "loja"))),
+      placa_raw,
+      placa_norm: normalizarPlaca(placa_raw),
+      marca: textoOuNull(c(row, "marca")),
+      modelo: textoOuNull(c(row, "modelo")),
+      versao: textoOuNull(c(row, "versao")),
+      ano: inteiro(c(row, "ano")),
+      km: inteiro(c(row, "km")),
+      data_cadastro: dataHoraSaoPaulo(texto(c(row, "data_cadastro"))),
+      status: STATUS_DISPONIVEL[normalizarRotuloAA(status_texto)] ?? "desconhecido",
+      status_texto,
+      minimo: valorZeroAusente(c(row, "minimo")),
+      compre_por: valorZeroAusente(c(row, "compre_por")),
+      fipe: valorZeroAusente(c(row, "fipe")),
+      web: valorZeroAusente(c(row, "web")),
+      aav: valorZeroAusente(c(row, "aav")),
+      dias_no_auto_avaliar: inteiro(c(row, "dias")),
+      visualizacoes: inteiro(c(row, "visualizacoes")),
+      qtd_ofertas: inteiro(c(row, "qtd_ofertas")),
+      qtd_anuncios: inteiro(c(row, "qtd_anuncios")),
+      origem: textoOuNull(c(row, "origem")),
+    });
+  }
+  const desconhecidos = new Set(itens.filter((v) => v.status === "desconhecido").map((v) => v.status_texto || "(vazio)"));
+  if (desconhecidos.size > 0) avisos.push(`Status desconhecido nos Veículos Disponíveis: ${[...desconhecidos].join(", ")}.`);
+  if (total_rodape !== null && total_rodape !== itens.length) {
+    avisos.push(`O rodapé dos Veículos Disponíveis diz ${total_rodape} veículos, mas li ${itens.length} linhas.`);
+  }
+  return { ok: true, itens, avisos: [...new Set(avisos)], total_rodape };
+}
+
 /** Carimbo em ms do nome (`Listagem de Anúncios 1797445835626.xlsx`) → ISO, se plausível. */
 export function carimboDoNome(nome: string): string | null {
   const m = /(\d{13})(?!\d)/.exec(nome);
@@ -467,11 +597,12 @@ export type AnunciosParseResult = AnunciosParseOk | AnunciosParseErro;
  */
 export type ParteArquivoAA =
   | { tipo: "listagem"; nome: string; itens: ParteListagem[]; avisos: string[] }
-  | { tipo: "resultados"; nome: string; itens: ParteResultados[]; avisos: string[] };
+  | { tipo: "resultados"; nome: string; itens: ParteResultados[]; avisos: string[] }
+  | { tipo: "disponiveis"; nome: string; itens: VeiculoDisponivelAA[]; avisos: string[]; total_rodape: number | null };
 
 export type LeituraArquivoAA = { ok: true; parte: ParteArquivoAA } | { ok: false; erro: ErroAnuncios };
 
-/** Lê UM arquivo (Listagem ou Resultados). Nunca lança. */
+/** Lê UM arquivo (Listagem, Resultados ou Veículos Disponíveis). Nunca lança. */
 export function lerArquivoAnuncios(arq: ArquivoAA): LeituraArquivoAA {
   const bytes = arq.bytes instanceof Uint8Array ? arq.bytes : new Uint8Array(arq.bytes);
   if (!ehZip(bytes)) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
@@ -479,6 +610,11 @@ export function lerArquivoAnuncios(arq: ArquivoAA): LeituraArquivoAA {
   if (!p) return { ok: false, erro: { codigo: "ARQUIVO_ILEGIVEL", arquivo: arq.nome } };
   const tipo = tipoDoCabecalho(p.cabecalho);
   if (tipo === null) return { ok: false, erro: { codigo: "ARQUIVO_DESCONHECIDO", arquivo: arq.nome } };
+  if (tipo === "disponiveis") {
+    const r = lerDisponiveis(arq.nome, p);
+    if (!r.ok) return { ok: false, erro: r.erro };
+    return { ok: true, parte: { tipo, nome: arq.nome, itens: r.itens, avisos: r.avisos, total_rodape: r.total_rodape } };
+  }
   if (tipo === "listagem") {
     const r = lerListagem(arq.nome, p);
     if (!r.ok) return { ok: false, erro: r.erro };
@@ -491,7 +627,7 @@ export function lerArquivoAnuncios(arq: ArquivoAA): LeituraArquivoAA {
 
 /**
  * Lê 1 ou 2 arquivos (Listagem e/ou Resultados, em qualquer ordem) e devolve um `AnuncioLido`
- * por número de anúncio. Nunca lança: falha vira `{ ok: false, erro }`.
+ * por número de anúncio. Veículos Disponíveis, se vierem, ficam de fora (ver `juntarDisponiveis`). Nunca lança: falha vira `{ ok: false, erro }`.
  *
  * Com só um dos dois, devolve o que der e marca `meta.falta` (CA10). Dois arquivos do mesmo
  * tipo → o segundo é ignorado e `meta.falta` diz qual faltou (E10).
@@ -508,7 +644,8 @@ export function parseAnunciosAutoAvaliar(arquivos: ReadonlyArray<ArquivoAA>): An
 
 /**
  * Junta as partes já lidas por número de anúncio. Repetir um tipo → vale a primeira parte
- * daquele tipo (aviso). A ordem das partes não muda os anúncios.
+ * daquele tipo (aviso). A ordem das partes não muda os anúncios. Partes de Veículos Disponíveis
+ * são ignoradas aqui (não são anúncios).
  */
 export function juntarAnuncios(partes: ReadonlyArray<ParteArquivoAA>): AnunciosParseOk {
   let listagem: { nome: string; itens: ParteListagem[] } | null = null;
@@ -516,6 +653,7 @@ export function juntarAnuncios(partes: ReadonlyArray<ParteArquivoAA>): AnunciosP
   const avisos: string[] = [];
 
   for (const parte of partes) {
+    if (parte.tipo === "disponiveis") continue;
     if (parte.tipo === "listagem") {
       if (listagem) {
         avisos.push(`Duas Listagens de Anúncios enviadas; usei "${listagem.nome}".`);
@@ -619,4 +757,33 @@ export function juntarAnuncios(partes: ReadonlyArray<ParteArquivoAA>): AnunciosP
     avisos: [...new Set(avisos)],
   };
   return { ok: true, anuncios, meta };
+}
+
+// ─── Veículos Disponíveis ────────────────────────────────────────────────────
+
+export type DisponiveisLidos = {
+  nome: string;
+  /** Uma por linha do arquivo (sem o rodapé): é o número "Veículos Disponíveis" do portal. */
+  veiculos: VeiculoDisponivelAA[];
+  /** "Total de veículos: N" do rodapé, quando veio. */
+  total_rodape: number | null;
+  avisos: string[];
+};
+
+/** A parte de Veículos Disponíveis entre as partes lidas (a primeira; repetida gera aviso). `null` se não veio. */
+export function juntarDisponiveis(partes: ReadonlyArray<ParteArquivoAA>): DisponiveisLidos | null {
+  const lista = partes.filter((p): p is Extract<ParteArquivoAA, { tipo: "disponiveis" }> => p.tipo === "disponiveis");
+  if (lista.length === 0) return null;
+  const [p] = lista;
+  const avisos = [...p.avisos];
+  if (lista.length > 1) avisos.push(`Dois arquivos de Veículos Disponíveis enviados; usei "${p.nome}".`);
+  const vistas = new Set<string>();
+  const repetidas = new Set<string>();
+  for (const v of p.itens) {
+    if (v.placa_norm === "") continue;
+    if (vistas.has(v.placa_norm)) repetidas.add(v.placa_raw || v.placa_norm);
+    vistas.add(v.placa_norm);
+  }
+  if (repetidas.size > 0) avisos.push(`Placa repetida nos Veículos Disponíveis: ${[...repetidas].join(", ")}.`);
+  return { nome: p.nome, veiculos: p.itens, total_rodape: p.total_rodape, avisos };
 }

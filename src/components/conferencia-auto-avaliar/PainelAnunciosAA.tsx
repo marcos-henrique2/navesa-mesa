@@ -24,14 +24,21 @@ import {
   History,
   Hourglass,
   Info,
+  LayoutDashboard,
   ListChecks,
+  SpellCheck,
   Tag,
+  Trash2,
   X,
 } from "lucide-react";
-import type { AnuncioLido, MetaFonteAA, SituacaoAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import type { AnuncioLido, MetaFonteAA, StatusDisponivelAA, VeiculoDisponivelAA } from "@/lib/auto-avaliar/anuncios/tipos";
 import {
   ROTULO_SITUACAO_AA,
+  type ItemDisponivelAA,
+  type LinhaDisponivelAA,
   type LinhaPresencaAA,
+  type VeiculoEstoqueAA,
+  type VisaoDisponiveisAA,
   percentualDoMinimo,
   visualizacoesNaJanela,
   type ChaveAlertaAA,
@@ -43,6 +50,7 @@ import {
   type VisaoAA,
 } from "@/lib/conferencia-auto-avaliar/anuncios";
 import { ANUNCIANTES_AUTO_AVALIAR } from "@/lib/auto-avaliar/anunciantes";
+import type { ComposicaoAA } from "@/lib/conferencia-auto-avaliar/combinar-arquivos";
 import { Gaveta } from "@/components/ui/Gaveta";
 import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
@@ -130,12 +138,21 @@ export function SeloFonteExportacoes({
   meta,
   estoqueDe,
   anunciantesSemMapa,
+  composicao,
+  avisosDisponiveis = [],
 }: {
   meta: MetaFonteAA;
   estoqueDe: string | null;
   anunciantesSemMapa: string[];
+  /** Que arquivos vieram (`combinar-arquivos.ts`). Listagem + Disponíveis é o par do dia a dia, não "parcial". */
+  composicao: ComposicaoAA;
+  avisosDisponiveis?: string[];
 }) {
-  const parcial = meta.falta !== null;
+  const soDisponiveis = composicao === "so_disponiveis";
+  const listagemDisponiveis = composicao === "listagem_disponiveis";
+  const parcial = composicao === "parcial";
+  const comDisponiveis = soDisponiveis || listagemDisponiveis || avisosDisponiveis.length > 0;
+  const avisos = [...meta.avisos, ...avisosDisponiveis];
   const distantes =
     estoqueDe !== null && meta.gerado_em !== null && Math.abs(Date.parse(estoqueDe) - Date.parse(meta.gerado_em)) > UM_CICLO_MS;
   const aConfirmar = ANUNCIANTES_AUTO_AVALIAR.filter((a) => !a.confirmado);
@@ -145,23 +162,38 @@ export function SeloFonteExportacoes({
         role="status"
         className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-controle border border-line bg-[var(--bg-surface)] px-3.5 py-2.5 text-apoio"
       >
-        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO[parcial ? "amarelo" : "ok"])} aria-hidden="true" />
+        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO[parcial ? "amarelo" : listagemDisponiveis || soDisponiveis ? "neutro" : "ok"])} aria-hidden="true" />
         <CloudUpload className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-        {parcial ? (
+        {soDisponiveis ? (
+          <span className="font-bold text-[var(--text-strong)]">
+            Só os Veículos Disponíveis — suba a Listagem de Anúncios e os Resultados Gerenciais para ver os anúncios
+          </span>
+        ) : listagemDisponiveis ? (
+          <span className="font-bold text-[var(--text-strong)]">
+            Listagem de Anúncios + Veículos Disponíveis · {dataHoraCurta(meta.gerado_em)}
+          </span>
+        ) : parcial ? (
           <span className="font-bold text-[var(--text-strong)]">
             Conferência parcial — só {meta.falta === "resultados" ? "a Listagem de Anúncios" : "os Resultados Gerenciais"}
           </span>
         ) : (
           <span className="font-bold text-[var(--text-strong)]">
-            Última atualização: {dataHoraCurta(meta.gerado_em)} (manual — Listagem + Resultados)
+            Última atualização: {dataHoraCurta(meta.gerado_em)} (manual — Listagem + Resultados{comDisponiveis ? " + Disponíveis" : ""})
           </span>
         )}
         <span className="text-[var(--text-muted)]">só conferir, nada gravado</span>
         <span className="h-4 w-px bg-line2 max-sm:hidden" aria-hidden="true" />
         <span className="text-[var(--text-muted)]">
-          Estoque NBS de {dataHoraCurta(estoqueDe)} · Auto Avaliar de {dataHoraCurta(meta.gerado_em)}
+          Estoque NBS de {dataHoraCurta(estoqueDe)}
+          {soDisponiveis ? "" : ` · Auto Avaliar de ${dataHoraCurta(meta.gerado_em)}`}
         </span>
       </div>
+
+      {listagemDisponiveis && (
+        <p className="text-rotulo text-[var(--text-muted)]">
+          Visualizações, ofertas e maior oferta só aparecem com o Resultados Gerenciais (opcional).
+        </p>
+      )}
 
       {parcial && (
         <Faixa
@@ -193,9 +225,9 @@ export function SeloFonteExportacoes({
         </p>
       )}
 
-      {meta.avisos.length > 0 && (
+      {avisos.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-5 text-rotulo text-[var(--text-muted)]">
-          {meta.avisos.map((a) => (
+          {avisos.map((a) => (
             <li key={a}>{a}</li>
           ))}
         </ul>
@@ -326,7 +358,28 @@ export function AlertasAA({
 
 // ─── Visão geral por placa: está no sistema? ─────────────────────────────────
 
-export type CelulaPresenca = { situacao: SituacaoAA; noSistema: boolean };
+/** `linha` = a Situação do anúncio, ou `disp:<status>` para "Disponível (sem anúncio)". */
+export type CelulaPresenca = { linha: string; noSistema: boolean };
+
+const ROTULO_STATUS_DISPONIVEL: Record<StatusDisponivelAA, string> = {
+  ativo: "Ativo",
+  pendente: "Pendente",
+  desconhecido: "Status desconhecido",
+};
+
+function rotuloDisponivel(l: LinhaDisponivelAA): string {
+  if (l.status !== "desconhecido") return ROTULO_STATUS_DISPONIVEL[l.status];
+  const textos = [...new Set([...l.sim, ...l.nao].map((i) => i.disponivel.status_texto).filter(Boolean))];
+  return textos.length > 0 ? textos.join(" / ") : ROTULO_STATUS_DISPONIVEL.desconhecido;
+}
+
+function modeloDisponivel(d: VeiculoDisponivelAA): string {
+  return [d.marca, d.modelo, d.versao, d.ano].filter(Boolean).join(" ") || "—";
+}
+
+function subDisponivel(d: VeiculoDisponivelAA): string {
+  return `Disponível (sem anúncio) · ${d.status_texto || "—"} · cadastrado em ${formatarDataBR(d.data_cadastro)} · ${d.loja}`;
+}
 
 function rotuloSituacao(l: LinhaPresencaAA): string {
   if (l.situacao !== "desconhecida") return ROTULO_SITUACAO_AA[l.situacao];
@@ -369,21 +422,33 @@ function CelulaContagem({
 
 export function QuadroPresencaAA({
   linhas,
+  disponiveis = null,
   ativa,
   onSelecionar,
   onHistorico,
+  temHistorico = () => true,
 }: {
+  /** Linhas dos anúncios. Vazio quando só o arquivo de Disponíveis veio. */
   linhas: LinhaPresencaAA[];
+  /** Linhas "Disponível (sem anúncio)", Ativo × Pendente. `null` sem o arquivo. */
+  disponiveis?: LinhaDisponivelAA[] | null;
   ativa: CelulaPresenca | null;
   onSelecionar: (c: CelulaPresenca | null) => void;
   onHistorico: (placa: string) => void;
+  /** A placa tem anúncio no arquivo (só então o botão de histórico aparece). */
+  temHistorico?: (placa: string) => boolean;
 }) {
-  const totSim = linhas.reduce((s, l) => s + l.sim.length, 0);
-  const totNao = linhas.reduce((s, l) => s + l.nao.length, 0);
-  const linhaAtiva = ativa ? linhas.find((l) => l.situacao === ativa.situacao) ?? null : null;
+  const disp = disponiveis ?? [];
+  const totSim = linhas.reduce((s, l) => s + l.sim.length, 0) + disp.reduce((s, l) => s + l.sim.length, 0);
+  const totNao = linhas.reduce((s, l) => s + l.nao.length, 0) + disp.reduce((s, l) => s + l.nao.length, 0);
+  const linhaAtiva = ativa ? linhas.find((l) => l.situacao === ativa.linha) ?? null : null;
   const itens = linhaAtiva && ativa ? (ativa.noSistema ? linhaAtiva.sim : linhaAtiva.nao) : [];
+  const dispAtiva = ativa ? disp.find((l) => `disp:${l.status}` === ativa.linha) ?? null : null;
+  const itensDisp = dispAtiva && ativa ? (ativa.noSistema ? dispAtiva.sim : dispAtiva.nao) : [];
   const alternar = (c: CelulaPresenca) =>
-    onSelecionar(ativa && ativa.situacao === c.situacao && ativa.noSistema === c.noSistema ? null : c);
+    onSelecionar(ativa && ativa.linha === c.linha && ativa.noSistema === c.noSistema ? null : c);
+  const dispSim = disp.reduce((s, l) => s + l.sim.length, 0);
+  const dispNao = disp.reduce((s, l) => s + l.nao.length, 0);
 
   return (
     <section aria-labelledby="titulo-presenca-aa" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
@@ -392,7 +457,7 @@ export function QuadroPresencaAA({
           <ListChecks className="size-4" aria-hidden="true" /> Visão geral por placa — está no sistema?
         </h2>
         <span className="text-rotulo text-[var(--text-muted)]">
-          anúncio mais recente de cada placa × estoque do NBS (qualquer Loja e Pátio) · clique no número para ver as placas
+          {linhas.length > 0 ? "anúncio mais recente de cada placa" : "Veículos Disponíveis do portal"} × estoque do NBS (qualquer Loja e Pátio) · clique no número para ver as placas
         </span>
       </div>
 
@@ -417,8 +482,8 @@ export function QuadroPresencaAA({
                       n={l.sim.length}
                       tom="pos"
                       rotulo={`${rotulo}, no sistema`}
-                      ativa={ativa?.situacao === l.situacao && ativa.noSistema}
-                      onClick={() => alternar({ situacao: l.situacao, noSistema: true })}
+                      ativa={ativa?.linha === l.situacao && ativa.noSistema}
+                      onClick={() => alternar({ linha: l.situacao, noSistema: true })}
                     />
                   </td>
                   <td className="px-3 py-1.5 text-center">
@@ -426,8 +491,50 @@ export function QuadroPresencaAA({
                       n={l.nao.length}
                       tom="neg"
                       rotulo={`${rotulo}, não está no sistema`}
-                      ativa={ativa?.situacao === l.situacao && !ativa.noSistema}
-                      onClick={() => alternar({ situacao: l.situacao, noSistema: false })}
+                      ativa={ativa?.linha === l.situacao && !ativa.noSistema}
+                      onClick={() => alternar({ linha: l.situacao, noSistema: false })}
+                    />
+                  </td>
+                  <td className="py-1.5 pl-3 text-right font-bold tabular-nums text-[var(--text-body)]">
+                    {formatInt(l.sim.length + l.nao.length)}
+                  </td>
+                </tr>
+              );
+            })}
+            {disponiveis && (
+              <tr className="border-b border-line bg-surf2">
+                <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-[var(--text-strong)]">
+                  Disponível (sem anúncio)
+                </th>
+                <td className="px-3 py-1.5 text-center font-bold tabular-nums text-[var(--text-body)]">{formatInt(dispSim)}</td>
+                <td className="px-3 py-1.5 text-center font-bold tabular-nums text-[var(--text-body)]">{formatInt(dispNao)}</td>
+                <td className="py-1.5 pl-3 text-right font-bold tabular-nums text-[var(--text-body)]">{formatInt(dispSim + dispNao)}</td>
+              </tr>
+            )}
+            {disp.map((l) => {
+              const rotulo = `Disponível · ${rotuloDisponivel(l)}`;
+              const chave = `disp:${l.status}`;
+              return (
+                <tr key={chave} className="border-b border-line last:border-0">
+                  <th scope="row" className="py-1.5 pl-4 pr-3 text-left font-medium text-[var(--text-body)]">
+                    {rotuloDisponivel(l)}
+                  </th>
+                  <td className="px-3 py-1.5 text-center">
+                    <CelulaContagem
+                      n={l.sim.length}
+                      tom="pos"
+                      rotulo={`${rotulo}, no sistema`}
+                      ativa={ativa?.linha === chave && ativa.noSistema}
+                      onClick={() => alternar({ linha: chave, noSistema: true })}
+                    />
+                  </td>
+                  <td className="px-3 py-1.5 text-center">
+                    <CelulaContagem
+                      n={l.nao.length}
+                      tom="neg"
+                      rotulo={`${rotulo}, não está no sistema`}
+                      ativa={ativa?.linha === chave && !ativa.noSistema}
+                      onClick={() => alternar({ linha: chave, noSistema: false })}
                     />
                   </td>
                   <td className="py-1.5 pl-3 text-right font-bold tabular-nums text-[var(--text-body)]">
@@ -450,6 +557,8 @@ export function QuadroPresencaAA({
       <p className="mt-2 text-rotulo text-[var(--text-muted)]">
         Não está no sistema = a placa não aparece no estoque atual do NBS; se não está no sistema, saiu (vendido). Para cada uma,
         mostramos se há venda registrada no NBS.
+        {disponiveis &&
+          " Disponível (sem anúncio) = cadastrado no portal sem anúncio no ar (placa que também tem anúncio fora de oferta conta só aqui); venda no NBS conta a partir da Data Cadastro."}
       </p>
 
       {linhaAtiva && ativa && (
@@ -477,10 +586,7 @@ export function QuadroPresencaAA({
                 sub={`${ROTULO_SITUACAO_AA[i.placa.atual.situacao] === "Desconhecida" ? i.placa.atual.situacao_texto || "Desconhecida" : ROTULO_SITUACAO_AA[i.placa.atual.situacao]} · último anúncio ${dataHoraCurta(i.placa.atual.inclusao)} · ${i.placa.atual.anunciante}`}
               >
                 {i.veiculo ? (
-                  <StatusChip tom="ok">
-                    No sistema · Loja {i.veiculo.cod_empresa}
-                    {i.veiculo.patio ? ` · ${i.veiculo.patio}` : ""}
-                  </StatusChip>
+                  <ChipNoSistema veiculo={i.veiculo} outroFormato={i.outro_formato} />
                 ) : i.venda ? (
                   <StatusChip>
                     Venda no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"}
@@ -492,6 +598,171 @@ export function QuadroPresencaAA({
               </LinhaGrupo>
             ))}
           </div>
+        </div>
+      )}
+
+      {dispAtiva && ativa && (
+        <div className="mt-3 rounded-controle border border-line">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surf2 px-3 py-2 text-[12.5px]">
+            <b className="text-[var(--text-strong)]">
+              Disponível (sem anúncio) · {rotuloDisponivel(dispAtiva)} · {ativa.noSistema ? "no sistema" : "não está no sistema"}
+            </b>
+            <span className="text-[var(--text-muted)]">{formatInt(itensDisp.length)} placas</span>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => onSelecionar(null)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-strong)]"
+            >
+              <X className="size-3.5" aria-hidden="true" /> Fechar
+            </button>
+          </div>
+          <div className="px-3">
+            {itensDisp.map((i, k) => (
+              <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChipNoSistema({ veiculo, outroFormato }: { veiculo: VeiculoEstoqueAA; outroFormato: boolean }) {
+  return (
+    <>
+      <StatusChip tom="ok">
+        No sistema · Loja {veiculo.cod_empresa}
+        {veiculo.patio ? ` · ${veiculo.patio}` : ""}
+      </StatusChip>
+      {outroFormato && (
+        <StatusChip tom="info">Mesma placa no formato antigo/Mercosul: {veiculo.placa_raw || veiculo.placa_norm}</StatusChip>
+      )}
+    </>
+  );
+}
+
+/** Uma placa dos Disponíveis com o selo do cruzamento com o sistema. */
+function LinhaDisponivel({
+  item: i,
+  onHistorico,
+  temHistorico,
+}: {
+  item: ItemDisponivelAA;
+  onHistorico: (placa: string) => void;
+  temHistorico: (placa: string) => boolean;
+}) {
+  return (
+    <LinhaGrupo placa={i.disponivel.placa_raw || "—"} modelo={modeloDisponivel(i.disponivel)} sub={subDisponivel(i.disponivel)}>
+      {i.veiculo ? (
+        <ChipNoSistema veiculo={i.veiculo} outroFormato={i.outro_formato} />
+      ) : i.venda ? (
+        <StatusChip tom="erro">
+          Vendido no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"} — excluir do portal
+        </StatusChip>
+      ) : i.parecidas.length > 0 ? (
+        <StatusChip tom="aviso">Placa parecida no estoque: {i.parecidas.map((v) => v.placa_raw || v.placa_norm).join(", ")}</StatusChip>
+      ) : (
+        <StatusChip tom="aviso">Não encontrado no sistema</StatusChip>
+      )}
+      {i.disponivel.placa_norm !== "" && temHistorico(i.disponivel.placa_norm) && (
+        <BotaoHistorico placa={i.disponivel.placa_norm} onAbrir={onHistorico} />
+      )}
+    </LinhaGrupo>
+  );
+}
+
+// ─── Painel do portal: Anúncios × Veículos Disponíveis (17/12/2026) ──────────
+
+function NumeroPainel({ rotulo, valor, apoio, destaque }: { rotulo: string; valor: number | null; apoio: string; destaque?: boolean }) {
+  return (
+    <div className={cn("rounded-controle border p-3", destaque ? "border-line2 bg-surf2" : "border-line bg-[var(--bg-surface)]")}>
+      <span className="block text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--text-muted)]">{rotulo}</span>
+      <b className="block text-[30px] font-extrabold leading-tight tabular-nums text-[var(--text-strong)]">
+        {valor === null ? "—" : formatInt(valor)}
+      </b>
+      <span className="text-[11.5px] text-[var(--text-muted)]">{apoio}</span>
+    </div>
+  );
+}
+
+export function PainelPortalAA({
+  d,
+  onHistorico,
+  temHistorico,
+}: {
+  d: VisaoDisponiveisAA;
+  onHistorico: (placa: string) => void;
+  temHistorico: (placa: string) => boolean;
+}) {
+  return (
+    <section aria-labelledby="titulo-painel-portal" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+      <div className="flex flex-wrap items-baseline gap-2.5">
+        <h2 id="titulo-painel-portal" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+          <LayoutDashboard className="size-4" aria-hidden="true" /> Painel do portal
+        </h2>
+        <span className="text-rotulo text-[var(--text-muted)]">os mesmos números do Dashboard do Auto Avaliar</span>
+      </div>
+      <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <NumeroPainel
+          rotulo="Anúncios"
+          valor={d.anuncios}
+          apoio={d.anuncios === null ? "suba a Listagem e os Resultados" : "placas Em oferta no anúncio mais recente"}
+        />
+        <NumeroPainel
+          rotulo="Veículos Disponíveis"
+          valor={d.disponiveis}
+          apoio={`cadastrados sem anúncio · ${formatInt(d.ativos)} Ativo · ${formatInt(d.pendentes)} Pendente`}
+        />
+        <NumeroPainel rotulo="Total no portal" valor={d.total_portal} apoio="Anúncios + Veículos Disponíveis" destaque />
+      </div>
+      {d.total_rodape !== null && d.total_rodape !== d.disponiveis && (
+        <p className="mt-2 text-rotulo text-warn">
+          O rodapé do arquivo diz {formatInt(d.total_rodape)} veículos; li {formatInt(d.disponiveis)} linhas.
+        </p>
+      )}
+      {d.tambemNosAnuncios.length > 0 && (
+        <p className="mt-2 text-rotulo text-[var(--text-muted)]">
+          {formatInt(d.tambemNosAnuncios.length)} placa(s) dos Disponíveis também têm anúncio no arquivo (fora de oferta):{" "}
+          {d.tambemNosAnuncios.join(", ")}.
+        </p>
+      )}
+
+      {(d.vendidosCadastrados.length > 0 || d.placasParecidas.length > 0) && (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {d.vendidosCadastrados.length > 0 && (
+            <div className="rounded-controle border border-[color-mix(in_srgb,var(--neg)_45%,transparent)]">
+              <h3 className="flex items-center gap-2 border-b border-line bg-negbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
+                <Trash2 className="size-4 text-neg" aria-hidden="true" /> Vendido no NBS e ainda cadastrado no portal — excluir
+                <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-neg">
+                  {formatInt(d.vendidosCadastrados.length)}
+                </span>
+              </h3>
+              <div className="px-3">
+                {d.vendidosCadastrados.map((i, k) => (
+                  <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
+                ))}
+              </div>
+            </div>
+          )}
+          {d.placasParecidas.length > 0 && (
+            <div className="rounded-controle border border-[color-mix(in_srgb,var(--warn)_45%,transparent)]">
+              <h3 className="flex items-center gap-2 border-b border-line bg-warnbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
+                <SpellCheck className="size-4 text-warn" aria-hidden="true" /> Placa parecida no estoque
+                <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-warn">
+                  {formatInt(d.placasParecidas.length)}
+                </span>
+              </h3>
+              <p className="px-3 pt-2 text-rotulo text-[var(--text-muted)]">
+                Não está no sistema e não tem venda, mas o estoque tem uma placa a 1 caractere desta — provável erro de digitação no portal.
+              </p>
+              <div className="px-3">
+                {d.placasParecidas.map((i, k) => (
+                  <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -672,9 +943,16 @@ function NaoAnunciados({ itens }: { itens: ItemNaoAnunciado[] }) {
           modelo={[n.veiculo.marca, n.veiculo.modelo, n.veiculo.ano_modelo].filter(Boolean).join(" ") || "—"}
           sub={n.dias_desde_entrada === null ? "data de entrada desconhecida" : `${n.dias_desde_entrada} dias desde a entrada no estoque`}
         >
-          <StatusChip tom="aviso">
-            <CameraOff aria-hidden="true" /> Sem foto? Confira antes de publicar.
-          </StatusChip>
+          {n.cadastrado_no_portal ? (
+            // Está nos Veículos Disponíveis: já cadastrado no portal, só sem anúncio no ar.
+            <StatusChip tom="info">
+              Cadastrado no Auto Avaliar sem anúncio · {n.cadastrado_no_portal.status_texto || "—"}
+            </StatusChip>
+          ) : (
+            <StatusChip tom="aviso">
+              <CameraOff aria-hidden="true" /> Sem foto? Confira antes de publicar.
+            </StatusChip>
+          )}
         </LinhaGrupo>
       ))}
     </div>
