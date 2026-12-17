@@ -462,6 +462,69 @@ export const ROTULO_SITUACAO_AA: Record<SituacaoAA, string> = {
   desconhecida: "Desconhecida",
 };
 
+// ─── Visão geral por placa: está no sistema ou não (pedido do Marcos, 17/12/2026) ───────────
+
+export type ItemPresencaAA = {
+  placa: PlacaAA;
+  /** A placa está em `veiculos_atual` (qualquer Loja, qualquer Pátio, inclusive Preparação). */
+  no_sistema: boolean;
+  veiculo: VeiculoEstoqueAA | null;
+  /**
+   * Só para quem NÃO está no sistema: venda no NBS a partir da inclusão do primeiro anúncio da
+   * placa na janela (mesma regra `vendaValida` do CA28). `null` = não encontrada.
+   */
+  venda: VendaNbsAA | null;
+};
+
+export type LinhaPresencaAA = { situacao: SituacaoAA; sim: ItemPresencaAA[]; nao: ItemPresencaAA[] };
+
+/** Ordem das linhas do quadro: as três que o Marcos usa primeiro, depois as outras que aparecerem. */
+const ORDEM_SITUACAO_QUADRO: readonly SituacaoAA[] = [
+  "em_oferta",
+  "suspenso",
+  "vendido",
+  "inativo",
+  "esperando_aprovacao",
+  "pendente",
+  "desconhecida",
+];
+
+/**
+ * Quadro Situação no Auto Avaliar (pelo anúncio mais recente da placa) × No sistema (Sim/Não).
+ * Uma placa conta uma vez só. Só aparecem as situações presentes no arquivo; Em oferta, Suspenso
+ * e Vendido aparecem sempre (zeradas se for o caso), para o quadro ter sempre a mesma forma.
+ * Não muda a classificação antiga nem os grupos de alerta: é só uma leitura a mais.
+ */
+export function quadroPresencaNoSistema(
+  placas: ReadonlyArray<PlacaAA>,
+  estoquePorPlaca: ReadonlyMap<string, VeiculoEstoqueAA>,
+  vendas: ReadonlyMap<string, VendaNbsAA>,
+): LinhaPresencaAA[] {
+  const linhas = new Map<SituacaoAA, LinhaPresencaAA>(
+    (["em_oferta", "suspenso", "vendido"] as const).map((s) => [s, { situacao: s, sim: [], nao: [] }]),
+  );
+  for (const p of placas) {
+    const s = p.atual.situacao;
+    let linha = linhas.get(s);
+    if (!linha) {
+      linha = { situacao: s, sim: [], nao: [] };
+      linhas.set(s, linha);
+    }
+    const veiculo = estoquePorPlaca.get(p.placa_norm) ?? null;
+    if (veiculo) {
+      linha.sim.push({ placa: p, no_sistema: true, veiculo, venda: null });
+    } else {
+      const primeiro = p.anuncios[p.anuncios.length - 1];
+      const venda = vendaValida(vendas.get(p.placa_norm) ?? null, primeiro.inclusao);
+      linha.nao.push({ placa: p, no_sistema: false, veiculo: null, venda });
+    }
+  }
+  return ORDEM_SITUACAO_QUADRO.flatMap((s) => {
+    const l = linhas.get(s);
+    return l ? [l] : [];
+  });
+}
+
 // ─── Visão completa (o que a tela usa) ───────────────────────────────────────
 
 export type VisaoAA = {
@@ -478,6 +541,8 @@ export type VisaoAA = {
   naoAnunciados: ItemNaoAnunciado[];
   /** Anunciantes do arquivo sem Loja no mapa (CA30) — aviso visível. */
   anunciantesSemMapa: string[];
+  /** Visão geral por placa: Situação no AA × está no sistema (qualquer Loja/Pátio). */
+  presenca: LinhaPresencaAA[];
 };
 
 export function montarVisaoAA(
@@ -515,5 +580,6 @@ export function montarVisaoAA(
     vendidosAA,
     naoAnunciados: naoAnunciadosLista,
     anunciantesSemMapa,
+    presenca: quadroPresencaNoSistema(placas, nbs.estoquePorPlaca, nbs.vendas),
   };
 }

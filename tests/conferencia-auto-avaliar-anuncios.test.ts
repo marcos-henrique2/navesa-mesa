@@ -29,6 +29,7 @@ import {
   exportacaoSoEmOferta,
   montarVisaoAA,
   naoAnunciados,
+  quadroPresencaNoSistema,
   saidaDaOferta,
   visualizacoesNaJanela,
   type PlacaAA,
@@ -553,5 +554,82 @@ describe("correções da QA", () => {
     assert.equal(montarVisaoAA(semSaidas.anuncios, semSaidas.meta, AGORA, nbs).semSaidas, true);
     const completa = lerCenario();
     assert.equal(montarVisaoAA(completa.anuncios, completa.meta, AGORA, nbs).semSaidas, false);
+  });
+});
+
+// ─── Visão geral por placa: está no sistema? (pedido de 17/12/2026) ──────────
+
+describe("quadro Situação no AA × No sistema", () => {
+  const placas = agruparPorPlaca([
+    // Em oferta, no estoque de outra Loja e em Preparação: conta como "no sistema" do mesmo jeito.
+    anuncio({ numero: 1, placa_norm: "AAA1A11", situacao: "em_oferta" }),
+    anuncio({ numero: 2, placa_norm: "BBB2B22", situacao: "em_oferta" }),
+    anuncio({ numero: 3, placa_norm: "CCC3C33", situacao: "em_oferta", inclusao: "2026-12-10T12:00:00.000Z" }),
+    // Republicada: o anúncio mais recente (Suspenso) define a linha; conta uma vez só.
+    anuncio({ numero: 4, placa_norm: "DDD4D44", situacao: "em_oferta", inclusao: "2026-12-10T12:00:00.000Z" }),
+    anuncio({ numero: 5, placa_norm: "DDD4D44", situacao: "suspenso", inclusao: "2026-12-15T12:00:00.000Z" }),
+    anuncio({ numero: 6, placa_norm: "EEE5E55", situacao: "suspenso", inclusao: "2026-12-05T12:00:00.000Z" }),
+    anuncio({ numero: 7, placa_norm: "FFF6F66", situacao: "vendido", inclusao: "2026-12-05T12:00:00.000Z" }),
+    anuncio({ numero: 8, placa_norm: "GGG7G77", situacao: "vendido", inclusao: "2026-12-05T12:00:00.000Z" }),
+    anuncio({ numero: 9, placa_norm: "HHH8H88", situacao: "inativo" }),
+  ]);
+  const estoque = new Map<string, VeiculoEstoqueAA>(
+    [
+      veiculo({ placa_norm: "AAA1A11" }),
+      veiculo({ placa_norm: "BBB2B22", cod_empresa: 9, patio: "OUTRA LOJA" }),
+      veiculo({ placa_norm: "DDD4D44", patio: "PREPARACAO" }),
+    ].map((v) => [v.placa_norm, v]),
+  );
+  const vendas = new Map<string, VendaNbsAA>([
+    ["CCC3C33", { data_venda: "2026-12-12" }],
+    // Venda ANTERIOR ao primeiro anúncio da janela: passagem antiga da placa, não vale.
+    ["EEE5E55", { data_venda: "2026-11-20" }],
+    ["FFF6F66", { data_venda: "2026-12-06" }],
+  ]);
+  const q = quadroPresencaNoSistema(placas, estoque, vendas);
+  const linha = (s: string) => {
+    const l = q.find((x) => x.situacao === s);
+    assert.ok(l, `linha ${s}`);
+    return l;
+  };
+  const nomes = (xs: { placa: PlacaAA }[]) => xs.map((x) => x.placa.placa_norm);
+
+  it("ordem fixa Em oferta, Suspenso, Vendido e depois as outras que aparecerem", () => {
+    assert.deepEqual(q.map((l) => l.situacao), ["em_oferta", "suspenso", "vendido", "inativo"]);
+  });
+
+  it("presença por placa em qualquer Loja/Pátio; cada placa uma vez, pelo anúncio mais recente", () => {
+    assert.deepEqual(nomes(linha("em_oferta").sim), ["AAA1A11", "BBB2B22"]);
+    assert.deepEqual(nomes(linha("em_oferta").nao), ["CCC3C33"]);
+    assert.deepEqual(nomes(linha("suspenso").sim), ["DDD4D44"]);
+    assert.deepEqual(nomes(linha("suspenso").nao), ["EEE5E55"]);
+    assert.deepEqual(nomes(linha("vendido").nao), ["FFF6F66", "GGG7G77"]);
+    assert.deepEqual(nomes(linha("inativo").nao), ["HHH8H88"]);
+    const total = q.reduce((s, l) => s + l.sim.length + l.nao.length, 0);
+    assert.equal(total, placas.length);
+  });
+
+  it("para quem não está no sistema: venda do NBS pela regra vendaValida", () => {
+    const venda = (s: string, p: string) => [...linha(s).nao].find((i) => i.placa.placa_norm === p)?.venda ?? null;
+    assert.deepEqual(venda("em_oferta", "CCC3C33"), { data_venda: "2026-12-12" });
+    assert.equal(venda("suspenso", "EEE5E55"), null);
+    assert.deepEqual(venda("vendido", "FFF6F66"), { data_venda: "2026-12-06" });
+    assert.equal(venda("vendido", "GGG7G77"), null);
+    assert.ok(linha("em_oferta").sim.every((i) => i.no_sistema && i.veiculo !== null && i.venda === null));
+  });
+
+  it("linhas Em oferta, Suspenso e Vendido aparecem zeradas quando o arquivo não tem a situação", () => {
+    const so = quadroPresencaNoSistema(agruparPorPlaca([anuncio({ numero: 1, placa_norm: "AAA1A11" })]), new Map(), new Map());
+    assert.deepEqual(so.map((l) => [l.situacao, l.sim.length, l.nao.length]), [
+      ["em_oferta", 0, 1],
+      ["suspenso", 0, 0],
+      ["vendido", 0, 0],
+    ]);
+  });
+
+  it("montarVisaoAA expõe o quadro", () => {
+    const r = lerCenario();
+    const v = montarVisaoAA(r.anuncios, r.meta, AGORA, { estoque: [], estoquePorPlaca: new Map(), vendas: new Map() });
+    assert.equal(v.presenca.reduce((s, l) => s + l.nao.length, 0), v.placas.length);
   });
 });

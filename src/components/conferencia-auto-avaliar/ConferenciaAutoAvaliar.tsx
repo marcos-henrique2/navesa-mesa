@@ -80,12 +80,14 @@ import {
   AvisoSoEmOferta,
   GavetaHistoricoAA,
   GruposAA,
+  QuadroPresencaAA,
   SeloFonteExportacoes,
   SeloFonteXls,
   SelosAlerta,
   SituacaoChip,
   dataHoraCurta,
   reais,
+  type CelulaPresenca,
   type ChaveChip,
 } from "@/components/conferencia-auto-avaliar/PainelAnunciosAA";
 
@@ -139,6 +141,7 @@ export function ConferenciaAutoAvaliar() {
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>(null);
   const [historico, setHistorico] = useState<string | null>(null);
+  const [celulaPresenca, setCelulaPresenca] = useState<CelulaPresenca | null>(null);
   /** Entradas do último arquivo lido — reaproveitadas no "Tentar de novo" da consulta. */
   const [entradas, setEntradas] = useState<EntradaConferencia[] | null>(null);
 
@@ -152,6 +155,7 @@ export function ConferenciaAutoAvaliar() {
     setEntradas(null);
     setBusca("");
     setHistorico(null);
+    setCelulaPresenca(null);
   }, []);
 
   const conferir = useCallback(async (lidas: EntradaConferencia[], f: Fonte) => {
@@ -186,6 +190,7 @@ export function ConferenciaAutoAvaliar() {
       setFiltro("todos");
       setEntradas(null);
       setHistorico(null);
+      setCelulaPresenca(null);
 
       let lidas: EntradaConferencia[];
       let nova: Fonte;
@@ -317,6 +322,10 @@ export function ConferenciaAutoAvaliar() {
             Não calculados: o .xls antigo não traz preço, visualizações nem quem saiu da oferta. Suba as duas exportações novas para ver os alertas.
           </p>
         </section>
+      )}
+
+      {mostrarResultado && resultado && exportacoes && visao && (
+        <QuadroPresencaAA linhas={visao.presenca} ativa={celulaPresenca} onSelecionar={setCelulaPresenca} onHistorico={setHistorico} />
       )}
 
       {mostrarResultado && resultado && exportacoes && visao && agora && (

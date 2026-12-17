@@ -24,11 +24,14 @@ import {
   History,
   Hourglass,
   Info,
+  ListChecks,
   Tag,
+  X,
 } from "lucide-react";
-import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import type { AnuncioLido, MetaFonteAA, SituacaoAA } from "@/lib/auto-avaliar/anuncios/tipos";
 import {
   ROTULO_SITUACAO_AA,
+  type LinhaPresencaAA,
   percentualDoMinimo,
   visualizacoesNaJanela,
   type ChaveAlertaAA,
@@ -317,6 +320,180 @@ export function AlertasAA({
           );
         })}
       </div>
+    </section>
+  );
+}
+
+// ─── Visão geral por placa: está no sistema? ─────────────────────────────────
+
+export type CelulaPresenca = { situacao: SituacaoAA; noSistema: boolean };
+
+function rotuloSituacao(l: LinhaPresencaAA): string {
+  if (l.situacao !== "desconhecida") return ROTULO_SITUACAO_AA[l.situacao];
+  const textos = [...new Set([...l.sim, ...l.nao].map((i) => i.placa.atual.situacao_texto).filter(Boolean))];
+  return textos.length > 0 ? textos.join(" / ") : ROTULO_SITUACAO_AA.desconhecida;
+}
+
+function CelulaContagem({
+  n,
+  tom,
+  ativa,
+  rotulo,
+  onClick,
+}: {
+  n: number;
+  tom: "pos" | "neg";
+  ativa: boolean;
+  rotulo: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={n === 0}
+      aria-pressed={ativa}
+      aria-label={`${rotulo}: ${n} placas`}
+      className={cn(
+        "inline-flex min-h-9 min-w-14 items-center justify-center rounded-lg border px-3 text-[15px] font-extrabold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc disabled:cursor-default disabled:border-transparent disabled:bg-transparent disabled:text-[var(--text-subtle)] max-sm:min-h-10",
+        tom === "pos"
+          ? "border-[color-mix(in_srgb,var(--pos)_35%,transparent)] bg-posbg text-pos hover:brightness-95"
+          : "border-[color-mix(in_srgb,var(--neg)_35%,transparent)] bg-negbg text-neg hover:brightness-95",
+        ativa && "outline-2 outline-offset-2 outline-acc",
+      )}
+    >
+      {formatInt(n)}
+    </button>
+  );
+}
+
+export function QuadroPresencaAA({
+  linhas,
+  ativa,
+  onSelecionar,
+  onHistorico,
+}: {
+  linhas: LinhaPresencaAA[];
+  ativa: CelulaPresenca | null;
+  onSelecionar: (c: CelulaPresenca | null) => void;
+  onHistorico: (placa: string) => void;
+}) {
+  const totSim = linhas.reduce((s, l) => s + l.sim.length, 0);
+  const totNao = linhas.reduce((s, l) => s + l.nao.length, 0);
+  const linhaAtiva = ativa ? linhas.find((l) => l.situacao === ativa.situacao) ?? null : null;
+  const itens = linhaAtiva && ativa ? (ativa.noSistema ? linhaAtiva.sim : linhaAtiva.nao) : [];
+  const alternar = (c: CelulaPresenca) =>
+    onSelecionar(ativa && ativa.situacao === c.situacao && ativa.noSistema === c.noSistema ? null : c);
+
+  return (
+    <section aria-labelledby="titulo-presenca-aa" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+      <div className="flex flex-wrap items-baseline gap-2.5">
+        <h2 id="titulo-presenca-aa" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+          <ListChecks className="size-4" aria-hidden="true" /> Visão geral por placa — está no sistema?
+        </h2>
+        <span className="text-rotulo text-[var(--text-muted)]">
+          anúncio mais recente de cada placa × estoque do NBS (qualquer Loja e Pátio) · clique no número para ver as placas
+        </span>
+      </div>
+
+      <div className="mt-2.5 overflow-x-auto">
+        <table className="w-full min-w-[420px] border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[11px] font-bold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+              <th scope="col" className="py-2 pr-3 font-bold">Situação no Auto Avaliar</th>
+              <th scope="col" className="px-3 py-2 text-center font-bold">No sistema</th>
+              <th scope="col" className="px-3 py-2 text-center font-bold">Não está no sistema</th>
+              <th scope="col" className="py-2 pl-3 text-right font-bold">Placas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {linhas.map((l) => {
+              const rotulo = rotuloSituacao(l);
+              return (
+                <tr key={l.situacao} className="border-b border-line last:border-0">
+                  <th scope="row" className="py-1.5 pr-3 text-left font-semibold text-[var(--text-strong)]">{rotulo}</th>
+                  <td className="px-3 py-1.5 text-center">
+                    <CelulaContagem
+                      n={l.sim.length}
+                      tom="pos"
+                      rotulo={`${rotulo}, no sistema`}
+                      ativa={ativa?.situacao === l.situacao && ativa.noSistema}
+                      onClick={() => alternar({ situacao: l.situacao, noSistema: true })}
+                    />
+                  </td>
+                  <td className="px-3 py-1.5 text-center">
+                    <CelulaContagem
+                      n={l.nao.length}
+                      tom="neg"
+                      rotulo={`${rotulo}, não está no sistema`}
+                      ativa={ativa?.situacao === l.situacao && !ativa.noSistema}
+                      onClick={() => alternar({ situacao: l.situacao, noSistema: false })}
+                    />
+                  </td>
+                  <td className="py-1.5 pl-3 text-right font-bold tabular-nums text-[var(--text-body)]">
+                    {formatInt(l.sim.length + l.nao.length)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-line2 font-extrabold tabular-nums text-[var(--text-strong)]">
+              <th scope="row" className="py-2 pr-3 text-left">Total</th>
+              <td className="px-3 py-2 text-center">{formatInt(totSim)}</td>
+              <td className="px-3 py-2 text-center">{formatInt(totNao)}</td>
+              <td className="py-2 pl-3 text-right">{formatInt(totSim + totNao)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="mt-2 text-rotulo text-[var(--text-muted)]">
+        Não está no sistema = a placa não aparece no estoque atual do NBS; se não está no sistema, saiu (vendido). Para cada uma,
+        mostramos se há venda registrada no NBS.
+      </p>
+
+      {linhaAtiva && ativa && (
+        <div className="mt-3 rounded-controle border border-line">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surf2 px-3 py-2 text-[12.5px]">
+            <b className="text-[var(--text-strong)]">
+              {rotuloSituacao(linhaAtiva)} · {ativa.noSistema ? "no sistema" : "não está no sistema"}
+            </b>
+            <span className="text-[var(--text-muted)]">{formatInt(itens.length)} placas</span>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => onSelecionar(null)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-strong)]"
+            >
+              <X className="size-3.5" aria-hidden="true" /> Fechar
+            </button>
+          </div>
+          <div className="px-3">
+            {itens.map((i) => (
+              <LinhaGrupo
+                key={i.placa.placa_norm}
+                placa={i.placa.placa_raw}
+                modelo={modeloDaPlaca(i.placa)}
+                sub={`${ROTULO_SITUACAO_AA[i.placa.atual.situacao] === "Desconhecida" ? i.placa.atual.situacao_texto || "Desconhecida" : ROTULO_SITUACAO_AA[i.placa.atual.situacao]} · último anúncio ${dataHoraCurta(i.placa.atual.inclusao)} · ${i.placa.atual.anunciante}`}
+              >
+                {i.veiculo ? (
+                  <StatusChip tom="ok">
+                    No sistema · Loja {i.veiculo.cod_empresa}
+                    {i.veiculo.patio ? ` · ${i.veiculo.patio}` : ""}
+                  </StatusChip>
+                ) : i.venda ? (
+                  <StatusChip>
+                    Venda no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"}
+                  </StatusChip>
+                ) : (
+                  <StatusChip tom="aviso">Não encontrado no sistema</StatusChip>
+                )}
+                <BotaoHistorico placa={i.placa.placa_norm} onAbrir={onHistorico} />
+              </LinhaGrupo>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
