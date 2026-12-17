@@ -143,6 +143,7 @@ export function SeloFonteExportacoes({
   anunciantesSemMapa,
   composicao,
   avisosDisponiveis = [],
+  mostrarMapeamento = true,
 }: {
   meta: MetaFonteAA;
   estoqueDe: string | null;
@@ -150,6 +151,8 @@ export function SeloFonteExportacoes({
   /** Que arquivos vieram (`combinar-arquivos.ts`). Listagem + Disponíveis é o par do dia a dia, não "parcial". */
   composicao: ComposicaoAA;
   avisosDisponiveis?: string[];
+  /** `false` = o aviso de mapeamento vai para "Ver mais detalhes" (`AvisoMapeamentoAA`). */
+  mostrarMapeamento?: boolean;
 }) {
   const soDisponiveis = composicao === "so_disponiveis";
   const listagemDisponiveis = composicao === "listagem_disponiveis";
@@ -158,7 +161,6 @@ export function SeloFonteExportacoes({
   const avisos = [...meta.avisos, ...avisosDisponiveis];
   const distantes =
     estoqueDe !== null && meta.gerado_em !== null && Math.abs(Date.parse(estoqueDe) - Date.parse(meta.gerado_em)) > UM_CICLO_MS;
-  const aConfirmar = ANUNCIANTES_AUTO_AVALIAR.filter((a) => !a.confirmado);
   return (
     <div className="space-y-3">
       <div
@@ -221,12 +223,7 @@ export function SeloFonteExportacoes({
         </Faixa>
       )}
 
-      {aConfirmar.length > 0 && (
-        <p className="text-rotulo text-[var(--text-muted)]">
-          Mapeamento Anunciante → Loja a confirmar:{" "}
-          {aConfirmar.map((a) => `${a.anunciante} → Loja ${a.cod_empresas.join("/")}`).join(" · ")}.
-        </p>
-      )}
+      {mostrarMapeamento && <AvisoMapeamentoAA />}
 
       {avisos.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-5 text-rotulo text-[var(--text-muted)]">
@@ -236,6 +233,18 @@ export function SeloFonteExportacoes({
         </ul>
       )}
     </div>
+  );
+}
+
+/** Anunciantes cujo mapeamento → Loja do NBS ainda não foi confirmado. */
+export function AvisoMapeamentoAA() {
+  const aConfirmar = ANUNCIANTES_AUTO_AVALIAR.filter((a) => !a.confirmado);
+  if (aConfirmar.length === 0) return null;
+  return (
+    <p className="text-rotulo text-[var(--text-muted)]">
+      Mapeamento Anunciante → Loja a confirmar:{" "}
+      {aConfirmar.map((a) => `${a.anunciante} → Loja ${a.cod_empresas.join("/")}`).join(" · ")}.
+    </p>
   );
 }
 
