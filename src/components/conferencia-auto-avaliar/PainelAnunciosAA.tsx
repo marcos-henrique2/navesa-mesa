@@ -37,6 +37,7 @@ import {
   type ItemDisponivelAA,
   type LinhaDisponivelAA,
   type LinhaPresencaAA,
+  type VeiculoEstoqueAA,
   type VisaoDisponiveisAA,
   percentualDoMinimo,
   visualizacoesNaJanela,
@@ -49,6 +50,7 @@ import {
   type VisaoAA,
 } from "@/lib/conferencia-auto-avaliar/anuncios";
 import { ANUNCIANTES_AUTO_AVALIAR } from "@/lib/auto-avaliar/anunciantes";
+import type { ComposicaoAA } from "@/lib/conferencia-auto-avaliar/combinar-arquivos";
 import { Gaveta } from "@/components/ui/Gaveta";
 import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
@@ -136,17 +138,21 @@ export function SeloFonteExportacoes({
   meta,
   estoqueDe,
   anunciantesSemMapa,
-  disponiveis = null,
+  composicao,
+  avisosDisponiveis = [],
 }: {
   meta: MetaFonteAA;
   estoqueDe: string | null;
   anunciantesSemMapa: string[];
-  /** Arquivo de Veículos Disponíveis, quando veio. `temAnuncios = false` = só ele veio. */
-  disponiveis?: { nome: string; avisos: string[]; temAnuncios: boolean } | null;
+  /** Que arquivos vieram (`combinar-arquivos.ts`). Listagem + Disponíveis é o par do dia a dia, não "parcial". */
+  composicao: ComposicaoAA;
+  avisosDisponiveis?: string[];
 }) {
-  const soDisponiveis = disponiveis !== null && !disponiveis.temAnuncios;
-  const parcial = meta.falta !== null && !soDisponiveis;
-  const avisos = [...meta.avisos, ...(disponiveis?.avisos ?? [])];
+  const soDisponiveis = composicao === "so_disponiveis";
+  const listagemDisponiveis = composicao === "listagem_disponiveis";
+  const parcial = composicao === "parcial";
+  const comDisponiveis = soDisponiveis || listagemDisponiveis || avisosDisponiveis.length > 0;
+  const avisos = [...meta.avisos, ...avisosDisponiveis];
   const distantes =
     estoqueDe !== null && meta.gerado_em !== null && Math.abs(Date.parse(estoqueDe) - Date.parse(meta.gerado_em)) > UM_CICLO_MS;
   const aConfirmar = ANUNCIANTES_AUTO_AVALIAR.filter((a) => !a.confirmado);
@@ -156,11 +162,15 @@ export function SeloFonteExportacoes({
         role="status"
         className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-controle border border-line bg-[var(--bg-surface)] px-3.5 py-2.5 text-apoio"
       >
-        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO[parcial ? "amarelo" : "ok"])} aria-hidden="true" />
+        <span className={cn("size-[9px] shrink-0 rounded-full", PONTO[parcial ? "amarelo" : listagemDisponiveis || soDisponiveis ? "neutro" : "ok"])} aria-hidden="true" />
         <CloudUpload className="size-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
         {soDisponiveis ? (
           <span className="font-bold text-[var(--text-strong)]">
             Só os Veículos Disponíveis — suba a Listagem de Anúncios e os Resultados Gerenciais para ver os anúncios
+          </span>
+        ) : listagemDisponiveis ? (
+          <span className="font-bold text-[var(--text-strong)]">
+            Listagem de Anúncios + Veículos Disponíveis · {dataHoraCurta(meta.gerado_em)}
           </span>
         ) : parcial ? (
           <span className="font-bold text-[var(--text-strong)]">
@@ -168,7 +178,7 @@ export function SeloFonteExportacoes({
           </span>
         ) : (
           <span className="font-bold text-[var(--text-strong)]">
-            Última atualização: {dataHoraCurta(meta.gerado_em)} (manual — Listagem + Resultados{disponiveis ? " + Disponíveis" : ""})
+            Última atualização: {dataHoraCurta(meta.gerado_em)} (manual — Listagem + Resultados{comDisponiveis ? " + Disponíveis" : ""})
           </span>
         )}
         <span className="text-[var(--text-muted)]">só conferir, nada gravado</span>
@@ -178,6 +188,12 @@ export function SeloFonteExportacoes({
           {soDisponiveis ? "" : ` · Auto Avaliar de ${dataHoraCurta(meta.gerado_em)}`}
         </span>
       </div>
+
+      {listagemDisponiveis && (
+        <p className="text-rotulo text-[var(--text-muted)]">
+          Visualizações, ofertas e maior oferta só aparecem com o Resultados Gerenciais (opcional).
+        </p>
+      )}
 
       {parcial && (
         <Faixa
@@ -411,7 +427,6 @@ export function QuadroPresencaAA({
   onSelecionar,
   onHistorico,
   temHistorico = () => true,
-  emComum = 0,
 }: {
   /** Linhas dos anúncios. Vazio quando só o arquivo de Disponíveis veio. */
   linhas: LinhaPresencaAA[];
@@ -422,8 +437,6 @@ export function QuadroPresencaAA({
   onHistorico: (placa: string) => void;
   /** A placa tem anúncio no arquivo (só então o botão de histórico aparece). */
   temHistorico?: (placa: string) => boolean;
-  /** Placas que estão nos anúncios E nos Disponíveis (contam nas duas partes do total). */
-  emComum?: number;
 }) {
   const disp = disponiveis ?? [];
   const totSim = linhas.reduce((s, l) => s + l.sim.length, 0) + disp.reduce((s, l) => s + l.sim.length, 0);
@@ -544,9 +557,8 @@ export function QuadroPresencaAA({
       <p className="mt-2 text-rotulo text-[var(--text-muted)]">
         Não está no sistema = a placa não aparece no estoque atual do NBS; se não está no sistema, saiu (vendido). Para cada uma,
         mostramos se há venda registrada no NBS.
-        {disponiveis && " Disponível (sem anúncio) = cadastrado no portal sem anúncio no ar; venda no NBS conta a partir da Data Cadastro."}
-        {emComum > 0 &&
-          ` ${formatInt(emComum)} placa(s) aparecem nas duas partes (anúncio fora de oferta e Disponível) e contam duas vezes no total.`}
+        {disponiveis &&
+          " Disponível (sem anúncio) = cadastrado no portal sem anúncio no ar (placa que também tem anúncio fora de oferta conta só aqui); venda no NBS conta a partir da Data Cadastro."}
       </p>
 
       {linhaAtiva && ativa && (
@@ -574,10 +586,7 @@ export function QuadroPresencaAA({
                 sub={`${ROTULO_SITUACAO_AA[i.placa.atual.situacao] === "Desconhecida" ? i.placa.atual.situacao_texto || "Desconhecida" : ROTULO_SITUACAO_AA[i.placa.atual.situacao]} · último anúncio ${dataHoraCurta(i.placa.atual.inclusao)} · ${i.placa.atual.anunciante}`}
               >
                 {i.veiculo ? (
-                  <StatusChip tom="ok">
-                    No sistema · Loja {i.veiculo.cod_empresa}
-                    {i.veiculo.patio ? ` · ${i.veiculo.patio}` : ""}
-                  </StatusChip>
+                  <ChipNoSistema veiculo={i.veiculo} outroFormato={i.outro_formato} />
                 ) : i.venda ? (
                   <StatusChip>
                     Venda no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"}
@@ -619,6 +628,20 @@ export function QuadroPresencaAA({
   );
 }
 
+function ChipNoSistema({ veiculo, outroFormato }: { veiculo: VeiculoEstoqueAA; outroFormato: boolean }) {
+  return (
+    <>
+      <StatusChip tom="ok">
+        No sistema · Loja {veiculo.cod_empresa}
+        {veiculo.patio ? ` · ${veiculo.patio}` : ""}
+      </StatusChip>
+      {outroFormato && (
+        <StatusChip tom="info">Mesma placa no formato antigo/Mercosul: {veiculo.placa_raw || veiculo.placa_norm}</StatusChip>
+      )}
+    </>
+  );
+}
+
 /** Uma placa dos Disponíveis com o selo do cruzamento com o sistema. */
 function LinhaDisponivel({
   item: i,
@@ -632,10 +655,7 @@ function LinhaDisponivel({
   return (
     <LinhaGrupo placa={i.disponivel.placa_raw || "—"} modelo={modeloDisponivel(i.disponivel)} sub={subDisponivel(i.disponivel)}>
       {i.veiculo ? (
-        <StatusChip tom="ok">
-          No sistema · Loja {i.veiculo.cod_empresa}
-          {i.veiculo.patio ? ` · ${i.veiculo.patio}` : ""}
-        </StatusChip>
+        <ChipNoSistema veiculo={i.veiculo} outroFormato={i.outro_formato} />
       ) : i.venda ? (
         <StatusChip tom="erro">
           Vendido no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"} — excluir do portal
@@ -675,7 +695,6 @@ export function PainelPortalAA({
   onHistorico: (placa: string) => void;
   temHistorico: (placa: string) => boolean;
 }) {
-  const conta = (s: StatusDisponivelAA) => d.linhas.filter((l) => l.status === s).reduce((n, l) => n + l.sim.length + l.nao.length, 0);
   return (
     <section aria-labelledby="titulo-painel-portal" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
       <div className="flex flex-wrap items-baseline gap-2.5">
@@ -693,7 +712,7 @@ export function PainelPortalAA({
         <NumeroPainel
           rotulo="Veículos Disponíveis"
           valor={d.disponiveis}
-          apoio={`cadastrados sem anúncio · ${formatInt(conta("ativo"))} Ativo · ${formatInt(conta("pendente"))} Pendente`}
+          apoio={`cadastrados sem anúncio · ${formatInt(d.ativos)} Ativo · ${formatInt(d.pendentes)} Pendente`}
         />
         <NumeroPainel rotulo="Total no portal" valor={d.total_portal} apoio="Anúncios + Veículos Disponíveis" destaque />
       </div>

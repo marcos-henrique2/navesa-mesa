@@ -20,6 +20,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
+import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
 import {
   AlertCircle,
   AlertTriangle,
@@ -43,14 +44,15 @@ import {
 import {
   identificarArquivoAA,
   mensagemErroAnuncios,
-  juntarAnuncios,
-  juntarDisponiveis,
   lerArquivoAnuncios,
   type ArquivoAA,
-  type DisponiveisLidos,
   type ParteArquivoAA,
 } from "@/lib/parsers/auto-avaliar-anuncios-xlsx";
-import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
+import {
+  combinarPartes,
+  montarFonteExportacoes,
+  type FonteExportacoesAA,
+} from "@/lib/conferencia-auto-avaliar/combinar-arquivos";
 import {
   entradasDoParse,
   ROTULO_STATUS_CONFERENCIA,
@@ -109,15 +111,7 @@ type Filtro = "todos" | StatusConferencia | `al:${ChaveAlertaAA}`;
 
 type FonteXls = { tipo: "xls"; nome: string };
 /** Guarda só o que já foi lido de cada arquivo (sem os bytes): é o que "adicionar o que falta" junta. */
-type FonteExportacoes = {
-  tipo: "exportacoes";
-  partes: ParteArquivoAA[];
-  anuncios: AnuncioLido[];
-  meta: MetaFonteAA;
-  /** Veio a Listagem e/ou os Resultados (sem eles, só o painel e o quadro dos Disponíveis). */
-  temAnuncios: boolean;
-  disponiveis: DisponiveisLidos | null;
-};
+type FonteExportacoes = { tipo: "exportacoes" } & FonteExportacoesAA;
 type Fonte = FonteXls | FonteExportacoes;
 
 type Visao = "completa" | "hoje";
@@ -238,11 +232,6 @@ export function ConferenciaAutoAvaliar() {
           lidas = entradasDoParse(parse);
           nova = { tipo: "xls", nome: arquivos[0].nome };
         } else {
-          // "Adicionar o que falta" (CA10): arquivo(s) de tipo que ainda não está na conferência
-          // (Listagem, Resultados ou Veículos Disponíveis) se somam a ela; repetir um tipo recomeça.
-          const jaTem = new Set<string>(anterior?.tipo === "exportacoes" ? anterior.partes.map((p) => p.tipo) : []);
-          const completa =
-            anterior?.tipo === "exportacoes" && new Set(tipos).size === tipos.length && tipos.every((t) => !jaTem.has(t));
           const novas: ParteArquivoAA[] = [];
           for (const arq of arquivos) {
             const r = lerArquivoAnuncios(arq);
@@ -254,17 +243,10 @@ export function ConferenciaAutoAvaliar() {
             }
             novas.push(r.parte);
           }
-          const partes = completa && anterior?.tipo === "exportacoes" ? [...anterior.partes, ...novas] : novas;
-          const parse = juntarAnuncios(partes);
-          lidas = entradasDosAnuncios(agruparPorPlaca(parse.anuncios));
-          nova = {
-            tipo: "exportacoes",
-            partes,
-            anuncios: parse.anuncios,
-            meta: parse.meta,
-            temAnuncios: partes.some((p) => p.tipo !== "disponiveis"),
-            disponiveis: juntarDisponiveis(partes),
-          };
+          // "Adicionar o que falta" (CA10): tipos que a conferência ainda não tem se somam a ela.
+          const f = montarFonteExportacoes(combinarPartes(anterior?.tipo === "exportacoes" ? anterior.partes : null, novas));
+          lidas = entradasDosAnuncios(agruparPorPlaca(f.anuncios));
+          nova = { tipo: "exportacoes", ...f };
           setOrdem({ col: "dias", dir: -1 });
         }
       } catch (err) {
@@ -317,11 +299,8 @@ export function ConferenciaAutoAvaliar() {
             meta={exportacoes.meta}
             estoqueDe={nbs?.estoqueDe ?? null}
             anunciantesSemMapa={visao.anunciantesSemMapa}
-            disponiveis={
-              exportacoes.disponiveis
-                ? { nome: exportacoes.disponiveis.nome, avisos: exportacoes.disponiveis.avisos, temAnuncios: exportacoes.temAnuncios }
-                : null
-            }
+            composicao={exportacoes.composicao}
+            avisosDisponiveis={exportacoes.disponiveis?.avisos ?? []}
           />
           {!soDisponiveis && visao.soEmOferta && <AvisoSoEmOferta />}
           {!soDisponiveis && visao.semSaidas && !visao.soEmOferta && <AvisoSemSaidas />}
@@ -367,12 +346,11 @@ export function ConferenciaAutoAvaliar() {
       {mostrarResultado && resultado && exportacoes && visao && (
         <QuadroPresencaAA
           linhas={soDisponiveis ? [] : visao.presenca}
-          disponiveis={visao.disponiveis?.linhas ?? null}
+          disponiveis={visao.disponiveis?.linhasQuadro ?? null}
           ativa={celulaPresenca}
           onSelecionar={setCelulaPresenca}
           onHistorico={setHistorico}
           temHistorico={temHistorico}
-          emComum={visao.disponiveis?.tambemNosAnuncios.length ?? 0}
         />
       )}
 
@@ -504,7 +482,7 @@ export function ConferenciaAutoAvaliar() {
                       {formatInt(visao?.placas.length ?? 0)} placas · período {dataHoraCurta(exportacoes.meta.periodo.de).slice(0, 5)} a{" "}
                       {dataHoraCurta(exportacoes.meta.periodo.ate).slice(0, 5)}
                       {exportacoes.disponiveis && <> · {formatInt(exportacoes.disponiveis.veiculos.length)} veículos disponíveis</>}
-                      {exportacoes.meta.falta && (
+                      {exportacoes.composicao === "parcial" && exportacoes.meta.falta && (
                         <span className="text-warn">
                           {" "}
                           · faltou: {exportacoes.meta.falta === "resultados" ? "Resultados Gerenciais" : "Listagem de Anúncios"} (solte só ele para completar)
