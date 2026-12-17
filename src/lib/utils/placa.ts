@@ -36,3 +36,15 @@ export function placaCasa(placaCarro: string | null | undefined, termoBusca: str
   if (termo === "") return true;
   return normalizarPlaca(placaCarro).includes(termo);
 }
+
+/**
+ * A mesma placa no outro formato: antigo `LLLDDDD` ↔ Mercosul `LLLDLDD`, em que o 5º caractere
+ * dígito d vira a letra 'A'+d (0→A … 9→J). Ex.: QKF8670 ↔ QKF8G70. Recebe placa NORMALIZADA;
+ * `null` quando não é placa de 7 caracteres convertível (Mercosul com 5ª letra depois de J não
+ * tem forma antiga).
+ */
+export function placaOutroFormato(norm: string): string | null {
+  if (/^[A-Z]{3}\d{4}$/.test(norm)) return norm.slice(0, 4) + String.fromCharCode(65 + Number(norm[4])) + norm.slice(5);
+  if (/^[A-Z]{3}\d[A-J]\d{2}$/.test(norm)) return norm.slice(0, 4) + String(norm.charCodeAt(4) - 65) + norm.slice(5);
+  return null;
+}

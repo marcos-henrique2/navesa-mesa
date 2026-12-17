@@ -7,7 +7,7 @@
  */
 
 import { chunk, getSupabase, selectAll } from "@/lib/data/supabase";
-import { normalizarPlaca } from "@/lib/utils/placa";
+import { normalizarPlaca, placaOutroFormato } from "@/lib/utils/placa";
 import type { VeiculoEstoqueAA, VendaNbsAA } from "@/lib/conferencia-auto-avaliar/anuncios";
 
 type VeiculoRow = {
@@ -34,14 +34,17 @@ export type DadosNbsAA = {
 };
 
 /**
- * Lote de placas por consulta de vendas (L4 da QA): 200 variantes ≈ 100 placas, bem abaixo do teto
+ * Lote de placas por consulta de vendas (L4 da QA): 200 variantes ≈ 50 placas (com/sem hífen × antigo/Mercosul), bem abaixo do teto
  * de 1.000 linhas por resposta do PostgREST mesmo com várias vendas por placa.
  */
 export const LOTE_VENDAS = 200;
 export const TETO_RESPOSTA = 1000;
 
-function variantes(norm: string): string[] {
-  return norm.length === 7 ? [norm, `${norm.slice(0, 3)}-${norm.slice(3)}`] : [norm];
+/** A placa com e sem hífen, nos dois formatos (antigo ↔ Mercosul): a venda pode estar gravada em qualquer um. */
+export function variantes(norm: string): string[] {
+  if (norm.length !== 7) return [norm];
+  const formas = [norm, placaOutroFormato(norm)].filter((p): p is string => p !== null);
+  return formas.flatMap((p) => [p, `${p.slice(0, 3)}-${p.slice(3)}`]);
 }
 
 /**
