@@ -10,7 +10,10 @@
  *  - as duas exportações novas `.xlsx` (Listagem de Anúncios + Resultados Gerenciais, Story
  *    2.3a), que alimentam o MESMO `classificarConferencia` com as placas Em oferta (CA8) e
  *    acrescentam colunas, alertas, "Fora de oferta", "No estoque e não anunciado" e o histórico
- *    de preço por placa — conforme o mockup aprovado pelo Marcos (16/12/2026).
+ *    de preço por placa — conforme o mockup aprovado pelo Marcos (16/12/2026);
+ *  - opcionalmente, a exportação "Veículos Disponíveis" do Dashboard do portal (17/12/2026): dá o
+ *    painel Anúncios × Veículos Disponíveis e a linha "Disponível (sem anúncio)" do quadro. Sem
+ *    ela, nada muda.
  *
  * Diferente de `/repasses/importar`: aqui nada é gravado e o arquivo cobre TODAS as lojas.
  */
@@ -41,8 +44,10 @@ import {
   identificarArquivoAA,
   mensagemErroAnuncios,
   juntarAnuncios,
+  juntarDisponiveis,
   lerArquivoAnuncios,
   type ArquivoAA,
+  type DisponiveisLidos,
   type ParteArquivoAA,
 } from "@/lib/parsers/auto-avaliar-anuncios-xlsx";
 import type { AnuncioLido, MetaFonteAA } from "@/lib/auto-avaliar/anuncios/tipos";
@@ -80,6 +85,7 @@ import {
   AvisoSoEmOferta,
   GavetaHistoricoAA,
   GruposAA,
+  PainelPortalAA,
   QuadroPresencaAA,
   SeloFonteExportacoes,
   SeloFonteXls,
@@ -103,7 +109,15 @@ type Filtro = "todos" | StatusConferencia | `al:${ChaveAlertaAA}`;
 
 type FonteXls = { tipo: "xls"; nome: string };
 /** Guarda só o que já foi lido de cada arquivo (sem os bytes): é o que "adicionar o que falta" junta. */
-type FonteExportacoes = { tipo: "exportacoes"; partes: ParteArquivoAA[]; anuncios: AnuncioLido[]; meta: MetaFonteAA };
+type FonteExportacoes = {
+  tipo: "exportacoes";
+  partes: ParteArquivoAA[];
+  anuncios: AnuncioLido[];
+  meta: MetaFonteAA;
+  /** Veio a Listagem e/ou os Resultados (sem eles, só o painel e o quadro dos Disponíveis). */
+  temAnuncios: boolean;
+  disponiveis: DisponiveisLidos | null;
+};
 type Fonte = FonteXls | FonteExportacoes;
 
 type Visao = "completa" | "hoje";
@@ -163,7 +177,9 @@ export function ConferenciaAutoAvaliar() {
     setError(null);
     try {
       if (f.tipo === "exportacoes") {
-        const placas = [...new Set(f.anuncios.map((a) => a.placa_norm).filter((p) => p !== ""))];
+        const placas = [
+          ...new Set([...f.anuncios.map((a) => a.placa_norm), ...(f.disponiveis?.veiculos ?? []).map((v) => v.placa_norm)].filter((p) => p !== "")),
+        ];
         const [conferido, dados] = await Promise.all([conferirContraOSistema(lidas), carregarDadosNbsAA(placas)]);
         setNbs(dados);
         setResultado(conferido);
@@ -206,7 +222,7 @@ export function ConferenciaAutoAvaliar() {
             setError(
               tipos.every((t) => t === "xls_antigo")
                 ? "Suba um .xls por vez."
-                : "Suba um tipo por vez: o .xls antigo OU as duas .xlsx novas.",
+                : "Suba um tipo por vez: o .xls antigo OU as .xlsx novas.",
             );
             setStatus("error");
             return;
@@ -222,12 +238,11 @@ export function ConferenciaAutoAvaliar() {
           lidas = entradasDoParse(parse);
           nova = { tipo: "xls", nome: arquivos[0].nome };
         } else {
-          // "Adicionar o que falta" (CA10): só o arquivo que faltou completa a conferência parcial.
+          // "Adicionar o que falta" (CA10): arquivo(s) de tipo que ainda não está na conferência
+          // (Listagem, Resultados ou Veículos Disponíveis) se somam a ela; repetir um tipo recomeça.
+          const jaTem = new Set<string>(anterior?.tipo === "exportacoes" ? anterior.partes.map((p) => p.tipo) : []);
           const completa =
-            anterior?.tipo === "exportacoes" &&
-            anterior.meta.falta !== null &&
-            arquivos.length === 1 &&
-            tipos[0] === anterior.meta.falta;
+            anterior?.tipo === "exportacoes" && new Set(tipos).size === tipos.length && tipos.every((t) => !jaTem.has(t));
           const novas: ParteArquivoAA[] = [];
           for (const arq of arquivos) {
             const r = lerArquivoAnuncios(arq);
@@ -242,7 +257,14 @@ export function ConferenciaAutoAvaliar() {
           const partes = completa && anterior?.tipo === "exportacoes" ? [...anterior.partes, ...novas] : novas;
           const parse = juntarAnuncios(partes);
           lidas = entradasDosAnuncios(agruparPorPlaca(parse.anuncios));
-          nova = { tipo: "exportacoes", partes, anuncios: parse.anuncios, meta: parse.meta };
+          nova = {
+            tipo: "exportacoes",
+            partes,
+            anuncios: parse.anuncios,
+            meta: parse.meta,
+            temAnuncios: partes.some((p) => p.tipo !== "disponiveis"),
+            disponiveis: juntarDisponiveis(partes),
+          };
           setOrdem({ col: "dias", dir: -1 });
         }
       } catch (err) {
@@ -265,7 +287,7 @@ export function ConferenciaAutoAvaliar() {
       "text/html": [".xls"],
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
     },
-    maxFiles: 2,
+    maxFiles: 3,
     // Resultados Gerenciais de 30 dias ≈ 420 KB; o .xls antigo, poucos KB.
     maxSize: 20 * 1024 * 1024,
     disabled: status === "parsing" || status === "conferindo",
@@ -275,20 +297,34 @@ export function ConferenciaAutoAvaliar() {
 
   const visao: VisaoAA | null = useMemo(() => {
     if (!exportacoes || !nbs || !agora) return null;
-    return montarVisaoAA(exportacoes.anuncios, exportacoes.meta, agora, nbs);
+    const d = exportacoes.disponiveis;
+    return montarVisaoAA(exportacoes.anuncios, exportacoes.meta, agora, nbs, undefined, undefined,
+      d ? { veiculos: d.veiculos, total_rodape: d.total_rodape, temAnuncios: exportacoes.temAnuncios } : null);
   }, [exportacoes, nbs, agora]);
 
   const nomeArquivo = fonte ? (fonte.tipo === "xls" ? fonte.nome : Object.values(fonte.meta.arquivos).join(" + ")) : null;
   const mostrarResultado = resultado !== null && status === "done";
+  /** Só o arquivo de Veículos Disponíveis: sem anúncios, só o painel e o quadro deles. */
+  const soDisponiveis = exportacoes !== null && !exportacoes.temAnuncios;
+  const temHistorico = (p: string) => visao?.porPlaca.has(p) ?? false;
 
   return (
     <div className="space-y-4">
       {mostrarResultado && fonte?.tipo === "xls" && <SeloFonteXls nome={fonte.nome} />}
       {mostrarResultado && exportacoes && visao && (
         <>
-          <SeloFonteExportacoes meta={exportacoes.meta} estoqueDe={nbs?.estoqueDe ?? null} anunciantesSemMapa={visao.anunciantesSemMapa} />
-          {visao.soEmOferta && <AvisoSoEmOferta />}
-          {visao.semSaidas && !visao.soEmOferta && <AvisoSemSaidas />}
+          <SeloFonteExportacoes
+            meta={exportacoes.meta}
+            estoqueDe={nbs?.estoqueDe ?? null}
+            anunciantesSemMapa={visao.anunciantesSemMapa}
+            disponiveis={
+              exportacoes.disponiveis
+                ? { nome: exportacoes.disponiveis.nome, avisos: exportacoes.disponiveis.avisos, temAnuncios: exportacoes.temAnuncios }
+                : null
+            }
+          />
+          {!soDisponiveis && visao.soEmOferta && <AvisoSoEmOferta />}
+          {!soDisponiveis && visao.semSaidas && !visao.soEmOferta && <AvisoSemSaidas />}
         </>
       )}
 
@@ -299,7 +335,7 @@ export function ConferenciaAutoAvaliar() {
         />
       )}
 
-      {mostrarResultado && resultado && (
+      {mostrarResultado && resultado && !soDisponiveis && (
         <ResumoCards
           resumo={resultado.resumo}
           filtro={filtro}
@@ -324,11 +360,23 @@ export function ConferenciaAutoAvaliar() {
         </section>
       )}
 
-      {mostrarResultado && resultado && exportacoes && visao && (
-        <QuadroPresencaAA linhas={visao.presenca} ativa={celulaPresenca} onSelecionar={setCelulaPresenca} onHistorico={setHistorico} />
+      {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
+        <PainelPortalAA d={visao.disponiveis} onHistorico={setHistorico} temHistorico={temHistorico} />
       )}
 
-      {mostrarResultado && resultado && exportacoes && visao && agora && (
+      {mostrarResultado && resultado && exportacoes && visao && (
+        <QuadroPresencaAA
+          linhas={soDisponiveis ? [] : visao.presenca}
+          disponiveis={visao.disponiveis?.linhas ?? null}
+          ativa={celulaPresenca}
+          onSelecionar={setCelulaPresenca}
+          onHistorico={setHistorico}
+          temHistorico={temHistorico}
+          emComum={visao.disponiveis?.tambemNosAnuncios.length ?? 0}
+        />
+      )}
+
+      {mostrarResultado && resultado && exportacoes && visao && agora && !soDisponiveis && (
         <AlertasAA
           contagem={contarChips(resultado, visao)}
           desligados={
@@ -345,7 +393,7 @@ export function ConferenciaAutoAvaliar() {
         />
       )}
 
-      {mostrarResultado && resultado && (
+      {mostrarResultado && resultado && !soDisponiveis && (
         <TabelaConferencia
           resultado={resultado}
           filtro={filtro}
@@ -363,7 +411,7 @@ export function ConferenciaAutoAvaliar() {
         />
       )}
 
-      {mostrarResultado && resultado && (
+      {mostrarResultado && resultado && !soDisponiveis && (
         <GruposAA
           visao={visao}
           motivoVazio={
@@ -389,7 +437,7 @@ export function ConferenciaAutoAvaliar() {
           <CloudUpload className="size-4" aria-hidden="true" />
           Subir arquivo manualmente
           <span className="text-[12.5px] font-medium text-[var(--text-muted)]">
-            · .xls Veículos em Oferta ou as duas exportações novas
+            · .xls Veículos em Oferta ou as exportações novas
           </span>
         </summary>
         <div className="px-3.5 pb-3.5">
@@ -412,7 +460,8 @@ export function ConferenciaAutoAvaliar() {
               {isDragActive ? "Solte aqui" : "Arraste o arquivo ou clique"}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              .xls do Auto Avaliar ou as duas .xlsx: Listagem de Anúncios + Resultados Gerenciais (Status = Todos, últimos 30 dias)
+              .xls do Auto Avaliar ou as .xlsx: Listagem de Anúncios + Resultados Gerenciais (Status = Todos, últimos 30 dias) e,
+              se quiser, Veículos Disponíveis (Dashboard do portal)
             </p>
           </div>
 
@@ -442,11 +491,19 @@ export function ConferenciaAutoAvaliar() {
                       {resultado.resumo.total === 1 ? "linha" : "linhas"} no arquivo.
                     </p>
                   )}
-                  {status === "done" && resultado && exportacoes && (
+                  {status === "done" && resultado && soDisponiveis && exportacoes.disponiveis && (
+                    <p className="mt-1 flex items-center gap-2 text-xs font-medium text-green-700">
+                      <CheckCircle2 className="h-3 w-3" /> Conferência concluída — {formatInt(exportacoes.disponiveis.veiculos.length)} veículos
+                      disponíveis
+                      <span className="text-warn"> · faltou: Listagem de Anúncios + Resultados Gerenciais (solte para completar)</span>
+                    </p>
+                  )}
+                  {status === "done" && resultado && exportacoes && !soDisponiveis && (
                     <p className="mt-1 flex items-center gap-2 text-xs font-medium text-green-700">
                       <CheckCircle2 className="h-3 w-3" /> Conferência concluída — {formatInt(exportacoes.meta.total_anuncios)} anúncios ·{" "}
                       {formatInt(visao?.placas.length ?? 0)} placas · período {dataHoraCurta(exportacoes.meta.periodo.de).slice(0, 5)} a{" "}
                       {dataHoraCurta(exportacoes.meta.periodo.ate).slice(0, 5)}
+                      {exportacoes.disponiveis && <> · {formatInt(exportacoes.disponiveis.veiculos.length)} veículos disponíveis</>}
                       {exportacoes.meta.falta && (
                         <span className="text-warn">
                           {" "}
