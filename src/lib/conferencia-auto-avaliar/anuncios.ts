@@ -29,6 +29,7 @@ import {
 } from "@/lib/auto-avaliar/anunciantes";
 import type { EntradaConferencia, ResumoConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { hojeLocal } from "@/lib/utils/data-local";
+import { diaDaData, ehVendaDePassagemAnterior } from "@/lib/vendas/passagem-anterior";
 import { classificarPatio } from "@/lib/inventory/status";
 import { placaOutroFormato } from "@/lib/utils/placa";
 
@@ -375,19 +376,14 @@ export function vendaDaPlaca(vendas: ReadonlyMap<string, VendaNbsAA>, placa: str
   return a.data_venda >= b.data_venda ? a : b;
 }
 
-/** Dia YYYY-MM-DD de um DATE ou de um timestamptz (este, no calendário de São Paulo). */
-function diaDe(valor: string): string {
-  return valor.length > 10 ? diaSaoPaulo(valor) : valor;
-}
-
 /**
  * A venda vale para o anúncio só se não for ANTERIOR à referência (M1 da QA): a mesma placa pode
- * ter sido vendida antes e recomprada. Venda sem data, ou referência desconhecida, vale.
+ * ter sido vendida antes e recomprada. Venda sem data, ou referência desconhecida, vale. Mesma
+ * regra da Conferência e do importador (`ehVendaDePassagemAnterior`).
  */
 function vendaValida(venda: VendaNbsAA | null, referencia: string | null): VendaNbsAA | null {
   if (!venda) return null;
-  if (venda.data_venda === null || referencia === null) return venda;
-  return diaDe(venda.data_venda) >= diaDe(referencia) ? venda : null;
+  return ehVendaDePassagemAnterior(venda.data_venda, referencia) ? null : venda;
 }
 
 export type EstadoForaDeOferta =
@@ -496,7 +492,7 @@ export function naoAnunciados(
     .filter((v) => v.cod_empresa === codEmpresa && v.placa_norm !== "" && !ehPreparacao(v.patio) && !temPlaca(placasComAnuncio, v.placa_norm))
     .map((v) => ({
       veiculo: v,
-      dias_desde_entrada: v.data_entrada ? diasCorridos(diaDe(v.data_entrada), hoje) : null,
+      dias_desde_entrada: v.data_entrada ? diasCorridos(diaDaData(v.data_entrada) ?? hoje, hoje) : null,
       cadastrado_no_portal: pelaPlaca(disponiveisPorPlaca, v.placa_norm),
     }))
     .sort((a, b) => (b.dias_desde_entrada ?? -1) - (a.dias_desde_entrada ?? -1) || a.veiculo.placa_norm.localeCompare(b.veiculo.placa_norm));

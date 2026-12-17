@@ -65,7 +65,10 @@ export function veiculoToRow(v: VeiculoParsed, snapshotId: number): Record<strin
     custo_forplan: v.custo_forplan,
     custo_comissoes: v.custo_comissoes,
     custo_despesas_gerais: v.custo_despesas_gerais,
-    consignado: v.consignado,
+    // consignado (065): só vai no payload quando é true. O /upload manual (parser XLSX) sempre
+    // manda false, e omitir a chave deixa o insert funcionar com e sem a 065 (o default do banco
+    // é false). O sync, que traz true, só é publicado depois da 065.
+    ...(v.consignado ? { consignado: true } : {}),
     // custo_adm NÃO entra aqui de propósito — sem CODIGO_CUSTO/TIPO mapeado
     // (ver VeiculoParsed em nbs-xlsx.ts e migrations 040/048). Omitir a
     // chave deixa o Postgres gravar NULL (coluna NULLABLE SEM DEFAULT) em

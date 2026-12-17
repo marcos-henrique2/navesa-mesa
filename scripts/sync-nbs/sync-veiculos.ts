@@ -47,6 +47,19 @@ export function avaliarContagemEstoque(c: ContagemEstoque): { plausivel: boolean
   return { plausivel: true, motivo: null };
 }
 
+/**
+ * Piso dos consignados (só AVISO, não aborta): o NBS trouxe 0 consignados mas o estado do diff
+ * (`estoque_estado`, 065) ainda tem consignados no estoque. Pode ser o ramo C/S do filtro que
+ * quebrou — nesse caso o diff vai registrar a saída de todos eles.
+ */
+export function avisoConsignadosSumiram(consignadosNbs: number, consignadosNoEstado: number | null): string | null {
+  if (consignadosNbs > 0 || consignadosNoEstado == null || consignadosNoEstado === 0) return null;
+  return (
+    `NBS trouxe 0 consignados, mas o estoque_estado tem ${consignadosNoEstado} consignado(s) no estoque. ` +
+    `Confira o ramo NOVO_USADO='C'/CONSIGNATO='S' do FILTRO_ESTOQUE: se estiver certo, eles saíram mesmo.`
+  );
+}
+
 export type ResultadoSyncVeiculos = {
   /** Próprios + consignados (o que a query completa deve devolver). */
   contagemFiltroEstoque: number;

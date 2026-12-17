@@ -2,7 +2,7 @@
 --
 -- PEDIDO (Marcos, 17/12/2026): consignados aparecem no Estoque junto com os outros (selo +
 -- filtro), entram em custo/margem/precificação/relatórios como qualquer carro, e o Estoque ganha
--- 2 cards (consignados em estoque; consignados vendidos no mês atual).
+-- uma faixa com os consignados em estoque (os vendidos aparecem só na aba Vendas).
 --
 -- O QUE MUDA NO BANCO
 --   1. veiculos.consignado      boolean not null default false

@@ -69,60 +69,103 @@ function diaSaoPaulo(d: Date | string | null | undefined): string | null {
   return Number.isNaN(t.getTime()) ? null : DIA_SP.format(t);
 }
 
+/** Chave "CHASSI|YYYY-MM-DD" de uma venda confirmada no NBS (dia em Brasília). */
+export function chaveVendaNbs(chassi: string, dataVenda: Date | string | null | undefined): string | null {
+  const dia = diaSaoPaulo(dataVenda);
+  const c = chassi.trim();
+  return dia && c ? `${c}|${dia}` : null;
+}
+
 /**
- * Decide (função PURA) quais chassis de `vendas` são fantasma, dado o estoque atual e as
- * vendas gravadas desses chassis.
+ * Decide (função PURA) quais chassis de `vendas` são fantasma, dado o estoque atual, as vendas
+ * gravadas desses chassis e as vendas que o NBS CONFIRMA hoje (`confirmadasNbs`, chaves de
+ * `chaveVendaNbs`).
  *
- * Regra (17/12/2026, consignados): só é fantasma a venda com `data_venda` NO DIA OU DEPOIS da
- * `data_entrada` do carro no estoque atual. Venda ANTERIOR à reentrada é histórico legítimo
- * (o carro foi vendido, saiu e voltou — ex.: consignado que reentra) e fica. Casos:
- *   - venda ≥ entrada → fantasma (a venda foi desfeita no NBS e o carro voltou);
- *   - venda < entrada → histórico, fica (ex.: LJXCU3BB6THF16858, WV1DA42H2PA013464);
- *   - sem `data_entrada` no estoque ou sem `data_venda` na venda → fantasma (comportamento de
- *     antes: sem data não dá pra provar que é histórico, e o estoque manda).
- * Comparação por DIA em Brasília (as duas colunas são timestamptz de DATE do Oracle).
+ * Como o NBS guarda (conferido no Oracle em 17/12/2026, só SELECT):
+ *   - REENTRADA = linha NOVA em NBS.VEICULOS (STATUS 'E', DATA_ENTRADA nova); a linha antiga
+ *     fica com STATUS 'V' e DATA_VENDA preenchida. 47 carros do estoque atual têm outra linha
+ *     vendida (ex.: LJXCU3BB6THF16858 vendido 08/10 e reentrou 04/11; WV1DA42H2PA013464
+ *     vendido 20/07 e reentrou 16/12).
+ *   - VENDA DESFEITA = a MESMA linha: DATA_VENDA volta a vazio e DATA_VENDA_ORIGINAL /
+ *     DATA_DEV_VENDA são preenchidas; DATA_ENTRADA NÃO muda (17 carros no estoque, 0 com
+ *     entrada posterior à venda original).
+ *
+ * Regra: a venda só é PRESERVADA quando é anterior (por dia) à entrada atual E o NBS ainda tem
+ * uma linha do mesmo chassi vendida naquele dia. Venda desfeita some da DATA_VENDA no NBS, então
+ * nunca é reconfirmada e é apagada, mesmo que a DATA_ENTRADA um dia mude. Sem data (entrada ou
+ * venda) também apaga, como antes.
  */
 export function escolherVendasFantasma(
   estoque: readonly CarroEmEstoque[],
   vendas: readonly { chassi: string; data_venda: string | null }[],
+  confirmadasNbs: ReadonlySet<string>,
 ): string[] {
-  const entradaPorChassi = new Map<string, string | null>();
-  for (const c of estoque) {
-    const chassi = c.chassi?.trim();
-    if (chassi) entradaPorChassi.set(chassi, diaSaoPaulo(c.data_entrada));
-  }
   const fantasmas = new Set<string>();
+  const anteriores = new Set(vendasAnterioresAEntrada(estoque, vendas));
+  const noEstoque = entradasPorChassi(estoque);
   for (const v of vendas) {
     const chassi = v.chassi.trim();
-    if (!entradaPorChassi.has(chassi)) continue;
-    const entrada = entradaPorChassi.get(chassi) ?? null;
-    const venda = diaSaoPaulo(v.data_venda);
-    if (entrada == null || venda == null || venda >= entrada) fantasmas.add(chassi);
+    if (!noEstoque.has(chassi)) continue;
+    const chave = chaveVendaNbs(chassi, v.data_venda);
+    const preserva = anteriores.has(chassi) && chave != null && confirmadasNbs.has(chave);
+    if (!preserva) fantasmas.add(chassi);
   }
   return [...fantasmas];
 }
+
+function entradasPorChassi(estoque: readonly CarroEmEstoque[]): Map<string, string | null> {
+  const m = new Map<string, string | null>();
+  for (const c of estoque) {
+    const chassi = c.chassi?.trim();
+    if (chassi) m.set(chassi, diaSaoPaulo(c.data_entrada));
+  }
+  return m;
+}
+
+/**
+ * Chassis cuja venda gravada é de DIA anterior à entrada atual (candidatas a passagem antiga).
+ * Só esses vão pro NBS reconfirmar (dezenas, não o estoque inteiro).
+ */
+export function vendasAnterioresAEntrada(
+  estoque: readonly CarroEmEstoque[],
+  vendas: readonly { chassi: string; data_venda: string | null }[],
+): string[] {
+  const entradas = entradasPorChassi(estoque);
+  const out = new Set<string>();
+  for (const v of vendas) {
+    const chassi = v.chassi.trim();
+    const entrada = entradas.get(chassi) ?? null;
+    const venda = diaSaoPaulo(v.data_venda);
+    if (entrada != null && venda != null && venda < entrada) out.add(chassi);
+  }
+  return [...out];
+}
+
+/** Consulta ao NBS: chaves `chaveVendaNbs` das vendas existentes (DATA_VENDA real) desses chassis. */
+export type ConfirmarVendasNbs = (chassis: string[]) => Promise<Set<string>>;
 
 /**
  * Remove de `vendas` (Supabase) as vendas "fantasma" dos carros que estão, HOJE, no estoque
  * atual (`estoqueAtual` — a mesma lista validada que `syncVeiculos()` usa pra gravar o
  * snapshot, ver FILTRO_ESTOQUE em sync-veiculos.ts).
  *
- * Por quê: um veículo não pode estar em estoque E vendido DEPOIS de entrar. Se estiver, é uma
- * venda "fantasma" — um upsert antigo que nunca foi desfeito, porque o sync de vendas só faz
- * UPSERT (nunca DELETE) e a query de vendas (janela de 90 dias) para de encontrar aquele
- * chassi quando a venda é desfeita no NBS (devolução, financiamento caiu etc). Achado do
- * Marcos testando a tela de conferência: carros em estoque apareciam como "Vendido" — e
- * também distorcia o relatório "Vendas Usados Matriz", que lê `vendas` inteira.
+ * Por quê: um veículo não pode estar em estoque E com a venda que o tirou do estoque. Se
+ * estiver, é uma venda "fantasma" — um upsert antigo que nunca foi desfeito, porque o sync de
+ * vendas só faz UPSERT (nunca DELETE) e a query de vendas (janela de 90 dias) para de encontrar
+ * aquele chassi quando a venda é desfeita no NBS. Achado do Marcos testando a tela de
+ * conferência: carros em estoque apareciam como "Vendido" — e também distorcia o relatório
+ * "Vendas Usados Matriz", que lê `vendas` inteira.
  *
- * Desde os consignados (065), venda ANTERIOR à reentrada do carro é preservada — ver
- * `escolherVendasFantasma`. Antes, todo chassi em estoque era apagado de `vendas`, o que
- * apagaria 2 vendas legítimas de reentrada.
+ * Desde os consignados (065), a venda de uma passagem ANTERIOR do carro é preservada quando o
+ * NBS a reconfirma (ver `escolherVendasFantasma`). Antes, todo chassi em estoque era apagado de
+ * `vendas`, o que apagaria vendas legítimas de reentrada.
  *
  * DELETE de verdade (não upsert). `removidos` reflete só as linhas de fato apagadas.
  */
 export async function removerVendasFantasma(
   sb: SupabaseClient,
   estoqueAtual: readonly CarroEmEstoque[],
+  confirmarNoNbs: ConfirmarVendasNbs,
 ): Promise<{ removidos: number; preservadas: number }> {
   const chassis = sanitizarChassisParaRemocao(estoqueAtual.map((c) => c.chassi));
   if (chassis.length === 0) return { removidos: 0, preservadas: 0 };
@@ -133,7 +176,9 @@ export async function removerVendasFantasma(
     const { data, error: erroLeitura } = await sb.from("vendas").select("chassi, data_venda").in("chassi", lote);
     if (erroLeitura) throw new Error(`removerVendasFantasma: ${erroLeitura.message}`);
     const vendas = (data ?? []) as { chassi: string; data_venda: string | null }[];
-    const fantasmas = escolherVendasFantasma(estoqueAtual, vendas);
+    const reconfirmar = vendasAnterioresAEntrada(estoqueAtual, vendas);
+    const confirmadas = reconfirmar.length > 0 ? await confirmarNoNbs(reconfirmar) : new Set<string>();
+    const fantasmas = escolherVendasFantasma(estoqueAtual, vendas, confirmadas);
     preservadas += vendas.length - fantasmas.length;
     if (fantasmas.length === 0) continue;
     const { error, count } = await sb.from("vendas").delete({ count: "exact" }).in("chassi", fantasmas);

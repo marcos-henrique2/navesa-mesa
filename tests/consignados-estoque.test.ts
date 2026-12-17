@@ -12,9 +12,15 @@ import {
   FILTRO_ESTOQUE,
   MAX_CONSIGNADOS_PLAUSIVEL,
   avaliarContagemEstoque,
+  avisoConsignadosSumiram,
 } from "../scripts/sync-nbs/sync-veiculos";
 import { mapearVeiculo } from "../scripts/sync-nbs/mapear-veiculo";
-import { escolherVendasFantasma } from "../scripts/sync-nbs/gravar";
+import {
+  chaveVendaNbs,
+  escolherVendasFantasma,
+  removerVendasFantasma,
+  vendasAnterioresAEntrada,
+} from "../scripts/sync-nbs/gravar";
 import { veiculoFromRow, veiculoToRow, type VeiculoRow } from "@/lib/data/mappers/veiculos";
 import { filtrosDaTela, passaFiltrosEstoque, type EstadoFiltrosTela } from "@/lib/inventory/filtros-estoque";
 import { filtroSalvoDaTela } from "@/lib/relatorios/filtro-salvo";
@@ -79,9 +85,9 @@ describe("mapearVeiculo — consignado (CONSIGNATO)", () => {
 });
 
 describe("veiculoToRow / veiculoFromRow — consignado", () => {
-  it("vai pro insert de veiculos", () => {
+  it("vai pro insert de veiculos só quando true (upload manual antes da 065 não quebra)", () => {
     assert.equal(veiculoToRow(veiculo({ consignado: true }), 1).consignado, true);
-    assert.equal(veiculoToRow(veiculo(), 1).consignado, false);
+    assert.equal("consignado" in veiculoToRow(veiculo(), 1), false);
   });
 
   it("volta do banco; linha sem a coluna (antes da 065) = false", () => {
@@ -93,10 +99,11 @@ describe("veiculoToRow / veiculoFromRow — consignado", () => {
   });
 });
 
-describe("escolherVendasFantasma — reentrada de consignado", () => {
+describe("escolherVendasFantasma — reentrada × venda desfeita", () => {
   const ENTRADA = new Date("2026-11-20T03:00:00Z"); // 20/11/2026 00:00 em Brasília
+  const NENHUMA = new Set<string>();
 
-  it("preserva as 2 vendas legítimas de reentrada (venda antes da entrada atual)", () => {
+  it("preserva venda de reentrada (anterior à entrada) que o NBS reconfirma", () => {
     const estoque = [
       { chassi: "LJXCU3BB6THF16858", data_entrada: ENTRADA },
       { chassi: "WV1DA42H2PA013464", data_entrada: ENTRADA },
@@ -105,10 +112,24 @@ describe("escolherVendasFantasma — reentrada de consignado", () => {
       { chassi: "LJXCU3BB6THF16858", data_venda: "2026-08-15T03:00:00+00:00" },
       { chassi: "WV1DA42H2PA013464", data_venda: "2026-11-19T03:00:00+00:00" },
     ];
-    assert.deepEqual(escolherVendasFantasma(estoque, vendas), []);
+    const nbs = new Set(["LJXCU3BB6THF16858|2026-08-15", "WV1DA42H2PA013464|2026-11-19"]);
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, nbs), []);
   });
 
-  it("apaga venda no dia da entrada ou depois (venda desfeita, carro voltou)", () => {
+  it("venda desfeita escapa NÃO: anterior à entrada, mas o NBS não tem mais essa venda → apaga", () => {
+    // NBS desfaz a venda na MESMA linha (DATA_VENDA vazia); mesmo que a DATA_ENTRADA mude, não reconfirma.
+    const estoque = [{ chassi: "A", data_entrada: ENTRADA }];
+    const vendas = [{ chassi: "A", data_venda: "2026-11-10T03:00:00Z" }];
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, NENHUMA), ["A"]);
+  });
+
+  it("NBS com venda do mesmo chassi em OUTRO dia não salva a gravada", () => {
+    const estoque = [{ chassi: "A", data_entrada: ENTRADA }];
+    const vendas = [{ chassi: "A", data_venda: "2026-11-10T03:00:00Z" }];
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, new Set(["A|2026-11-09"])), ["A"]);
+  });
+
+  it("apaga venda no dia da entrada ou depois, mesmo reconfirmada", () => {
     const estoque = [
       { chassi: "A", data_entrada: ENTRADA },
       { chassi: "B", data_entrada: ENTRADA },
@@ -117,12 +138,14 @@ describe("escolherVendasFantasma — reentrada de consignado", () => {
       { chassi: "A", data_venda: "2026-11-20T03:00:00+00:00" }, // mesmo dia
       { chassi: "B", data_venda: "2026-12-01T03:00:00+00:00" },
     ];
-    assert.deepEqual(escolherVendasFantasma(estoque, vendas).sort(), ["A", "B"]);
+    const nbs = new Set(["A|2026-11-20", "B|2026-12-01"]);
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, nbs).sort(), ["A", "B"]);
   });
 
   it("compara pelo DIA em Brasília (23h de 19/11 BRT é antes de 20/11)", () => {
     const estoque = [{ chassi: "A", data_entrada: ENTRADA }];
-    assert.deepEqual(escolherVendasFantasma(estoque, [{ chassi: "A", data_venda: "2026-11-20T02:00:00Z" }]), []);
+    const vendas = [{ chassi: "A", data_venda: "2026-11-20T02:00:00Z" }];
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, new Set(["A|2026-11-19"])), []);
   });
 
   it("sem data (entrada ou venda) cai no comportamento antigo: apaga", () => {
@@ -134,7 +157,7 @@ describe("escolherVendasFantasma — reentrada de consignado", () => {
       { chassi: "A", data_venda: "2026-01-01T03:00:00Z" },
       { chassi: "B", data_venda: null },
     ];
-    assert.deepEqual(escolherVendasFantasma(estoque, vendas).sort(), ["A", "B"]);
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, new Set(["A|2026-01-01"])).sort(), ["A", "B"]);
   });
 
   it("chassi que não está no estoque nunca é apagado; espaços no chassi são ignorados", () => {
@@ -143,7 +166,91 @@ describe("escolherVendasFantasma — reentrada de consignado", () => {
       { chassi: "A", data_venda: "2026-12-01T03:00:00Z" },
       { chassi: "Z", data_venda: "2026-12-01T03:00:00Z" },
     ];
-    assert.deepEqual(escolherVendasFantasma(estoque, vendas), ["A"]);
+    assert.deepEqual(escolherVendasFantasma(estoque, vendas, NENHUMA), ["A"]);
+  });
+
+  it("vendasAnterioresAEntrada: só os candidatos a reconfirmar no NBS", () => {
+    const estoque = [
+      { chassi: "A", data_entrada: ENTRADA },
+      { chassi: "B", data_entrada: ENTRADA },
+      { chassi: "C", data_entrada: null },
+    ];
+    const vendas = [
+      { chassi: "A", data_venda: "2026-11-01T03:00:00Z" },
+      { chassi: "B", data_venda: "2026-11-25T03:00:00Z" },
+      { chassi: "C", data_venda: "2026-11-01T03:00:00Z" },
+      { chassi: "Z", data_venda: "2026-11-01T03:00:00Z" },
+    ];
+    assert.deepEqual(vendasAnterioresAEntrada(estoque, vendas), ["A"]);
+  });
+
+  it("chaveVendaNbs: Date do Oracle e timestamptz do Supabase dão a mesma chave", () => {
+    assert.equal(chaveVendaNbs(" A ", new Date("2026-10-08T03:00:00Z")), "A|2026-10-08");
+    assert.equal(chaveVendaNbs("A", "2026-10-08T03:00:00+00:00"), "A|2026-10-08");
+    assert.equal(chaveVendaNbs("A", null), null);
+  });
+});
+
+describe("removerVendasFantasma — só reconfirma no NBS os candidatos", () => {
+  const ENTRADA = new Date("2026-11-20T03:00:00Z");
+
+  function sbFalso(linhas: { chassi: string; data_venda: string | null }[]) {
+    const apagados: string[][] = [];
+    const sb = {
+      from: () => ({
+        select: () => ({ in: async (_c: string, lote: string[]) => ({ data: linhas.filter((l) => lote.includes(l.chassi)), error: null }) }),
+        delete: () => ({
+          in: async (_c: string, chassis: string[]) => {
+            apagados.push(chassis);
+            return { error: null, count: chassis.length };
+          },
+        }),
+      }),
+    };
+    return { sb: sb as unknown as Parameters<typeof removerVendasFantasma>[0], apagados };
+  }
+
+  it("preserva reentrada confirmada e apaga a desfeita", async () => {
+    const { sb, apagados } = sbFalso([
+      { chassi: "REENTROU", data_venda: "2026-10-08T03:00:00+00:00" },
+      { chassi: "DESFEITA", data_venda: "2026-11-25T03:00:00+00:00" },
+    ]);
+    const perguntados: string[][] = [];
+    const r = await removerVendasFantasma(
+      sb,
+      [
+        { chassi: "REENTROU", data_entrada: ENTRADA },
+        { chassi: "DESFEITA", data_entrada: ENTRADA },
+      ],
+      async (chassis) => {
+        perguntados.push(chassis);
+        return new Set(["REENTROU|2026-10-08"]);
+      },
+    );
+    assert.deepEqual(perguntados, [["REENTROU"]]);
+    assert.deepEqual(apagados, [["DESFEITA"]]);
+    assert.deepEqual(r, { removidos: 1, preservadas: 1 });
+  });
+
+  it("sem candidato, não consulta o NBS", async () => {
+    const { sb } = sbFalso([{ chassi: "A", data_venda: "2026-12-01T03:00:00Z" }]);
+    let consultou = false;
+    await removerVendasFantasma(sb, [{ chassi: "A", data_entrada: ENTRADA }], async () => {
+      consultou = true;
+      return new Set();
+    });
+    assert.equal(consultou, false);
+  });
+});
+
+describe("avisoConsignadosSumiram", () => {
+  it("avisa quando o NBS traz 0 e o estado tem consignados no estoque", () => {
+    assert.match(avisoConsignadosSumiram(0, 36) ?? "", /0 consignados.*36 consignado/);
+  });
+  it("calado quando vieram consignados, quando o estado não tem, ou quando não deu pra contar", () => {
+    assert.equal(avisoConsignadosSumiram(12, 36), null);
+    assert.equal(avisoConsignadosSumiram(0, 0), null);
+    assert.equal(avisoConsignadosSumiram(0, null), null);
   });
 });
 

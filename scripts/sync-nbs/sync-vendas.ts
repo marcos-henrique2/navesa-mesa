@@ -2,6 +2,7 @@ import type { Connection } from "oracledb";
 import type { VendaParsed } from "../../src/lib/parsers/nbs-vendas-xlsx";
 import { mapearVendas, type LookupsVenda } from "./mapear-venda";
 import { carregarMapaValoriza } from "./valoriza";
+import { chaveVendaNbs } from "./gravar";
 
 const JANELA_DIAS = 90;
 
@@ -211,4 +212,31 @@ export async function syncVendas(conn: Connection, opcoes: { desde?: string } = 
     tempoMsMapaValoriza,
     warnings,
   };
+}
+
+/**
+ * Vendas que o NBS tem HOJE para estes chassis (qualquer data, fora da janela de 90 dias), como
+ * chaves `chaveVendaNbs` ("CHASSI|dia"). Usado por `removerVendasFantasma` para só preservar a
+ * venda de uma passagem anterior do carro quando o NBS a reconfirma (reentrada = linha nova em
+ * NBS.VEICULOS; a linha antiga segue com DATA_VENDA). Só SELECT; lotes de 500 (limite de IN do
+ * Oracle é 1.000).
+ */
+export async function confirmarVendasNoNbs(conn: Connection, chassis: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let i = 0; i < chassis.length; i += 500) {
+    const lote = chassis.slice(i, i + 500);
+    const binds: Record<string, string> = {};
+    lote.forEach((c, j) => (binds[`c${j}`] = c));
+    const result = await conn.execute<{ CHASSI_COMPLETO: string; DATA_VENDA: Date }>(
+      `SELECT v.CHASSI_COMPLETO, v.DATA_VENDA FROM NBS.VEICULOS v
+        WHERE v.CHASSI_COMPLETO IN (${lote.map((_, j) => `:c${j}`).join(",")})
+          AND ${FILTRO_VENDAS_BASE}`,
+      binds,
+    );
+    for (const r of result.rows ?? []) {
+      const chave = chaveVendaNbs(r.CHASSI_COMPLETO, r.DATA_VENDA);
+      if (chave) out.add(chave);
+    }
+  }
+  return out;
 }

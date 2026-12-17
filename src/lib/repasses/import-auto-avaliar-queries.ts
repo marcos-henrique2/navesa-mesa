@@ -19,6 +19,7 @@
 
 import { getSupabase, chunk } from "@/lib/data/supabase";
 import { normalizarPlaca } from "@/lib/utils/placa";
+import { diaDaData } from "@/lib/vendas/passagem-anterior";
 import type { ParseResultAA } from "@/lib/repasses/parse-auto-avaliar";
 import {
   montarPreviewPuro,
@@ -40,8 +41,7 @@ function num(v: number | string | null | undefined): number | null {
 
 /** timestamptz/ISO → data pura YYYY-MM-DD (o data_vendido::date da RPC). */
 function isoData(v: string | null | undefined): string | null {
-  if (!v) return null;
-  return v.slice(0, 10);
+  return diaDaData(v);
 }
 
 /**
@@ -70,6 +70,7 @@ type RepasseRow = {
 };
 
 type VeiculoRow = { chassi: string | null; placa: string | null };
+type EntradaRow = { placa: string | null; data_entrada: string | null };
 type VendaRow = { placa: string | null; data_venda: string | null; valor_venda: number | string | null };
 
 /**
@@ -107,7 +108,10 @@ export async function montarPreviewImport(parse: ParseResultAA): Promise<ImportP
   // 3. Vendas pra reconciliar: só placas do universo subido que sumiram da lista.
   const importadas = new Set(placasLista);
   const placasRecon = subidoUniverso.map((s) => s.placa_norm).filter((p) => !importadas.has(p));
-  const vendaPorPlaca = await carregarVendaPorPlaca(placasRecon);
+  const [vendaPorPlaca, entradaEstoquePorPlaca] = await Promise.all([
+    carregarVendaPorPlaca(placasRecon),
+    carregarEntradaEstoquePorPlaca(placasRecon),
+  ]);
 
   return montarPreviewPuro({
     registros: parse.registros,
@@ -116,7 +120,24 @@ export async function montarPreviewImport(parse: ParseResultAA): Promise<ImportP
     repasseAtivoPorPlaca,
     subidoUniverso,
     vendaPorPlaca,
+    entradaEstoquePorPlaca,
   });
+}
+
+/** placa_norm → data_entrada do carro hoje no estoque (veiculos_atual): separa venda de passagem antiga. */
+async function carregarEntradaEstoquePorPlaca(placas: ReadonlyArray<string>): Promise<Map<string, string | null>> {
+  const map = new Map<string, string | null>();
+  if (placas.length === 0) return map;
+  const sb = getSupabase();
+  for (const lote of chunk(todasVariantes(placas))) {
+    const { data, error } = await sb.from("veiculos_atual").select("placa, data_entrada").in("placa", lote);
+    if (error) throw new Error(`Falha ao cruzar estoque por placa: ${error.message}`);
+    for (const v of (data ?? []) as EntradaRow[]) {
+      const norm = normalizarPlaca(v.placa);
+      if (norm && !map.has(norm)) map.set(norm, v.data_entrada);
+    }
+  }
+  return map;
 }
 
 /** placa_norm → chassi (veiculos_atual), re-normalizando o que volta do banco. */

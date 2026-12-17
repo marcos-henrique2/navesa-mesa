@@ -28,8 +28,8 @@ import { selectAll } from "@/lib/data/supabase";
 import { purgarLixeiraUmaVezPorDia, registrarDiffEstoque } from "./relatorios-diff";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
-import { MAX_CONSIGNADOS_PLAUSIVEL, syncVeiculos } from "./sync-veiculos";
-import { syncVendas } from "./sync-vendas";
+import { MAX_CONSIGNADOS_PLAUSIVEL, avisoConsignadosSumiram, syncVeiculos } from "./sync-veiculos";
+import { confirmarVendasNoNbs, syncVendas } from "./sync-vendas";
 import { gravarVeiculosNode, gravarVendasNode, removerVendasFantasma } from "./gravar";
 import {
   processarMarkupOficialEstoque,
@@ -202,6 +202,23 @@ async function executarBlocoMarkupPiloto(
   }
 }
 
+/**
+ * Consignados que o `estoque_estado` (065) ainda tem no estoque. `null` se não deu pra contar
+ * (ex.: 065 ainda não aplicada) — só alimenta um aviso, nunca derruba o sync.
+ */
+async function contarConsignadosNoEstado(sb: ReturnType<typeof criarClienteSupabaseServiceRole>): Promise<number | null> {
+  const { count, error } = await sb
+    .from("estoque_estado")
+    .select("chassi", { count: "exact", head: true })
+    .eq("consignado", true)
+    .eq("no_estoque", true);
+  if (error) {
+    console.warn(`  (aviso) não consegui contar consignados no estoque_estado: ${error.message}`);
+    return null;
+  }
+  return count ?? 0;
+}
+
 async function main() {
   const opcoesCustos = lerOpcoesCustos(process.argv.slice(2));
   console.log("=== Sync NBS (Oracle) -> Supabase ===\n");
@@ -255,6 +272,11 @@ async function main() {
       console.log(`Tempo das 6 queries sequenciais de custos detalhados: ${resultadoVeiculos.tempoMsCustosDetalhados}ms`);
       console.log(`Tabelas candidatas a lookup de cor/combustível: ${resultadoVeiculos.lookupsEncontrados.tabelasCombustivelOuCor.join(", ") || "(nenhuma encontrada)"}`);
       console.log(`NBS.PRODUTOS_MODELOS existe: ${resultadoVeiculos.lookupsEncontrados.produtosModelosExiste ? "SIM" : "NÃO"}`);
+
+      if (resultadoVeiculos.filtroPlausivel && resultadoVeiculos.contagemConsignados === 0 && supabaseDisponivel()) {
+        const aviso = avisoConsignadosSumiram(0, await contarConsignadosNoEstado(criarClienteSupabaseServiceRole()));
+        if (aviso) resultadoVeiculos.warnings.push(aviso);
+      }
 
       if (resultadoVeiculos.warnings.length > 0) {
         console.log(`\n${resultadoVeiculos.warnings.length} warning(s):`);
@@ -348,16 +370,18 @@ async function main() {
       // uma venda é desfeita no NBS (devolução, financiamento caiu, troca
       // reentra como usado etc) e o chassi volta pro estoque, o registro
       // antigo em `vendas` fica órfão pra sempre se ninguém remover. Desde
-      // os consignados (065), só apaga venda com data_venda no dia da
-      // entrada no estoque ou depois: venda anterior à reentrada é histórico
-      // e fica. Ver removerVendasFantasma() em gravar.ts.
+      // os consignados (065), venda de passagem ANTERIOR (dia < entrada atual)
+      // que o NBS reconfirma (linha antiga com DATA_VENDA) é histórico e fica.
+      // Ver removerVendasFantasma() em gravar.ts.
       if (supabaseDisponivel() && chassisEmEstoqueAtual.length > 0) {
         const sbEscrita = criarClienteSupabaseServiceRole();
-        const remocao = await removerVendasFantasma(sbEscrita, veiculosEmEstoqueAtual);
+        const remocao = await removerVendasFantasma(sbEscrita, veiculosEmEstoqueAtual, (chassis) =>
+          confirmarVendasNoNbs(conn, chassis),
+        );
         console.log(
           `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
-            `por estarem em estoque hoje com venda no dia da entrada ou depois ` +
-            `(${remocao.preservadas} venda(s) anterior(es) à reentrada preservada(s); ` +
+            `por estarem em estoque hoje ` +
+            `(${remocao.preservadas} venda(s) de passagem anterior reconfirmada(s) no NBS e preservada(s); ` +
             `de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
         );
       }

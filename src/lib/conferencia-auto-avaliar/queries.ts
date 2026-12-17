@@ -14,6 +14,7 @@
 
 import { getSupabase, chunk } from "@/lib/data/supabase";
 import { normalizarPlaca } from "@/lib/utils/placa";
+import { diaDaData } from "@/lib/vendas/passagem-anterior";
 import {
   classificarConferencia,
   type EntradaConferencia,
@@ -29,7 +30,7 @@ type VendaRow = {
   vendedor_nome: string | null;
 };
 
-type VeiculoAtualRow = { placa: string | null };
+type VeiculoAtualRow = { placa: string | null; data_entrada: string | null };
 
 /** NUMERIC do Supabase (pode vir string) → number finito | null. */
 function num(v: number | string | null | undefined): number | null {
@@ -38,10 +39,9 @@ function num(v: number | string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** timestamptz/ISO → data pura YYYY-MM-DD. */
+/** timestamptz/ISO → dia YYYY-MM-DD em Brasília (o slice UTC errava vendas depois das 21h). */
 function isoData(v: string | null | undefined): string | null {
-  if (!v) return null;
-  return v.slice(0, 10);
+  return diaDaData(v);
 }
 
 /**
@@ -88,20 +88,20 @@ async function carregarVendaPorPlaca(
   return map;
 }
 
-/** Placas presentes em `veiculos_atual` (estoque ativo), normalizadas. */
-async function carregarPlacasEmEstoque(placasNorm: ReadonlyArray<string>): Promise<Set<string>> {
-  const set = new Set<string>();
-  if (placasNorm.length === 0) return set;
+/** Placas presentes em `veiculos_atual` (estoque ativo), normalizadas → `data_entrada`. */
+async function carregarEntradaPorPlacaEmEstoque(placasNorm: ReadonlyArray<string>): Promise<Map<string, string | null>> {
+  const map = new Map<string, string | null>();
+  if (placasNorm.length === 0) return map;
   const sb = getSupabase();
   for (const lote of chunk(todasVariantes(placasNorm))) {
-    const { data, error } = await sb.from("veiculos_atual").select("placa").in("placa", lote);
+    const { data, error } = await sb.from("veiculos_atual").select("placa, data_entrada").in("placa", lote);
     if (error) throw new Error(`Falha ao cruzar estoque por placa: ${error.message}`);
     for (const v of (data ?? []) as VeiculoAtualRow[]) {
       const norm = normalizarPlaca(v.placa);
-      if (norm) set.add(norm);
+      if (norm && !map.has(norm)) map.set(norm, v.data_entrada);
     }
   }
-  return set;
+  return map;
 }
 
 /**
@@ -113,9 +113,9 @@ export async function conferirContraOSistema(
   entradas: ReadonlyArray<EntradaConferencia>,
 ): Promise<ResultadoConferencia> {
   const placasNorm = [...new Set(entradas.map((e) => e.placa_norm).filter((p) => p.length > 0))];
-  const [vendaPorPlaca, placasEmEstoque] = await Promise.all([
+  const [vendaPorPlaca, entradaPorPlaca] = await Promise.all([
     carregarVendaPorPlaca(placasNorm),
-    carregarPlacasEmEstoque(placasNorm),
+    carregarEntradaPorPlacaEmEstoque(placasNorm),
   ]);
-  return classificarConferencia(entradas, vendaPorPlaca, placasEmEstoque);
+  return classificarConferencia(entradas, vendaPorPlaca, new Set(entradaPorPlaca.keys()), entradaPorPlaca);
 }

@@ -20,6 +20,7 @@
  * Supabase mora em `queries.ts`.
  */
 
+import { ehVendaDePassagemAnterior } from "@/lib/vendas/passagem-anterior";
 import type { LinhaOfertaAA, LinhaOutraLoja, OfertasParseOk } from "@/lib/parsers/auto-avaliar-ofertas-xls";
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -108,6 +109,9 @@ export function entradasDoParse(parse: Pick<OfertasParseOk, "linhas" | "outra_lo
  *   2. Senão, achou em `veiculos_atual` → EM ESTOQUE (ainda ativo, nada a fazer).
  *   3. Senão → NÃO ENCONTRADO (divergência de cadastro — raro, mas acontece).
  *
+ * Venda ANTERIOR à entrada atual do carro no estoque é de uma passagem antiga e não conta
+ * (`ehVendaDePassagemAnterior`, mesma regra dos anúncios).
+ *
  * A ordem importa: um carro pode estar em `vendas` E ainda aparecer em
  * `veiculos_atual` por atraso de sync — vendido tem prioridade, é o dado mais
  * forte (fato consumado) sobre o mais fraco (ainda não sincronizado como saída).
@@ -116,9 +120,17 @@ export function classificarConferencia(
   entradas: ReadonlyArray<EntradaConferencia>,
   vendaPorPlaca: ReadonlyMap<string, VendaRefConferencia>,
   placasEmEstoque: ReadonlySet<string>,
+  /** placa_norm → `data_entrada` do carro no estoque atual (só pra quem está no estoque). */
+  entradaPorPlaca: ReadonlyMap<string, string | null> = new Map(),
 ): ResultadoConferencia {
   const itens: ItemConferencia[] = entradas.map((entrada) => {
-    const venda = vendaPorPlaca.get(entrada.placa_norm) ?? null;
+    const vendaGravada = vendaPorPlaca.get(entrada.placa_norm) ?? null;
+    // Venda de uma passagem anterior (antes da entrada atual no estoque) não conta: o carro
+    // voltou e está à venda de novo (reentrada, preservada em `vendas` desde a 065).
+    const venda =
+      vendaGravada && ehVendaDePassagemAnterior(vendaGravada.data_venda, entradaPorPlaca.get(entrada.placa_norm))
+        ? null
+        : vendaGravada;
     if (venda) return { entrada, status: "vendido", venda };
     if (placasEmEstoque.has(entrada.placa_norm)) return { entrada, status: "estoque", venda: null };
     return { entrada, status: "nao_encontrado", venda: null };
