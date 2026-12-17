@@ -84,3 +84,46 @@ export type MetaFonteAA = {
   /** Avisos de leitura em pt-BR (placa vazia, situação desconhecida, anúncio sem par…). */
   avisos: string[];
 };
+
+// ─── Veículos Disponíveis (Dashboard do portal → "Veículos Disponíveis", 17/12/2026) ─────────
+
+/** Status do veículo cadastrado no portal sem anúncio no ar. `desconhecido` gera aviso. */
+export type StatusDisponivelAA = "ativo" | "pendente" | "desconhecido";
+
+/**
+ * Uma linha da exportação "Veículos Disponíveis": veículo cadastrado no Auto Avaliar SEM anúncio
+ * ativo. É o número "Veículos Disponíveis" do painel do portal (os "Anúncios" são os Em oferta).
+ *
+ * "Link Laudo" (URL assinada) e "Usuário Inclusão" NÃO existem aqui de propósito: o parser nem
+ * localiza essas colunas.
+ */
+export type VeiculoDisponivelAA = {
+  /** "ID Veículo" do portal. */
+  id_veiculo: number | null;
+  /** "Loja" do portal (o anunciante, ex.: "NAVESA - GO/GWM"). */
+  loja: string;
+  placa_raw: string;
+  placa_norm: string;
+  marca: string | null;
+  modelo: string | null;
+  versao: string | null;
+  ano: number | null;
+  km: number | null;
+  /** "Data Cadastro" (só dia), como instante ISO da meia-noite de São Paulo. */
+  data_cadastro: string | null;
+  status: StatusDisponivelAA;
+  status_texto: string;
+  /** "Valor Compra / Mínimo". */
+  minimo: number | null;
+  compre_por: number | null;
+  fipe: number | null;
+  web: number | null;
+  aav: number | null;
+  /** "Dias Estoque" do portal. NÃO é o Dias em estoque do NBS. */
+  dias_no_auto_avaliar: number | null;
+  visualizacoes: number | null;
+  qtd_ofertas: number | null;
+  qtd_anuncios: number | null;
+  /** "ADM New" | "Ecossistema" | … */
+  origem: string | null;
+};
