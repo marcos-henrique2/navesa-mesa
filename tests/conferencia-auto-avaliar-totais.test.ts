@@ -164,8 +164,28 @@ describe("cards do topo com Veículos Disponíveis", () => {
 
   it("vendidos dos cadastrados batem com a lista 'Vendido no NBS e ainda cadastrado'", () => {
     const { visao, linhasQuadro } = cenario();
-    const lista = visao.disponiveis!.vendidosCadastrados.filter((i) => i.disponivel.placa_norm !== "TST1A01");
-    assert.equal(resumoDosCadastrados(linhasQuadro).vendidos, lista.length);
+    const d = visao.disponiveis!;
+    assert.equal(d.vendidosCadastrados.length, resumoDosCadastrados(linhasQuadro).vendidos);
+    // A placa Em oferta vendida (TST1A01) fica só na lista dos anunciados.
+    assert.ok(!d.vendidosCadastrados.some((i) => i.disponivel.placa_norm === "TST1A01"));
+  });
+
+  it("placa vendida repetida nos Disponíveis (mesmo formato e antigo ↔ Mercosul) conta uma vez no card e na lista", () => {
+    const m = "VND4D01";
+    const a = placaOutroFormato(m)!;
+    const visao = montarVisaoAA([], { situacoes_presentes: [] }, AGORA, {
+      estoque: [],
+      estoquePorPlaca: new Map(),
+      vendas: new Map<string, VendaNbsAA>([[m, { data_venda: "2026-12-01" }]]),
+    }, undefined, undefined, {
+      veiculos: [disponivel({ placa_norm: m }), disponivel({ placa_norm: m }), disponivel({ placa_norm: a })],
+      total_rodape: 3,
+      temAnuncios: false,
+    });
+    const d = visao.disponiveis!;
+    assert.deepEqual(resumoDosCadastrados(d.linhasQuadro), { total: 1, vendidos: 1, em_estoque: 0, nao_encontrados: 0 });
+    assert.equal(d.vendidosCadastrados.length, 1);
+    assert.equal(d.vendidosCadastrados[0].disponivel.placa_norm, m);
   });
 
   it("soma os dois grupos e mantém a quebra", () => {

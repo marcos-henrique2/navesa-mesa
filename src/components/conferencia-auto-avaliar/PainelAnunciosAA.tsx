@@ -9,7 +9,7 @@
  * `@/lib/conferencia-auto-avaliar/anuncios` (puras, testadas).
  */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -18,6 +18,7 @@ import {
   ChevronRight,
   CirclePause,
   CloudUpload,
+  Copy,
   EyeOff,
   FileSpreadsheet,
   Gavel,
@@ -26,6 +27,7 @@ import {
   Info,
   LayoutDashboard,
   ListChecks,
+  MegaphoneOff,
   SpellCheck,
   Tag,
   Trash2,
@@ -50,6 +52,7 @@ import {
   type VisaoAA,
 } from "@/lib/conferencia-auto-avaliar/anuncios";
 import { ANUNCIANTES_AUTO_AVALIAR } from "@/lib/auto-avaliar/anunciantes";
+import type { ItemConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import type { ComposicaoAA } from "@/lib/conferencia-auto-avaliar/combinar-arquivos";
 import { Gaveta } from "@/components/ui/Gaveta";
 import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
@@ -451,7 +454,12 @@ export function QuadroPresencaAA({
   const dispNao = disp.reduce((s, l) => s + l.nao.length, 0);
 
   return (
-    <section aria-labelledby="titulo-presenca-aa" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+    <section
+      id="quadro-presenca-aa"
+      tabIndex={-1}
+      aria-labelledby="titulo-presenca-aa"
+      className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5 outline-none"
+    >
       <div className="flex flex-wrap items-baseline gap-2.5">
         <h2 id="titulo-presenca-aa" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
           <ListChecks className="size-4" aria-hidden="true" /> Visão geral por placa — está no sistema?
@@ -657,7 +665,7 @@ function LinhaDisponivel({
       {i.veiculo ? (
         <ChipNoSistema veiculo={i.veiculo} outroFormato={i.outro_formato} />
       ) : i.venda ? (
-        <StatusChip tom="erro">
+        <StatusChip tom="erro" className="whitespace-normal text-right">
           Vendido no NBS {i.venda.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"} — excluir do portal
         </StatusChip>
       ) : i.parecidas.length > 0 ? (
@@ -728,43 +736,181 @@ export function PainelPortalAA({
         </p>
       )}
 
-      {(d.vendidosCadastrados.length > 0 || d.placasParecidas.length > 0) && (
+      {d.placasParecidas.length > 0 && (
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {d.vendidosCadastrados.length > 0 && (
-            <div id="lista-vendidos-cadastrados" className="scroll-mt-4 rounded-controle border border-[color-mix(in_srgb,var(--neg)_45%,transparent)]">
-              <h3 className="flex items-center gap-2 border-b border-line bg-negbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
-                <Trash2 className="size-4 text-neg" aria-hidden="true" /> Vendido no NBS e ainda cadastrado no portal — excluir
-                <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-neg">
-                  {formatInt(d.vendidosCadastrados.length)}
-                </span>
-              </h3>
-              <div className="px-3">
-                {d.vendidosCadastrados.map((i, k) => (
-                  <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
-                ))}
-              </div>
+          <div className="rounded-controle border border-[color-mix(in_srgb,var(--warn)_45%,transparent)]">
+            <h3 className="flex items-center gap-2 border-b border-line bg-warnbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
+              <SpellCheck className="size-4 text-warn" aria-hidden="true" /> Placa parecida no estoque
+              <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-warn">
+                {formatInt(d.placasParecidas.length)}
+              </span>
+            </h3>
+            <p className="px-3 pt-2 text-rotulo text-[var(--text-muted)]">
+              Não está no sistema e não tem venda, mas o estoque tem uma placa a 1 caractere desta — provável erro de digitação no portal.
+            </p>
+            <div className="px-3">
+              {d.placasParecidas.map((i, k) => (
+                <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
+              ))}
             </div>
-          )}
-          {d.placasParecidas.length > 0 && (
-            <div className="rounded-controle border border-[color-mix(in_srgb,var(--warn)_45%,transparent)]">
-              <h3 className="flex items-center gap-2 border-b border-line bg-warnbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
-                <SpellCheck className="size-4 text-warn" aria-hidden="true" /> Placa parecida no estoque
-                <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-warn">
-                  {formatInt(d.placasParecidas.length)}
-                </span>
-              </h3>
-              <p className="px-3 pt-2 text-rotulo text-[var(--text-muted)]">
-                Não está no sistema e não tem venda, mas o estoque tem uma placa a 1 caractere desta — provável erro de digitação no portal.
-              </p>
-              <div className="px-3">
-                {d.placasParecidas.map((i, k) => (
-                  <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
-                ))}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
+    </section>
+  );
+}
+
+// ─── Vendidos: o que tirar do portal, lado a lado (pedido do Marcos, 17/12/2026) ─────────
+
+type EstadoCopia = "ocioso" | "copiado" | "erro";
+
+/** Copia as placas (uma por linha). Sem `navigator.clipboard` (ou se ele falhar), tenta o `execCommand`. */
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  } catch {
+    // cai no caminho antigo abaixo
+  }
+  const area = document.createElement("textarea");
+  area.value = texto;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+function BotaoCopiarPlacas({ placas, rotulo }: { placas: readonly string[]; rotulo: string }) {
+  const [estado, setEstado] = useState<EstadoCopia>("ocioso");
+  const copiar = async () => {
+    const ok = await copiarTexto(placas.join("\n"));
+    setEstado(ok ? "copiado" : "erro");
+    window.setTimeout(() => setEstado("ocioso"), 2500);
+  };
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void copiar()}
+        disabled={placas.length === 0}
+        aria-label={`Copiar ${placas.length} placas: ${rotulo}`}
+        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line2 bg-[var(--bg-surface)] px-2 py-[3px] text-xs font-semibold text-acc hover:bg-surf2 disabled:opacity-50"
+      >
+        <Copy className="size-3.5" aria-hidden="true" />
+        {estado === "copiado" ? "Copiado ✓" : estado === "erro" ? "Não copiou" : "Copiar placas"}
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {estado === "copiado"
+          ? `${placas.length} placas copiadas`
+          : estado === "erro"
+            ? "Não consegui copiar. Selecione as placas na lista e copie à mão."
+            : ""}
+      </span>
+    </>
+  );
+}
+
+function ColunaVendidos({
+  titulo,
+  icone,
+  placas,
+  vazio,
+  children,
+}: {
+  titulo: string;
+  icone: ReactNode;
+  placas: readonly string[];
+  vazio: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 rounded-controle border border-[color-mix(in_srgb,var(--neg)_45%,transparent)]">
+      <h3 className="flex flex-wrap items-center gap-2 border-b border-line bg-negbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
+        {icone}
+        <span className="min-w-0 flex-1">{titulo}</span>
+        <span className="rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-neg">{formatInt(placas.length)}</span>
+        <BotaoCopiarPlacas placas={placas} rotulo={titulo} />
+      </h3>
+      <div className="px-3">
+        {placas.length === 0 ? <p className="py-3 text-rotulo text-[var(--text-muted)]">{vazio}</p> : children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * As duas listas de ação lado a lado (empilhadas em tela estreita): anunciados já vendidos (tirar
+ * o anúncio do ar) × cadastrados sem anúncio já vendidos (excluir do portal). Os contadores são os
+ * mesmos da quebra do card Vendidos.
+ */
+export function BlocoVendidosAA({
+  anunciados,
+  cadastrados,
+  onHistorico,
+  temHistorico,
+}: {
+  /** Placas Em oferta classificadas como Vendido na conferência. `null` = sem Listagem (só Disponíveis). */
+  anunciados: ReadonlyArray<ItemConferencia> | null;
+  cadastrados: ReadonlyArray<ItemDisponivelAA>;
+  onHistorico: (placa: string) => void;
+  temHistorico: (placa: string) => boolean;
+}) {
+  const placa = (raw: string, norm: string) => raw || norm;
+  return (
+    <section
+      id="bloco-vendidos-aa"
+      tabIndex={-1}
+      aria-labelledby="titulo-bloco-vendidos-aa"
+      className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5 outline-none"
+    >
+      <h2 id="titulo-bloco-vendidos-aa" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+        <Trash2 className="size-4" aria-hidden="true" /> Vendidos no NBS — o que tirar do portal
+      </h2>
+      <div className={cn("mt-2.5 grid gap-3", anunciados !== null && "lg:grid-cols-2")}>
+        {anunciados !== null && (
+          <ColunaVendidos
+            titulo="Anunciados e já vendidos — tirar anúncio do ar"
+            icone={<MegaphoneOff className="size-4 text-neg" aria-hidden="true" />}
+            placas={anunciados.map((i) => placa(i.entrada.placa_raw, i.entrada.placa_norm))}
+            vazio="Nenhuma placa Em oferta vendida no NBS."
+          >
+            {anunciados.map((i, k) => (
+              <LinhaGrupo
+                key={`${i.entrada.placa_norm}-${k}`}
+                placa={placa(i.entrada.placa_raw, i.entrada.placa_norm)}
+                modelo={[i.entrada.marca, i.entrada.modelo].filter(Boolean).join(" ") || "—"}
+                sub={`Em oferta · ${i.entrada.loja || "—"}`}
+              >
+                <StatusChip tom="erro" className="whitespace-normal text-right">
+                  Vendido no NBS {i.venda?.data_venda ? `em ${formatarDataBR(i.venda.data_venda)}` : "(sem data)"}
+                </StatusChip>
+                {temHistorico(i.entrada.placa_norm) && <BotaoHistorico placa={i.entrada.placa_norm} onAbrir={onHistorico} />}
+              </LinhaGrupo>
+            ))}
+          </ColunaVendidos>
+        )}
+        <ColunaVendidos
+          titulo="Cadastrados sem anúncio e já vendidos — excluir do portal"
+          icone={<Trash2 className="size-4 text-neg" aria-hidden="true" />}
+          placas={cadastrados.map((i) => placa(i.disponivel.placa_raw, i.disponivel.placa_norm))}
+          vazio="Nenhum veículo cadastrado sem anúncio vendido no NBS."
+        >
+          {cadastrados.map((i, k) => (
+            <LinhaDisponivel key={`${i.disponivel.placa_norm}-${k}`} item={i} onHistorico={onHistorico} temHistorico={temHistorico} />
+          ))}
+        </ColunaVendidos>
+      </div>
     </section>
   );
 }
@@ -797,7 +943,7 @@ function LinhaGrupo({ placa, modelo, sub, children }: { placa: string; modelo: s
         {modelo}
         <small className="block text-[11.5px] text-[var(--text-muted)]">{sub}</small>
       </span>
-      <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{children}</span>
+      <span className="flex min-w-0 max-w-[70%] flex-wrap items-center justify-end gap-1.5">{children}</span>
     </div>
   );
 }

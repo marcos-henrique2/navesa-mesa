@@ -87,6 +87,7 @@ import {
   AlertasAA,
   AvisoSemSaidas,
   AvisoSoEmOferta,
+  BlocoVendidosAA,
   GavetaHistoricoAA,
   GruposAA,
   PainelPortalAA,
@@ -138,6 +139,15 @@ const ROTULO_FILTRO_ALERTA: Record<ChaveAlertaAA, string> = {
 /** Chips que dependem do arquivo que faltou (CA10). */
 const DEPENDEM_DOS_RESULTADOS: readonly ChaveChip[] = ["sem_visualizacao", "oferta_abaixo", "oferta_atingiu"];
 const DEPENDEM_DA_LISTAGEM: readonly ChaveChip[] = ["mais_90_dias"];
+
+/** Rola até a seção e põe o foco nela (leitor de tela acompanha); sem animação se o sistema pedir. */
+function irPara(id: string) {
+  const alvo = document.getElementById(id);
+  if (!alvo) return;
+  const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  alvo.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "start" });
+  alvo.focus({ preventScroll: true });
+}
 
 export function ConferenciaAutoAvaliar() {
   const [status, setStatus] = useState<Status>("idle");
@@ -348,6 +358,15 @@ export function ConferenciaAutoAvaliar() {
 
       {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
         <PainelPortalAA d={visao.disponiveis} onHistorico={setHistorico} temHistorico={temHistorico} />
+      )}
+
+      {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
+        <BlocoVendidosAA
+          anunciados={soDisponiveis ? null : resultado.itens.filter((i) => i.status === "vendido")}
+          cadastrados={visao.disponiveis.vendidosCadastrados}
+          onHistorico={setHistorico}
+          temHistorico={temHistorico}
+        />
       )}
 
       {mostrarResultado && resultado && exportacoes && visao && (
@@ -760,6 +779,10 @@ function TabelaConferencia({
   const titulo =
     filtro === "todos" ? "Todos os carros em oferta" : filtro.startsWith("al:") ? ROTULO_FILTRO_ALERTA[filtro.slice(3) as ChaveAlertaAA] : ROTULO_FILTRO[filtro as StatusConferencia];
 
+  /** Em estoque / Não encontrados dos Disponíveis: não estão na tabela, estão no quadro. */
+  const cadastradosNoQuadro =
+    cadastrados === null ? 0 : filtro === "estoque" ? cadastrados.em_estoque : filtro === "nao_encontrado" ? cadastrados.nao_encontrados : 0;
+
   const botaoOrdem = (col: "dias" | "vis7", rotulo: string) => (
     <button
       type="button"
@@ -785,12 +808,13 @@ function TabelaConferencia({
           </button>
         )}
         {filtro === "vendido" && cadastrados !== null && cadastrados.vendidos > 0 && (
-          <button
-            type="button"
-            onClick={() => document.getElementById("lista-vendidos-cadastrados")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="text-[13px] font-bold text-acc underline underline-offset-[3px]"
-          >
+          <button type="button" onClick={() => irPara("bloco-vendidos-aa")} className="text-[13px] font-bold text-acc underline underline-offset-[3px]">
             + {formatInt(cadastrados.vendidos)} {cadastrados.vendidos === 1 ? "cadastrado" : "cadastrados"} sem anúncio — ver lista
+          </button>
+        )}
+        {cadastradosNoQuadro > 0 && (
+          <button type="button" onClick={() => irPara("quadro-presenca-aa")} className="text-[13px] font-bold text-acc underline underline-offset-[3px]">
+            + {formatInt(cadastradosNoQuadro)} {cadastradosNoQuadro === 1 ? "cadastrado" : "cadastrados"} sem anúncio — ver quadro Disponíveis
           </button>
         )}
         <span className="flex-1" />
