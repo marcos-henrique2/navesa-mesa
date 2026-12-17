@@ -10,6 +10,7 @@
 import { useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
 import { cn, formatBRL, formatInt } from "@/lib/utils";
 
@@ -32,6 +33,7 @@ export function EscolherVeiculoModal({
       .filter(
         (v) =>
           v.placa.toLowerCase().includes(termo) ||
+          (normalizarPlaca(termo) !== "" && placaCasa(v.placa, termo)) ||
           v.chassi.toLowerCase().includes(termo) ||
           v.modelo.toLowerCase().includes(termo) ||
           (v.marca?.toLowerCase().includes(termo) ?? false),

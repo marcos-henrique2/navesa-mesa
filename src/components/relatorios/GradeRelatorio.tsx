@@ -27,7 +27,7 @@ import {
 import { cn, formatBRL } from "@/lib/utils";
 import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
-import { normalizarPlaca } from "@/lib/utils/placa";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import { getColuna, type VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { calcularCustoAA } from "@/lib/aa/custo-aa";
@@ -289,7 +289,7 @@ export function GradeRelatorio({ id }: { id: string }) {
   const naTela = ordenadas.filter((l) => {
     if (termo) {
       const v = l.m.veiculo;
-      const ok = (placaBusca && normalizarPlaca(v.placa).includes(placaBusca)) || (v.modelo ?? "").toLowerCase().includes(termo) || v.chassi.toLowerCase().includes(termo);
+      const ok = (placaBusca !== "" && placaCasa(v.placa, placaBusca)) || (v.modelo ?? "").toLowerCase().includes(termo) || v.chassi.toLowerCase().includes(termo);
       if (!ok) return false;
     }
     if (chips.has("sem_preencher") && !l.semPreencher) return false;

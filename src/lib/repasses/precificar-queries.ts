@@ -24,7 +24,7 @@
 import { getSupabase } from "@/lib/data/supabase";
 import { calcularDiasNoRepasse } from "@/lib/repasses/margem-repasse";
 import { hojeLocal } from "@/lib/utils/data-local";
-import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
+import { normalizarPlaca, placaCanonica, placaCasa } from "@/lib/utils/placa";
 import type {
   CarimboAplicado,
   SnapshotPrecificacaoInsert,
@@ -244,7 +244,8 @@ export async function buscarCarroPorPlaca(termo: string): Promise<ResultadoBusca
 
   // Termo parcial pode casar com carros diferentes — pedir a placa completa é
   // melhor do que escolher um por conta própria.
-  const placasDistintas = new Set(casam.map((r) => normalizarPlaca(r.placa)));
+  // Canônica: o mesmo carro gravado como OYP-9891 e OYP9I91 conta uma vez só.
+  const placasDistintas = new Set(casam.map((r) => placaCanonica(normalizarPlaca(r.placa))));
   if (placasDistintas.size > 1) {
     return {
       encontrado: false,

@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Search, X, Loader2 } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import { listRepasses } from "@/lib/repasses/queries";
 import type { Repasse } from "@/lib/repasses/types";
 import type { VeiculoParsed } from "@/lib/parsers/nbs-xlsx";
@@ -95,6 +96,7 @@ export function OferecerCarroModal({
       : repasses.filter(
           (r) =>
             r.placa.toLowerCase().includes(termo) ||
+            (normalizarPlaca(termo) !== "" && placaCasa(r.placa, termo)) ||
             r.modelo.toLowerCase().includes(termo) ||
             (r.marca?.toLowerCase().includes(termo) ?? false),
         );
@@ -108,6 +110,7 @@ export function OferecerCarroModal({
       .filter(
         (v) =>
           v.placa.toLowerCase().includes(termo) ||
+          (normalizarPlaca(termo) !== "" && placaCasa(v.placa, termo)) ||
           v.chassi.toLowerCase().includes(termo) ||
           v.modelo.toLowerCase().includes(termo) ||
           (v.marca?.toLowerCase().includes(termo) ?? false),

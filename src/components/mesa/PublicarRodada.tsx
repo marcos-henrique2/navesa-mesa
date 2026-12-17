@@ -14,6 +14,7 @@ import { showErrorToast, showInfoToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { gerarAnuncioMesa } from "@/lib/mesa/anuncio";
 import { acaoDaTecla, placaParaCopia, valorParaCopia, type CampoCopia } from "@/lib/mesa/copiar";
+import { placaCasa } from "@/lib/utils/placa";
 import { chassisNoEstoque, itensComPublicacaoAnterior, marcarPublicado, repassesAtivosPorChassi } from "@/lib/mesa/queries";
 import { rotuloRodada, type DecisaoVigente, type ItemRodada } from "@/lib/mesa/tipos";
 import type { Repasse } from "@/lib/repasses/types";
@@ -97,7 +98,7 @@ function PublicarCarregado({ dados }: { dados: DadosRodada }) {
     if (loja && (l.item.loja_nome ?? "—") !== loja) return false;
     if (patio && (l.item.patio ?? "—") !== patio) return false;
     const q = busca.trim().toUpperCase().replace(/[^A-Z0-9 ]/g, "");
-    if (q && !placaParaCopia(l.item.placa).includes(q.replace(/ /g, "")) && !(l.item.modelo ?? "").toUpperCase().includes(q)) return false;
+    if (q && !placaCasa(l.item.placa, q) && !(l.item.modelo ?? "").toUpperCase().includes(q)) return false;
     return true;
   });
 
