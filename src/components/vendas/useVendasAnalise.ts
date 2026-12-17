@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInventory } from "@/lib/store/inventory";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { indexarClientes, chaveCliente } from "@/lib/analytics/clientes";
 import { agregarMargem, calcMargemVenda } from "@/lib/analytics/margem";
@@ -115,7 +116,7 @@ export function useVendasAnalise() {
       if (search) {
         const q = search.toLowerCase();
         const hay = `${v.placa} ${v.chassi} ${v.modelo} ${v.cliente_nome} ${v.vendedor_nome ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(q) && !(normalizarPlaca(search) !== "" && placaCasa(v.placa, search))) return false;
       }
       return true;
     });

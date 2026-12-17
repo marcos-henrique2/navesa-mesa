@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from "react";
 import { Upload } from "lucide-react";
-import { normalizarPlaca } from "@/lib/utils/placa";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import { filtrarEstoque } from "@/lib/inventory/filtrar-estoque";
 import { filtroSalvoParaFiltrosEstoque, type FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
@@ -42,7 +42,7 @@ export function AdicionarCarroDialog({
     return veiculos
       .filter(
         (v) =>
-          (placa && normalizarPlaca(v.placa).includes(placa)) ||
+          (placa !== "" && placaCasa(v.placa, placa)) ||
           v.chassi.toLowerCase().includes(t) ||
           (v.modelo ?? "").toLowerCase().includes(t),
       )

@@ -11,7 +11,7 @@
  * `calcularDerivadosLinha` (tipos.ts).
  */
 
-import { normalizarPlaca } from "@/lib/utils/placa";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import { somaCampo, mediaCampo } from "./aba-margens";
 import { calcularDerivadosLinha, classificarOrigem, isAutoAvaliar, type LinhaVendaMatriz, type OrigemChave } from "./tipos";
 import { classificarComprador, diaBrasilia, type CompradorChave } from "./resumir-painel";
@@ -78,7 +78,7 @@ export function normalizarBusca(s: string): string {
 
 function casaBusca(l: LinhaVendaMatriz, qTexto: string, qPlaca: string): boolean {
   if (qTexto === "") return true;
-  if (qPlaca !== "" && (normalizarPlaca(l.placa).includes(qPlaca) || normalizarPlaca(l.chassi).includes(qPlaca))) return true;
+  if (qPlaca !== "" && (placaCasa(l.placa, qPlaca) || normalizarPlaca(l.chassi).includes(qPlaca))) return true;
   return [l.descricaoVeiculo, l.clienteNome, l.marca ?? ""].some((campo) => normalizarBusca(campo).includes(qTexto));
 }
 

@@ -5,6 +5,7 @@ import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Car, ShoppingCart } from "lucide-react";
 import { useInventory } from "@/lib/store/inventory";
+import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import { atalhosPalette } from "@/lib/navigation/menu";
 import { marcarNavegacaoSeca } from "@/lib/ui/indicador";
 import { ICONE_MENU } from "./icones-menu";
@@ -74,6 +75,8 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
   const resultados = useMemo<ResultItem[]>(() => {
     if (!q.trim()) return atalhos;
     const query = q.toLowerCase();
+    // Placa tolerante a formato (antigo × Mercosul): "OYP9I91" acha "OYP-9891".
+    const temPlaca = normalizarPlaca(q) !== "";
     const items: ResultItem[] = [];
 
     // Veículos (top 10)
@@ -81,7 +84,7 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
     for (const v of veiculos) {
       if (veicQt >= 10) break;
       const hay = `${v.placa ?? ""} ${v.chassi} ${v.modelo} ${v.marca ?? ""}`.toLowerCase();
-      if (hay.includes(query)) {
+      if (hay.includes(query) || (temPlaca && placaCasa(v.placa, q))) {
         items.push({
           tipo: "veiculo",
           chassi: v.chassi,
@@ -99,7 +102,7 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
     for (const v of vendas) {
       if (venQt >= 10) break;
       const hay = `${v.placa ?? ""} ${v.chassi} ${v.modelo} ${v.cliente_nome ?? ""} ${v.vendedor_nome ?? ""}`.toLowerCase();
-      if (hay.includes(query)) {
+      if (hay.includes(query) || (temPlaca && placaCasa(v.placa, q))) {
         items.push({
           tipo: "venda",
           chassi: v.chassi,

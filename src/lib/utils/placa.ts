@@ -24,17 +24,51 @@ export function normalizarPlaca(p: string | null | undefined): string {
  */
 export const normalizarIdentificador = normalizarPlaca;
 
+/** Troca a letra A–J da posição `i` pelo dígito correspondente (A→0 … J→9). */
+function letraParaDigito(s: string, i: number): string {
+  return s.slice(0, i) + String(s.charCodeAt(i) - 65) + s.slice(i + 1);
+}
+
+/**
+ * Forma canônica de uma placa COMPLETA normalizada pra comparação entre formatos: Mercosul
+ * `LLLDLDD` com 5ª letra A–J vira o antigo `LLLDDDD` (OYP9I91 → OYP9891). O resto (placa antiga,
+ * Mercosul com 5ª letra depois de J, lixo) volta igual. Só pra busca — não use como chave de join.
+ */
+export function placaCanonica(norm: string): string {
+  return /^[A-Z]{3}\d[A-J]\d{2}$/.test(norm) ? letraParaDigito(norm, 4) : norm;
+}
+
+/**
+ * Forma canônica de um termo de busca (PARCIAL) normalizado. Só mexe quando a posição da letra
+ * Mercosul é inequívoca:
+ * - começa com `LLLD` + letra A–J ("OYP9I", "OYP9I9", "OYP9I91") → a letra é o 5º caractere;
+ * - termina em `DLDD` com até 3 letras antes ("9I91", "P9I91", "YP9I91") → numa placa de 7
+ *   caracteres, `DLDD` só cabe nas posições 4–7.
+ * Fora disso (termos curtos tipo "9I", "P9I9", ou "8G7") volta igual — trocar a letra ali daria
+ * falso positivo.
+ */
+function termoCanonico(termo: string): string {
+  if (/^[A-Z]{3}\d[A-J]\d{0,2}$/.test(termo)) return letraParaDigito(termo, 4);
+  const m = /^([A-Z]{0,3})\d[A-J]\d{2}$/.exec(termo);
+  if (m) return letraParaDigito(termo, m[1].length + 1);
+  return termo;
+}
+
 /**
  * Busca parcial de placa: normaliza ambos os lados (maiúsculas, sem hífen/
  * espaço) e testa substring. Tolerante a formato — "QKF2016" casa com
- * "QKF-2016" e "qkf" casa com ambos.
+ * "QKF-2016" e "qkf" casa com ambos. Tolerante também a antigo × Mercosul:
+ * "OYP9I91" casa com "OYP-9891" e vice-versa, inclusive em termo parcial
+ * ("OYP9I", "9I91", "9891") — ver `termoCanonico`.
  *
  * Termo vazio casa com tudo (filtro inativo).
  */
 export function placaCasa(placaCarro: string | null | undefined, termoBusca: string): boolean {
   const termo = normalizarPlaca(termoBusca);
   if (termo === "") return true;
-  return normalizarPlaca(placaCarro).includes(termo);
+  const placa = normalizarPlaca(placaCarro);
+  if (placa.includes(termo)) return true;
+  return placaCanonica(placa).includes(termoCanonico(termo));
 }
 
 /**
