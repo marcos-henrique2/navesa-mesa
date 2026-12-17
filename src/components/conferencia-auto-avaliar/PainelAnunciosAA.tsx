@@ -79,6 +79,15 @@ export function reais(v: number | null): ReactNode {
   return v === null ? <span className="text-[var(--text-subtle)]">—</span> : formatBRL(v);
 }
 
+/** Rola até a seção e põe o foco nela (leitor de tela acompanha); sem animação se o sistema pedir. */
+export function irPara(id: string) {
+  const alvo = document.getElementById(id);
+  if (!alvo) return;
+  const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  alvo.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "start" });
+  alvo.focus({ preventScroll: true });
+}
+
 export const TOM_CHIP: Record<TomAlertaAA, TomStatus> = { neg: "erro", warn: "aviso", pos: "ok", info: "info" };
 
 export function SelosAlerta({ alertas }: { alertas: ReadonlyArray<{ chave: string; texto: string; tom: TomAlertaAA }> }) {
@@ -328,9 +337,9 @@ export function AlertasAA({
   return (
     <section aria-labelledby="titulo-alertas-aa">
       <div className="mb-2.5 flex flex-wrap items-baseline gap-2.5">
-        <h2 id="titulo-alertas-aa" className="text-[14px] font-bold text-[var(--text-strong)]">
+        <h3 id="titulo-alertas-aa" className="text-[14px] font-bold text-[var(--text-strong)]">
           Alertas do Auto Avaliar
-        </h2>
+        </h3>
         <span className="text-rotulo text-[var(--text-muted)]">vermelho = agir hoje · amarelo = olhar · clique para filtrar</span>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -345,7 +354,7 @@ export function AlertasAA({
               title={off ? "Depende do arquivo que faltou" : undefined}
               aria-pressed={d.grupo ? undefined : ativo === d.chave}
               onClick={() => {
-                if (d.grupo) document.getElementById(d.grupo)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                if (d.grupo) irPara(d.grupo);
                 else onFiltrar(d.chave);
               }}
               className={cn(
@@ -470,9 +479,9 @@ export function QuadroPresencaAA({
       className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5 outline-none"
     >
       <div className="flex flex-wrap items-baseline gap-2.5">
-        <h2 id="titulo-presenca-aa" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+        <h3 id="titulo-presenca-aa" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
           <ListChecks className="size-4" aria-hidden="true" /> Visão geral por placa — está no sistema?
-        </h2>
+        </h3>
         <span className="text-rotulo text-[var(--text-muted)]">
           {linhas.length > 0 ? "anúncio mais recente de cada placa" : "Veículos Disponíveis do portal"} × estoque do NBS (qualquer Loja e Pátio) · clique no número para ver as placas
         </span>
@@ -715,9 +724,9 @@ export function PainelPortalAA({
   return (
     <section aria-labelledby="titulo-painel-portal" className="rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
       <div className="flex flex-wrap items-baseline gap-2.5">
-        <h2 id="titulo-painel-portal" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
+        <h3 id="titulo-painel-portal" className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
           <LayoutDashboard className="size-4" aria-hidden="true" /> Painel do portal
-        </h2>
+        </h3>
         <span className="text-rotulo text-[var(--text-muted)]">os mesmos números do Dashboard do Auto Avaliar</span>
       </div>
       <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1000,7 +1009,7 @@ export function GruposAA({
   const aguardando = visao ? visao.placas.filter((p) => p.atual.situacao === "pendente" || p.atual.situacao === "esperando_aprovacao") : [];
   return (
     <div className="grid gap-3.5 md:grid-cols-2">
-      <section id="grupo-fora-de-oferta" className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+      <section id="grupo-fora-de-oferta" tabIndex={-1} className="scroll-mt-4 rounded-superficie outline-none border border-line bg-[var(--bg-surface)] p-3.5">
         <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
           <CirclePause className="size-4" aria-hidden="true" /> Fora de oferta
         </h3>
@@ -1053,7 +1062,7 @@ export function GruposAA({
         )}
       </section>
 
-      <section id="grupo-nao-anunciado" className="scroll-mt-4 rounded-superficie border border-line bg-[var(--bg-surface)] p-3.5">
+      <section id="grupo-nao-anunciado" tabIndex={-1} className="scroll-mt-4 rounded-superficie outline-none border border-line bg-[var(--bg-surface)] p-3.5">
         <h3 className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-strong)]">
           <CameraOff className="size-4" aria-hidden="true" /> No estoque e não anunciado
         </h3>

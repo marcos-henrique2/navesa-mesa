@@ -99,6 +99,7 @@ import {
   SelosAlerta,
   SituacaoChip,
   dataHoraCurta,
+  irPara,
   reais,
   type CelulaPresenca,
   type ChaveChip,
@@ -142,15 +143,6 @@ const ROTULO_FILTRO_ALERTA: Record<ChaveAlertaAA, string> = {
 const DEPENDEM_DOS_RESULTADOS: readonly ChaveChip[] = ["sem_visualizacao", "oferta_abaixo", "oferta_atingiu"];
 const DEPENDEM_DA_LISTAGEM: readonly ChaveChip[] = ["mais_90_dias"];
 
-/** Rola até a seção e põe o foco nela (leitor de tela acompanha); sem animação se o sistema pedir. */
-function irPara(id: string) {
-  const alvo = document.getElementById(id);
-  if (!alvo) return;
-  const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  alvo.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "start" });
-  alvo.focus({ preventScroll: true });
-}
-
 /** Id da seção recolhível "Ver mais detalhes" (painel, quadro, alertas, tabela e grupos). */
 const ID_DETALHES = "detalhes-conferencia-aa";
 
@@ -183,6 +175,7 @@ export function ConferenciaAutoAvaliar() {
     setBusca("");
     setHistorico(null);
     setCelulaPresenca(null);
+    setDetalhesAbertos(false);
   }, []);
 
   const conferir = useCallback(async (lidas: EntradaConferencia[], f: Fonte) => {
@@ -318,7 +311,7 @@ export function ConferenciaAutoAvaliar() {
     setDetalhesAbertos(true);
     window.requestAnimationFrame(() => irPara(id));
   };
-  /** Card clicado: filtra a tabela (que mora nos detalhes) e leva até ela. */
+  /** Card clicado com filtro novo: filtra a tabela (que mora nos detalhes) e leva até ela. */
   const filtrarEIrParaTabela = (f: Filtro) => {
     setFiltro(f);
     abrirDetalhesEIr("tabela-conferencia-aa");
@@ -355,6 +348,7 @@ export function ConferenciaAutoAvaliar() {
           detalhe={resumoTotal}
           filtro={filtro}
           onFiltro={filtrarEIrParaTabela}
+          onLimpar={() => setFiltro("todos")}
           onFora={() => abrirDetalhesEIr("grupo-fora-de-oferta")}
           fora={visao ? (visao.soEmOferta ? null : visao.fora.length) : null}
           apoioFora={
@@ -494,12 +488,15 @@ export function ConferenciaAutoAvaliar() {
               />
               {detalhesAbertos ? "Ocultar detalhes" : "Ver mais detalhes"}
               <span className="text-[12.5px] font-medium text-[var(--text-muted)]">· {resumoDetalhes(exportacoes !== null, soDisponiveis, visao?.disponiveis != null)}</span>
+              {!detalhesAbertos && filtro !== "todos" && (
+                <span className="basis-full pl-[26px] text-[12.5px] font-semibold text-acc">Filtro ativo: {nomeFiltro(filtro)}</span>
+              )}
             </button>
           </h2>
           <div id={ID_DETALHES} hidden={!detalhesAbertos} className="space-y-4 border-t border-line p-3.5">
             {mostrarResultado && resultado && fonte?.tipo === "xls" && (
               <section>
-                <h2 className="mb-1.5 text-[14px] font-bold text-[var(--text-strong)]">Alertas do Auto Avaliar</h2>
+                <h3 className="mb-1.5 text-[14px] font-bold text-[var(--text-strong)]">Alertas do Auto Avaliar</h3>
                 <p className="text-apoio text-[var(--text-muted)]">
                   Não calculados: o .xls antigo não traz preço, visualizações nem quem saiu da oferta. Suba as duas exportações novas para ver os alertas.
                 </p>
@@ -604,6 +601,18 @@ export function ConferenciaAutoAvaliar() {
   );
 }
 
+/** Rótulos dos cards de resumo (também usados no aviso "Filtro ativo"). */
+const ROTULO_CARD: Record<"todos" | StatusConferencia, string> = {
+  todos: "Total no arquivo",
+  vendido: "Vendidos",
+  estoque: "Em estoque",
+  nao_encontrado: "Não encontrados",
+};
+
+function nomeFiltro(f: Filtro): string {
+  return f.startsWith("al:") ? ROTULO_FILTRO_ALERTA[f.slice(3) as ChaveAlertaAA] : ROTULO_CARD[f as "todos" | StatusConferencia];
+}
+
 /** O que mora em "Ver mais detalhes", conforme a fonte importada. */
 function resumoDetalhes(exportacoes: boolean, soDisponiveis: boolean, comDisponiveis: boolean): string {
   if (!exportacoes) return "alertas, tabela completa, fora de oferta e não anunciados";
@@ -648,6 +657,7 @@ function ResumoCards({
   detalhe,
   filtro,
   onFiltro,
+  onLimpar,
   onFora,
   fora,
   apoioFora,
@@ -656,7 +666,10 @@ function ResumoCards({
   /** Com Disponíveis: os cards mostram a soma e a quebra anunciados + cadastrados. `null` = só a Listagem. */
   detalhe: ResumoTotalAA | null;
   filtro: Filtro;
+  /** Ativa um filtro novo (abre os detalhes e leva à tabela). */
   onFiltro: (f: Filtro) => void;
+  /** Card já ativo clicado de novo: só limpa o filtro, sem abrir nem rolar. */
+  onLimpar: () => void;
   /** Leva ao grupo "Fora de oferta" (abre "Ver mais detalhes"). */
   onFora: () => void;
   /** `null` = não dá para calcular com esta fonte. */
@@ -669,7 +682,7 @@ function ResumoCards({
   const cards: { key: Filtro; label: string; valor: number; apoio: string | null; tone: string; icon: React.ReactNode }[] = [
     {
       key: "todos",
-      label: "Total no arquivo",
+      label: ROTULO_CARD["todos"],
       valor: r.total,
       apoio: quebra("total", "cadastrados sem anúncio"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-strong)]",
@@ -677,7 +690,7 @@ function ResumoCards({
     },
     {
       key: "vendido",
-      label: "Vendidos",
+      label: ROTULO_CARD["vendido"],
       valor: r.vendidos,
       apoio: quebra("vendidos", "cadastrados"),
       tone: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200",
@@ -685,7 +698,7 @@ function ResumoCards({
     },
     {
       key: "estoque",
-      label: "Em estoque",
+      label: ROTULO_CARD["estoque"],
       valor: r.em_estoque,
       apoio: quebra("em_estoque", "cadastrados"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--text-strong)]",
@@ -693,7 +706,7 @@ function ResumoCards({
     },
     {
       key: "nao_encontrado",
-      label: "Não encontrados",
+      label: ROTULO_CARD["nao_encontrado"],
       valor: r.nao_encontrados,
       apoio: quebra("nao_encontrados", "cadastrados"),
       tone: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200",
@@ -707,7 +720,7 @@ function ResumoCards({
         <button
           key={c.key}
           type="button"
-          onClick={() => onFiltro(filtro === c.key ? "todos" : c.key)}
+          onClick={() => (filtro === c.key ? onLimpar() : onFiltro(c.key))}
           className={cn(
             "rounded-xl border p-3 text-left transition",
             c.tone,
