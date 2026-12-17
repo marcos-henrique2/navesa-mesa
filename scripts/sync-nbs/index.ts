@@ -28,7 +28,7 @@ import { selectAll } from "@/lib/data/supabase";
 import { purgarLixeiraUmaVezPorDia, registrarDiffEstoque } from "./relatorios-diff";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
-import { syncVeiculos } from "./sync-veiculos";
+import { MAX_CONSIGNADOS_PLAUSIVEL, syncVeiculos } from "./sync-veiculos";
 import { syncVendas } from "./sync-vendas";
 import { gravarVeiculosNode, gravarVendasNode, removerVendasFantasma } from "./gravar";
 import {
@@ -243,8 +243,13 @@ async function main() {
     try {
       const resultadoVeiculos = await syncVeiculos(conn);
 
-      console.log(`Contagem filtro "em estoque" (DATA_VENDA NULL/sentinela): ${resultadoVeiculos.contagemFiltroEstoque}`);
-      console.log(`Filtro plausível (esperado ~900-1.300): ${resultadoVeiculos.filtroPlausivel ? "SIM" : "NÃO"}`);
+      console.log(
+        `Contagem filtro "em estoque" (DATA_VENDA NULL/sentinela): ${resultadoVeiculos.contagemFiltroEstoque} ` +
+          `(${resultadoVeiculos.contagemProprios} próprios + ${resultadoVeiculos.contagemConsignados} consignados)`,
+      );
+      console.log(
+        `Filtro plausível (esperado ~900-1.300 próprios e até ${MAX_CONSIGNADOS_PLAUSIVEL} consignados): ${resultadoVeiculos.filtroPlausivel ? "SIM" : "NÃO"}`,
+      );
       console.log(`Veículos mapeados: ${resultadoVeiculos.veiculos.length}`);
       console.log(`Tempo da query de valoriza/bônus (NBS.VEICULOS_CUSTOS_ESPECIFICOS, sem JOIN): ${resultadoVeiculos.tempoMsMapaValoriza}ms`);
       console.log(`Tempo das 6 queries sequenciais de custos detalhados: ${resultadoVeiculos.tempoMsCustosDetalhados}ms`);
@@ -342,14 +347,18 @@ async function main() {
       // o sync normal só faz UPSERT em `vendas` (nunca DELETE), então quando
       // uma venda é desfeita no NBS (devolução, financiamento caiu, troca
       // reentra como usado etc) e o chassi volta pro estoque, o registro
-      // antigo em `vendas` fica órfão pra sempre se ninguém remover. Ver
-      // removerVendasFantasma() em gravar.ts.
+      // antigo em `vendas` fica órfão pra sempre se ninguém remover. Desde
+      // os consignados (065), só apaga venda com data_venda no dia da
+      // entrada no estoque ou depois: venda anterior à reentrada é histórico
+      // e fica. Ver removerVendasFantasma() em gravar.ts.
       if (supabaseDisponivel() && chassisEmEstoqueAtual.length > 0) {
         const sbEscrita = criarClienteSupabaseServiceRole();
-        const remocao = await removerVendasFantasma(sbEscrita, chassisEmEstoqueAtual);
+        const remocao = await removerVendasFantasma(sbEscrita, veiculosEmEstoqueAtual);
         console.log(
           `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
-            `por estarem em estoque hoje (de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
+            `por estarem em estoque hoje com venda no dia da entrada ou depois ` +
+            `(${remocao.preservadas} venda(s) anterior(es) à reentrada preservada(s); ` +
+            `de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
         );
       }
 

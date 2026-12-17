@@ -17,9 +17,11 @@ type ColunaCustoEstoque =
   | "custo_comissoes"
   | "custo_despesas_gerais";
 
-export type VeiculoRow = Omit<VeiculoParsed, "data_entrada" | ColunaCustoEstoque> & {
+export type VeiculoRow = Omit<VeiculoParsed, "data_entrada" | "consignado" | ColunaCustoEstoque> & {
   snapshot_id: number;
   data_entrada: string | null;
+  /** Coluna da 065 (`veiculos.consignado`, boolean not null default false). */
+  consignado?: boolean | null;
 } & {
   /** Registros pré-sync podem estar NULL no banco — `veiculoFromRow` lê como 0. */
   [K in ColunaCustoEstoque]?: number | null;
@@ -63,6 +65,7 @@ export function veiculoToRow(v: VeiculoParsed, snapshotId: number): Record<strin
     custo_forplan: v.custo_forplan,
     custo_comissoes: v.custo_comissoes,
     custo_despesas_gerais: v.custo_despesas_gerais,
+    consignado: v.consignado,
     // custo_adm NÃO entra aqui de propósito — sem CODIGO_CUSTO/TIPO mapeado
     // (ver VeiculoParsed em nbs-xlsx.ts e migrations 040/048). Omitir a
     // chave deixa o Postgres gravar NULL (coluna NULLABLE SEM DEFAULT) em
@@ -107,6 +110,7 @@ export function veiculoFromRow(r: VeiculoRow): VeiculoParsed {
     // custo_adm: leitura direta, SEM fallback pra 0 — NULL aqui significa
     // "não apurado" (ver nota em VeiculoParsed), nunca "zero conhecido".
     custo_adm: r.custo_adm ?? null,
+    consignado: r.consignado === true,
   };
 }
 

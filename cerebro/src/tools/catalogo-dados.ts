@@ -57,6 +57,7 @@ const COLUNAS_VEICULO: readonly ColunaCatalogo[] = [
   c("custo_comissoes", "numeric (R$)", "Comissões já lançadas."),
   c("custo_despesas_gerais", "numeric (R$)", "Despesas gerais."),
   c("custo_adm", "numeric (R$)", "Despesas ADM (NULL = não apurado)."),
+  c("consignado", "boolean", "Carro consignado (de terceiro, a loja vende por ele). Entra em custo/preço como os outros (065)."),
 ];
 
 export const CATALOGO: readonly TabelaCatalogo[] = [

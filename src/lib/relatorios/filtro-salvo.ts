@@ -137,6 +137,7 @@ export function filtroSalvoDaTela(
     [e.filtroFlag !== "all", "Promoção/brinde"],
     [e.filtroRepasse !== "all", "Em repasse"],
     [e.filtroReservado !== "all", "Reservado"],
+    [(e.filtroConsignado ?? "all") !== "all", "Consignado"],
     [!!e.anoMin.trim() || !!e.anoMax.trim(), "Ano"],
     [!!e.kmMin.trim() || !!e.kmMax.trim(), "KM"],
     [!!e.precoMin.trim() || !!e.precoMax.trim(), "Preço"],

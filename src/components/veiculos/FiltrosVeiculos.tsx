@@ -13,6 +13,7 @@ type FiltroCautelarValor = "all" | StatusCautelar | "sem";
 type FiltroFlagValor = "all" | "promocao" | "brinde" | "qualquer";
 type FiltroRepasseValor = "all" | "sim" | "nao";
 type FiltroReservadoValor = "all" | "sim" | "nao";
+type FiltroConsignadoValor = "all" | "sim" | "nao";
 
 type SelectOption = [string, string];
 
@@ -29,6 +30,9 @@ type FiltrosVeiculosProps = {
   filtroSituacao: string;
   setFiltroSituacao: (v: string) => void;
   situacoes: string[];
+
+  filtroConsignado: FiltroConsignadoValor;
+  setFiltroConsignado: (v: FiltroConsignadoValor) => void;
 
   avancadoOpen: boolean;
   setAvancadoOpen: (v: boolean | ((p: boolean) => boolean)) => void;
@@ -111,6 +115,7 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
     filtroLoja, setFiltroLoja, lojasCods, lojas,
     filtroMarca, setFiltroMarca, marcas,
     filtroSituacao, setFiltroSituacao, situacoes,
+    filtroConsignado, setFiltroConsignado,
     avancadoOpen, setAvancadoOpen, filtrosAvancadosAtivos,
     search, setSearch,
     filtroCor, setFiltroCor, cores,
@@ -162,6 +167,17 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
           options={[
             ["all", "Todas"],
             ...situacoes.map((s) => [s, s] as SelectOption)
+          ]}
+        />
+        <Select
+          label="Consignado"
+          value={filtroConsignado}
+          onChange={(v) => setFiltroConsignado(v as FiltroConsignadoValor)}
+          destaque={filtroConsignado !== "all"}
+          options={[
+            ["all", "Todos"],
+            ["sim", "Só consignados"],
+            ["nao", "Sem consignados"],
           ]}
         />
 
@@ -353,14 +369,17 @@ export function FiltrosVeiculos(props: FiltrosVeiculosProps) {
   );
 }
 
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: SelectOption[] }) {
+function Select({ label, value, onChange, options, destaque = false }: { label: string; value: string; onChange: (v: string) => void; options: SelectOption[]; destaque?: boolean }) {
   return (
     <label className="flex items-center gap-1.5 text-sm">
       <span className="text-[var(--text-muted)]">{label}:</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="max-w-56 rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]"
+        className={cn(
+          "max-w-56 rounded-md border bg-[var(--bg-surface)] px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand-600)]",
+          destaque ? "border-consline text-cons" : "border-[var(--border-base)]",
+        )}
       >
         {options.map(([v, l]) => (
           <option key={v} value={v}>{l}</option>

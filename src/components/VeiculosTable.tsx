@@ -41,6 +41,8 @@ import { showInfoToast, showSuccessToast } from "./ui/Toast";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { EstoqueKpis, EstoqueKpisAnterior } from "@/components/veiculos/EstoqueKpis";
 import { useLayoutEstoque } from "@/components/veiculos/useLayoutEstoque";
+import { FaixaConsignados } from "@/components/veiculos/FaixaConsignados";
+import { SeloConsignado } from "@/components/ui/SeloConsignado";
 
 const ID_TABELA = "estoque-tabela";
 
@@ -101,6 +103,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     filtroFlag, setFiltroFlag,
     filtroRepasse, setFiltroRepasse,
     filtroReservado, setFiltroReservado,
+    filtroConsignado, setFiltroConsignado,
+    consignados,
     idadeMin, setIdadeMin, idadeMax, setIdadeMax,
     margemMin, setMargemMin, margemMax, setMargemMax,
     dataEntradaDe, setDataEntradaDe, dataEntradaAte, setDataEntradaAte,
@@ -203,6 +207,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         return (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <Link href={`/veiculos/${row.original.chassi}`} onClick={(e) => e.stopPropagation()} className={cn("rounded font-mono text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-600)]", novo && "font-bold tracking-[0.04em] text-[var(--text-strong)]")}>{placa}</Link>
+            {row.original.consignado && <SeloConsignado />}
             {reservado && (
               <span
                 className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-800 dark:bg-red-950/40 dark:text-red-300"
@@ -450,10 +455,18 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         <EstoqueKpisAnterior kpis={kpis} status={statusFiltro} />
       )}
 
+      <FaixaConsignados
+        resumo={consignados}
+        soConsignados={filtroConsignado === "sim"}
+        onAlternar={() => setFiltroConsignado(filtroConsignado === "sim" ? "all" : "sim")}
+        controla={ID_TABELA}
+      />
+
       <FiltrosVeiculos
         filtroLoja={filtroLoja} setFiltroLoja={setFiltroLoja} lojasCods={lojasCods} lojas={lojas}
         filtroMarca={filtroMarca} setFiltroMarca={setFiltroMarca} marcas={marcas}
         filtroSituacao={filtroSituacao} setFiltroSituacao={setFiltroSituacao} situacoes={situacoes}
+        filtroConsignado={filtroConsignado} setFiltroConsignado={setFiltroConsignado}
         avancadoOpen={avancadoOpen} setAvancadoOpen={setAvancadoOpen} filtrosAvancadosAtivos={filtrosAvancadosAtivos}
         search={search} setSearch={setSearch}
         filtroCor={filtroCor} setFiltroCor={setFiltroCor} cores={cores}
@@ -640,7 +653,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         filtroSalvo={relatorioCustomOpen ? filtroSalvoDaTela(
           {
             filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
-            filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+            filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, filtroConsignado,
             anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
             idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
           },
@@ -660,7 +673,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
           filtros={descreverFiltros({
             filtros: filtrosDaTela({
               filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
-              filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+              filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, filtroConsignado,
               anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
               idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
             }),

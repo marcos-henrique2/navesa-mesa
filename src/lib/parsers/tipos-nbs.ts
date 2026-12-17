@@ -70,6 +70,12 @@ export type VeiculoParsed = {
   custo_despesas_gerais: number;
   /** Só leitura — ver NOTA acima. Sempre `null` até existir fórmula de cálculo. */
   custo_adm?: number | null;
+  /**
+   * Carro consignado (NBS.VEICULOS: NOVO_USADO='C' e CONSIGNATO='S'), migration 065. Entra em
+   * custo, preço e relatórios como os demais; a tela de Estoque mostra selo e filtro. O parser
+   * manual de XLSX não tem a coluna e grava sempre `false`.
+   */
+  consignado: boolean;
 };
 
 export type SnapshotMeta = {

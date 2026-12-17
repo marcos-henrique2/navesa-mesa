@@ -44,6 +44,8 @@ export type FiltrosEstoque = {
   flag?: FiltroFlagEstoque | null;
   repasse?: FiltroSimNao | null;
   reservado?: FiltroSimNao | null;
+  /** "sim" = só consignados; "nao" = sem consignados (065). */
+  consignado?: FiltroSimNao | null;
   anoMin?: number | null;
   anoMax?: number | null;
   kmMin?: number | null;
@@ -204,6 +206,8 @@ export function passaFiltrosEstoque(v: VeiculoParsed, f: FiltrosEstoque, apoio: 
     if (f.dataEntradaDe && dia < f.dataEntradaDe) return false;
     if (f.dataEntradaAte && dia > f.dataEntradaAte) return false;
   }
+  if (f.consignado === "sim" && !v.consignado) return false;
+  if (f.consignado === "nao" && v.consignado) return false;
   if (f.repasse != null) {
     const ehRepasse = ehPraRepasse(v, apoio.anoRef);
     if (f.repasse === "sim" && !ehRepasse) return false;
@@ -252,6 +256,8 @@ export type EstadoFiltrosTela = {
   filtroFlag: "all" | FiltroFlagEstoque;
   filtroRepasse: "all" | FiltroSimNao;
   filtroReservado: "all" | FiltroSimNao;
+  /** Opcional: só a tela de Estoque tem (065). Ausente = "all". */
+  filtroConsignado?: "all" | FiltroSimNao;
   anoMin: string; anoMax: string;
   kmMin: string; kmMax: string;
   precoMin: string; precoMax: string;
@@ -288,6 +294,7 @@ export function filtrosDaTela(e: EstadoFiltrosTela): FiltrosEstoque {
     flag: semAll(e.filtroFlag),
     repasse: semAll(e.filtroRepasse),
     reservado: semAll(e.filtroReservado),
+    consignado: semAll(e.filtroConsignado ?? "all"),
     anoMin: num(e.anoMin), anoMax: num(e.anoMax),
     kmMin: num(e.kmMin), kmMax: num(e.kmMax),
     precoMin: num(e.precoMin), precoMax: num(e.precoMax),

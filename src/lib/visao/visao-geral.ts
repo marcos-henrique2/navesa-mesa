@@ -37,6 +37,7 @@ export const FILTROS_ESTOQUE_VAZIOS = {
   filtroFlag: "all",
   filtroRepasse: "all",
   filtroReservado: "all",
+  filtroConsignado: "all",
   anoMin: "",
   anoMax: "",
   kmMin: "",

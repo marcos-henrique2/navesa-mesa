@@ -18,6 +18,7 @@ import { usePersistedState } from "@/lib/hooks/usePersistedState";
 import { showSuccessToast, showErrorToast } from "../ui/Toast";
 import type { SortingState, RowSelectionState } from "@tanstack/react-table";
 import { aplicarLimparFiltros } from "./filtros-iniciais";
+import { resumirConsignados } from "@/lib/veiculos/consignados-estoque";
 
 function todayISOLocal(): string {
   const d = new Date();
@@ -66,6 +67,8 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
   const [filtroFlag, setFiltroFlag] = usePersistedState<"all" | "promocao" | "brinde" | "qualquer">("veiculos:filtroFlag", "all");
   const [filtroRepasse, setFiltroRepasse] = usePersistedState<"all" | "sim" | "nao">("veiculos:filtroRepasse", "all");
   const [filtroReservado, setFiltroReservado] = usePersistedState<"all" | "sim" | "nao">("veiculos:filtroReservado", "all");
+  // Consignado (065): "sim" = só consignados, "nao" = sem consignados.
+  const [filtroConsignado, setFiltroConsignado] = usePersistedState<"all" | "sim" | "nao">("veiculos:filtroConsignado", "all");
   const [idadeMin, setIdadeMin] = usePersistedState<string>("veiculos:idadeMin", "");
   const [idadeMax, setIdadeMax] = usePersistedState<string>("veiculos:idadeMax", "");
   const [margemMin, setMargemMin] = usePersistedState<string>("veiculos:margemMin", "");
@@ -158,7 +161,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     // Regra dos filtros: `passaFiltrosEstoque` (puro, compartilhado com o cérebro).
     const filtros = filtrosDaTela({
       filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
-      filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado,
+      filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, filtroConsignado,
       anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax,
       idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search,
     });
@@ -179,7 +182,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
         }
       : undefined;
     return filtrarEstoque(veiculos, filtros, apoio, preFiltro);
-  }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search, modoPrioridade, diagnosticosPrioridade]);
+  }, [veiculos, filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio, filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, filtroConsignado, classifMap, fipeBatch, cautelares, flags, anoMin, anoMax, kmMin, kmMax, precoMin, precoMax, diasMin, diasMax, idadeMin, idadeMax, margemMin, margemMax, dataEntradaDe, dataEntradaAte, search, modoPrioridade, diagnosticosPrioridade]);
 
   const filtered = useMemo(() => {
     return filteredExceptStatus.filter((v) => {
@@ -204,6 +207,13 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     return { realQt, prepQt, realRs, prepRs, totalQt: realQt + prepQt, totalRs: realRs + prepRs };
   }, [filteredExceptStatus]);
 
+  // Faixa "Consignados" (065): só respeita o filtro de LOJA (não os demais), pra mostrar quantos
+  // existem mesmo com "Sem consignados" ou outros filtros ligados. Custo = mesmo dos cards.
+  const consignados = useMemo(
+    () => resumirConsignados(veiculos, filtroLoja === "all" ? null : Number(filtroLoja)),
+    [veiculos, filtroLoja],
+  );
+
   const limparFiltros = () => {
     aplicarLimparFiltros({
       setStatusFiltro,
@@ -220,6 +230,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
       setFiltroFlag,
       setFiltroRepasse,
       setFiltroReservado,
+      setFiltroConsignado,
       setAnoMin,
       setAnoMax,
       setKmMin,
@@ -351,6 +362,7 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     filtroLoja !== "all",
     filtroMarca !== "all",
     filtroSituacao !== "all",
+    filtroConsignado !== "all",
     modoPrioridade !== null,
   ].filter(Boolean).length;
 
@@ -404,6 +416,9 @@ export function useVeiculosTable({ filtrosPrioridade }: UseVeiculosTableProps = 
     setFiltroRepasse,
     filtroReservado,
     setFiltroReservado,
+    filtroConsignado,
+    setFiltroConsignado,
+    consignados,
     idadeMin,
     setIdadeMin,
     idadeMax,

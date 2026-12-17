@@ -105,6 +105,7 @@ export function veiculo(over: Partial<VeiculoParsed> = {}): VeiculoParsed {
     custo_forplan: 0,
     custo_comissoes: 0,
     custo_despesas_gerais: 0,
+    consignado: false,
     ...over,
   } as VeiculoParsed;
 }

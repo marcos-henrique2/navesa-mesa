@@ -52,44 +52,95 @@ export function sanitizarChassisParaRemocao(chassis: (string | null | undefined)
   return [...vistos];
 }
 
+/** Carro do estoque atual, como `removerVendasFantasma` precisa dele. */
+export type CarroEmEstoque = { chassi: string | null | undefined; data_entrada: Date | string | null | undefined };
+
+const DIA_SP = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Dia civil "YYYY-MM-DD" em America/Sao_Paulo (null se ausente/inválido). */
+function diaSaoPaulo(d: Date | string | null | undefined): string | null {
+  if (d == null || d === "") return null;
+  const t = new Date(d);
+  return Number.isNaN(t.getTime()) ? null : DIA_SP.format(t);
+}
+
 /**
- * Remove de `vendas` (Supabase) qualquer chassi que esteja, HOJE, na lista de
- * estoque atual (`chassisEmEstoqueAtual` — a mesma lista validada que
- * `syncVeiculos()` usa pra gravar o snapshot de estoque, ver FILTRO_ESTOQUE
- * em sync-veiculos.ts, recall 98,7%/precisão 99,9%).
+ * Decide (função PURA) quais chassis de `vendas` são fantasma, dado o estoque atual e as
+ * vendas gravadas desses chassis.
  *
- * Por quê: um veículo não pode estar em estoque E em `vendas` ao mesmo tempo.
- * Se estiver, é uma venda "fantasma" — um upsert antigo que nunca foi
- * desfeito, porque o sync de vendas só faz UPSERT (nunca DELETE) e a query
- * de vendas (janela de 90 dias) simplesmente para de encontrar aquele chassi
- * quando a venda é desfeita no NBS (devolução, financiamento caiu, veículo
- * reentra como usado numa troca etc — o motivo exato não importa, o que
- * importa é que ele está em estoque agora). Achado do Marcos testando a tela
- * de conferência: carros que ele sabia estar em estoque apareciam como
- * "Vendido" — e também distorcia o relatório "Vendas Usados Matriz", que lê
- * `vendas` inteira.
+ * Regra (17/12/2026, consignados): só é fantasma a venda com `data_venda` NO DIA OU DEPOIS da
+ * `data_entrada` do carro no estoque atual. Venda ANTERIOR à reentrada é histórico legítimo
+ * (o carro foi vendido, saiu e voltou — ex.: consignado que reentra) e fica. Casos:
+ *   - venda ≥ entrada → fantasma (a venda foi desfeita no NBS e o carro voltou);
+ *   - venda < entrada → histórico, fica (ex.: LJXCU3BB6THF16858, WV1DA42H2PA013464);
+ *   - sem `data_entrada` no estoque ou sem `data_venda` na venda → fantasma (comportamento de
+ *     antes: sem data não dá pra provar que é histórico, e o estoque manda).
+ * Comparação por DIA em Brasília (as duas colunas são timestamptz de DATE do Oracle).
+ */
+export function escolherVendasFantasma(
+  estoque: readonly CarroEmEstoque[],
+  vendas: readonly { chassi: string; data_venda: string | null }[],
+): string[] {
+  const entradaPorChassi = new Map<string, string | null>();
+  for (const c of estoque) {
+    const chassi = c.chassi?.trim();
+    if (chassi) entradaPorChassi.set(chassi, diaSaoPaulo(c.data_entrada));
+  }
+  const fantasmas = new Set<string>();
+  for (const v of vendas) {
+    const chassi = v.chassi.trim();
+    if (!entradaPorChassi.has(chassi)) continue;
+    const entrada = entradaPorChassi.get(chassi) ?? null;
+    const venda = diaSaoPaulo(v.data_venda);
+    if (entrada == null || venda == null || venda >= entrada) fantasmas.add(chassi);
+  }
+  return [...fantasmas];
+}
+
+/**
+ * Remove de `vendas` (Supabase) as vendas "fantasma" dos carros que estão, HOJE, no estoque
+ * atual (`estoqueAtual` — a mesma lista validada que `syncVeiculos()` usa pra gravar o
+ * snapshot, ver FILTRO_ESTOQUE em sync-veiculos.ts).
  *
- * DELETE de verdade (não upsert): o registro não deve existir em `vendas`
- * enquanto o veículo estiver em estoque.
+ * Por quê: um veículo não pode estar em estoque E vendido DEPOIS de entrar. Se estiver, é uma
+ * venda "fantasma" — um upsert antigo que nunca foi desfeito, porque o sync de vendas só faz
+ * UPSERT (nunca DELETE) e a query de vendas (janela de 90 dias) para de encontrar aquele
+ * chassi quando a venda é desfeita no NBS (devolução, financiamento caiu etc). Achado do
+ * Marcos testando a tela de conferência: carros em estoque apareciam como "Vendido" — e
+ * também distorcia o relatório "Vendas Usados Matriz", que lê `vendas` inteira.
  *
- * `removidos` reflete só os chassis que de fato existiam em `vendas` (não é
- * o tamanho de `chassisEmEstoqueAtual`) — a maior parte do estoque nunca
- * esteve em `vendas`.
+ * Desde os consignados (065), venda ANTERIOR à reentrada do carro é preservada — ver
+ * `escolherVendasFantasma`. Antes, todo chassi em estoque era apagado de `vendas`, o que
+ * apagaria 2 vendas legítimas de reentrada.
+ *
+ * DELETE de verdade (não upsert). `removidos` reflete só as linhas de fato apagadas.
  */
 export async function removerVendasFantasma(
   sb: SupabaseClient,
-  chassisEmEstoqueAtual: (string | null | undefined)[],
-): Promise<{ removidos: number }> {
-  const chassis = sanitizarChassisParaRemocao(chassisEmEstoqueAtual);
-  if (chassis.length === 0) return { removidos: 0 };
+  estoqueAtual: readonly CarroEmEstoque[],
+): Promise<{ removidos: number; preservadas: number }> {
+  const chassis = sanitizarChassisParaRemocao(estoqueAtual.map((c) => c.chassi));
+  if (chassis.length === 0) return { removidos: 0, preservadas: 0 };
 
   let removidos = 0;
+  let preservadas = 0;
   for (const lote of chunk(chassis, 500)) {
-    const { error, count } = await sb.from("vendas").delete({ count: "exact" }).in("chassi", lote);
+    const { data, error: erroLeitura } = await sb.from("vendas").select("chassi, data_venda").in("chassi", lote);
+    if (erroLeitura) throw new Error(`removerVendasFantasma: ${erroLeitura.message}`);
+    const vendas = (data ?? []) as { chassi: string; data_venda: string | null }[];
+    const fantasmas = escolherVendasFantasma(estoqueAtual, vendas);
+    preservadas += vendas.length - fantasmas.length;
+    if (fantasmas.length === 0) continue;
+    const { error, count } = await sb.from("vendas").delete({ count: "exact" }).in("chassi", fantasmas);
     if (error) throw new Error(`removerVendasFantasma: ${error.message}`);
     removidos += count ?? 0;
   }
-  return { removidos };
+  return { removidos, preservadas };
 }
 
 /**
