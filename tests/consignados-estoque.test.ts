@@ -21,6 +21,7 @@ import {
   removerVendasFantasma,
   vendasAnterioresAEntrada,
 } from "../scripts/sync-nbs/gravar";
+import { confirmarVendasNoNbs } from "../scripts/sync-nbs/sync-vendas";
 import { veiculoFromRow, veiculoToRow, type VeiculoRow } from "@/lib/data/mappers/veiculos";
 import { filtrosDaTela, passaFiltrosEstoque, type EstadoFiltrosTela } from "@/lib/inventory/filtros-estoque";
 import { filtroSalvoDaTela } from "@/lib/relatorios/filtro-salvo";
@@ -85,9 +86,22 @@ describe("mapearVeiculo — consignado (CONSIGNATO)", () => {
 });
 
 describe("veiculoToRow / veiculoFromRow — consignado", () => {
-  it("vai pro insert de veiculos só quando true (upload manual antes da 065 não quebra)", () => {
+  it("toda linha leva a chave consignado (boolean), true ou false", () => {
     assert.equal(veiculoToRow(veiculo({ consignado: true }), 1).consignado, true);
-    assert.equal("consignado" in veiculoToRow(veiculo(), 1), false);
+    const propria = veiculoToRow(veiculo(), 1);
+    assert.equal("consignado" in propria, true);
+    assert.equal(propria.consignado, false);
+  });
+
+  it("lote misto (consignado + próprio) tem conjuntos de chaves idênticos (postgrest ?columns=)", () => {
+    const lote = [
+      veiculoToRow(veiculo({ chassi: "C1", consignado: true }), 1),
+      veiculoToRow(veiculo({ chassi: "P1", consignado: false }), 1),
+      veiculoToRow(veiculo({ chassi: "P2" }), 1),
+    ];
+    const chaves = lote.map((l) => Object.keys(l).sort().join(","));
+    assert.equal(new Set(chaves).size, 1);
+    for (const l of lote) assert.equal(typeof l.consignado, "boolean");
   });
 
   it("volta do banco; linha sem a coluna (antes da 065) = false", () => {
@@ -229,7 +243,26 @@ describe("removerVendasFantasma — só reconfirma no NBS os candidatos", () => 
     );
     assert.deepEqual(perguntados, [["REENTROU"]]);
     assert.deepEqual(apagados, [["DESFEITA"]]);
-    assert.deepEqual(r, { removidos: 1, preservadas: 1 });
+    assert.deepEqual(r, { removidos: 1, preservadas: 1, falhaNbs: null });
+  });
+
+  it("NBS fora do ar: pula a limpeza inteira (nada apagado) e devolve o motivo, sem lançar", async () => {
+    const { sb, apagados } = sbFalso([
+      { chassi: "REENTROU", data_venda: "2026-10-08T03:00:00+00:00" },
+      { chassi: "DESFEITA", data_venda: "2026-11-25T03:00:00+00:00" },
+    ]);
+    const r = await removerVendasFantasma(
+      sb,
+      [
+        { chassi: "REENTROU", data_entrada: ENTRADA },
+        { chassi: "DESFEITA", data_entrada: ENTRADA },
+      ],
+      async () => {
+        throw new Error("ORA-12170: TNS connect timeout");
+      },
+    );
+    assert.deepEqual(apagados, []);
+    assert.deepEqual(r, { removidos: 0, preservadas: 0, falhaNbs: "ORA-12170: TNS connect timeout" });
   });
 
   it("sem candidato, não consulta o NBS", async () => {
@@ -240,6 +273,34 @@ describe("removerVendasFantasma — só reconfirma no NBS os candidatos", () => 
       return new Set();
     });
     assert.equal(consultou, false);
+  });
+});
+
+describe("confirmarVendasNoNbs (Oracle falso)", () => {
+  it("devolve chassi+dia de Brasília de cada linha vendida, com binds por chassi e lotes de 500", async () => {
+    const chamadas: { sql: string; binds: Record<string, string> }[] = [];
+    const conn = {
+      execute: async (sql: string, binds: Record<string, string>) => {
+        chamadas.push({ sql, binds });
+        if (chamadas.length > 1) return { rows: [] };
+        return {
+          rows: [
+            { CHASSI_COMPLETO: "LJXCU3BB6THF16858", DATA_VENDA: new Date("2026-10-08T03:00:00Z") },
+            // 23h de 19/07 em Brasília: a chave é do dia 19, não do 20 (UTC)
+            { CHASSI_COMPLETO: "WV1DA42H2PA013464 ", DATA_VENDA: new Date("2026-07-20T02:00:00Z") },
+          ],
+        };
+      },
+    } as unknown as Parameters<typeof confirmarVendasNoNbs>[0];
+    const chassis = ["LJXCU3BB6THF16858", "WV1DA42H2PA013464", ...Array.from({ length: 499 }, (_, i) => `X${i}`)];
+    const r = await confirmarVendasNoNbs(conn, chassis);
+    assert.deepEqual([...r].sort(), ["LJXCU3BB6THF16858|2026-10-08", "WV1DA42H2PA013464|2026-07-19"]);
+    assert.equal(chamadas.length, 2);
+    assert.equal(Object.keys(chamadas[0].binds).length, 500);
+    assert.equal(chamadas[0].binds.c0, "LJXCU3BB6THF16858");
+    assert.match(chamadas[0].sql, /^SELECT v\.CHASSI_COMPLETO, v\.DATA_VENDA FROM NBS\.VEICULOS v/);
+    assert.match(chamadas[0].sql, /CHASSI_COMPLETO IN \(:c0,:c1,/);
+    assert.match(chamadas[0].sql, /v\.DATA_VENDA IS NOT NULL/);
   });
 });
 

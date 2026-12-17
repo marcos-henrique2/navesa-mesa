@@ -166,26 +166,41 @@ export async function removerVendasFantasma(
   sb: SupabaseClient,
   estoqueAtual: readonly CarroEmEstoque[],
   confirmarNoNbs: ConfirmarVendasNbs,
-): Promise<{ removidos: number; preservadas: number }> {
+): Promise<{ removidos: number; preservadas: number; falhaNbs: string | null }> {
   const chassis = sanitizarChassisParaRemocao(estoqueAtual.map((c) => c.chassi));
-  if (chassis.length === 0) return { removidos: 0, preservadas: 0 };
+  if (chassis.length === 0) return { removidos: 0, preservadas: 0, falhaNbs: null };
 
-  let removidos = 0;
-  let preservadas = 0;
+  // 1. Lê tudo antes de apagar qualquer coisa: se a reconfirmação no NBS falhar, nada é apagado.
+  const vendas: { chassi: string; data_venda: string | null }[] = [];
   for (const lote of chunk(chassis, 500)) {
     const { data, error: erroLeitura } = await sb.from("vendas").select("chassi, data_venda").in("chassi", lote);
     if (erroLeitura) throw new Error(`removerVendasFantasma: ${erroLeitura.message}`);
-    const vendas = (data ?? []) as { chassi: string; data_venda: string | null }[];
-    const reconfirmar = vendasAnterioresAEntrada(estoqueAtual, vendas);
-    const confirmadas = reconfirmar.length > 0 ? await confirmarNoNbs(reconfirmar) : new Set<string>();
-    const fantasmas = escolherVendasFantasma(estoqueAtual, vendas, confirmadas);
-    preservadas += vendas.length - fantasmas.length;
-    if (fantasmas.length === 0) continue;
-    const { error, count } = await sb.from("vendas").delete({ count: "exact" }).in("chassi", fantasmas);
+    vendas.push(...((data ?? []) as { chassi: string; data_venda: string | null }[]));
+  }
+
+  // 2. Reconfirma no NBS só os candidatos a passagem anterior. Falha aqui PULA a limpeza (não
+  //    derruba o sync de vendas, cujo upsert já foi feito): sem a resposta do NBS não dá pra
+  //    separar reentrada legítima de venda desfeita.
+  const reconfirmar = vendasAnterioresAEntrada(estoqueAtual, vendas);
+  let confirmadas = new Set<string>();
+  if (reconfirmar.length > 0) {
+    try {
+      confirmadas = await confirmarNoNbs(reconfirmar);
+    } catch (err) {
+      return { removidos: 0, preservadas: 0, falhaNbs: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  // 3. Apaga as fantasmas.
+  const fantasmas = escolherVendasFantasma(estoqueAtual, vendas, confirmadas);
+  const preservadas = vendas.length - fantasmas.length;
+  let removidos = 0;
+  for (const lote of chunk(fantasmas, 500)) {
+    const { error, count } = await sb.from("vendas").delete({ count: "exact" }).in("chassi", lote);
     if (error) throw new Error(`removerVendasFantasma: ${error.message}`);
     removidos += count ?? 0;
   }
-  return { removidos, preservadas };
+  return { removidos, preservadas, falhaNbs: null };
 }
 
 /**

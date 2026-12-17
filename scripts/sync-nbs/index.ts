@@ -373,17 +373,25 @@ async function main() {
       // os consignados (065), venda de passagem ANTERIOR (dia < entrada atual)
       // que o NBS reconfirma (linha antiga com DATA_VENDA) é histórico e fica.
       // Ver removerVendasFantasma() em gravar.ts.
+      let avisoLimpezaFantasma: string | null = null;
       if (supabaseDisponivel() && chassisEmEstoqueAtual.length > 0) {
         const sbEscrita = criarClienteSupabaseServiceRole();
         const remocao = await removerVendasFantasma(sbEscrita, veiculosEmEstoqueAtual, (chassis) =>
           confirmarVendasNoNbs(conn, chassis),
         );
-        console.log(
-          `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
-            `por estarem em estoque hoje ` +
-            `(${remocao.preservadas} venda(s) de passagem anterior reconfirmada(s) no NBS e preservada(s); ` +
-            `de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
-        );
+        if (remocao.falhaNbs) {
+          avisoLimpezaFantasma =
+            `Limpeza de vendas fantasma pulada: falhou a reconfirmação no NBS (${remocao.falhaNbs}). ` +
+            `Nada foi apagado de vendas; a próxima rodada tenta de novo.`;
+          console.warn(`\n(aviso) ${avisoLimpezaFantasma}`);
+        } else {
+          console.log(
+            `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
+              `por estarem em estoque hoje ` +
+              `(${remocao.preservadas} venda(s) de passagem anterior reconfirmada(s) no NBS e preservada(s); ` +
+              `de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
+          );
+        }
       }
 
       const fimVendas = new Date();
@@ -393,7 +401,11 @@ async function main() {
         status: "sucesso",
         linhas_lidas: resultadoVendas.contagemJanela,
         linhas_gravadas: linhasGravadasVendas,
-        erro_mensagem: resultadoVendas.filtroPlausivel ? null : "Filtro fora da faixa plausível — ver warnings.",
+        // status segue 'sucesso' (o upsert foi feito); o aviso da limpeza pulada fica registrado aqui.
+        erro_mensagem:
+          [resultadoVendas.filtroPlausivel ? null : "Filtro fora da faixa plausível — ver warnings.", avisoLimpezaFantasma]
+            .filter((m): m is string => m !== null)
+            .join(" ") || null,
       });
     } catch (err) {
       const fimVendas = new Date();
