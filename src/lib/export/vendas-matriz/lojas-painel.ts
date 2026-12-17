@@ -5,7 +5,11 @@
 
 import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import { isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
-import { COD_EMPRESA_MATRIZ } from "@/lib/export/vendas-matriz/tipos";
+import { COD_EMPRESA_MATRIZ, isNomeAutoAvaliar } from "@/lib/export/vendas-matriz/tipos";
+import { FILTROS_VAZIOS, escreverEstadoUrl, type AbaPainel } from "@/lib/export/vendas-matriz/filtrar-vendas";
+import { RECORTE_VAZIO, comRecorteNaUrl } from "@/lib/export/vendas-matriz/filtro-rapido";
+
+export const ROTA_PAINEL_VENDAS = "/vendas-usados-matriz";
 
 /** Sem `?loja` na URL, o painel abre na Matriz. */
 export const COD_EMPRESA_PADRAO = COD_EMPRESA_MATRIZ;
@@ -53,4 +57,18 @@ export function comLojaNaUrl(query: string, loja: number): string {
   const sp = new URLSearchParams({ loja: String(loja) });
   for (const [k, v] of resto) sp.append(k, v);
   return `?${sp.toString()}`;
+}
+
+/**
+ * Link pro painel já na loja (mês corrente), na aba `aba` e, se vier, com o recorte do
+ * vendedor (`rv`, mesma chave de `chaveVendedor`: nome sem espaços nas pontas). Nome vazio
+ * ou do Auto Avaliar não vira recorte — só abre a aba. Loja ignorada → `null` (sem link).
+ * Usa os MESMOS escritores de URL do painel (`escreverEstadoUrl`, `comRecorteNaUrl`, `comLojaNaUrl`).
+ */
+export function urlPainelVendas(o: { loja: number; aba?: AbaPainel; vendedorNome?: string | null }): string | null {
+  if (isLojaIgnorada(o.loja)) return null;
+  const nome = o.vendedorNome?.trim() ?? "";
+  const vendedor = nome !== "" && !isNomeAutoAvaliar(nome) ? nome : null;
+  const query = escreverEstadoUrl({ mes: null, aba: o.aba ?? "resumo", filtros: FILTROS_VAZIOS });
+  return `${ROTA_PAINEL_VENDAS}${comLojaNaUrl(comRecorteNaUrl(query, { ...RECORTE_VAZIO, vendedor }), o.loja)}`;
 }

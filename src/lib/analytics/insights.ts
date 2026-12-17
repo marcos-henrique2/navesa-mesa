@@ -13,6 +13,7 @@ import type { VendaParsed, CustoDetalhado, VeiculoParsed } from "@/lib/parsers/t
 import type { BatchResult } from "@/lib/fipe/batch-tipos";
 import { calcularDesvioFipe, precoFipeConfiavel } from "@/lib/fipe/confianca";
 import { calcMargemVenda } from "./margem";
+import { urlPainelVendas } from "@/lib/export/vendas-matriz/lojas-painel";
 import { classificarVeiculo } from "@/lib/pricing/classificacao";
 import type { StatusCautelar } from "@/lib/inventory/cautelar-tipos";
 import { indexarClientes, chaveCliente, detectarLojista } from "./clientes";
@@ -1108,15 +1109,42 @@ export function distribuicaoClasses(
 
 export type SeveridadeAlerta = "critico" | "atencao" | "info";
 
-/** Ação de drill-down: aplica filtros no sessionStorage e navega pra rota. */
-export type AcaoAlerta = {
-  /** Rota destino (a lista de vendas com filtro saiu em 17/12/2026; alerta de venda não tem botão). */
-  rota: "/veiculos";
-  /** Filtros a aplicar antes de navegar. Chaves SEM prefixo (será adicionado). */
-  filtros: Record<string, string>;
-  /** Label do botão (default: "Ver detalhes") */
-  label?: string;
-};
+/**
+ * Ação do alerta: drill-down do Estoque (aplica filtros no sessionStorage e navega) ou link
+ * pronto (`href`, ex.: painel de Vendas na loja/aba certas).
+ */
+export type AcaoAlerta =
+  | {
+      rota: "/veiculos";
+      /** Filtros a aplicar antes de navegar. Chaves SEM prefixo (será adicionado). */
+      filtros: Record<string, string>;
+      /** Label do botão (default: "Ver detalhes") */
+      label?: string;
+    }
+  | { href: string; label?: string };
+
+/** `cod_empresa` mais frequente entre as vendas do grupo (empate: menor código). */
+function codLojaMaisFrequente(vendas: VendaParsed[], noGrupo: (v: VendaParsed) => boolean): number | null {
+  const cont = new Map<number, number>();
+  for (const v of vendas) if (noGrupo(v)) cont.set(v.cod_empresa, (cont.get(v.cod_empresa) ?? 0) + 1);
+  let melhor: number | null = null;
+  for (const [cod, n] of cont) {
+    const atual = melhor == null ? -1 : (cont.get(melhor) ?? 0);
+    if (n > atual || (n === atual && melhor != null && cod < melhor)) melhor = cod;
+  }
+  return melhor;
+}
+
+/** Botão "Ver vendas…" pro painel de Vendas; sem botão se a loja não for achada ou for ignorada. */
+function acaoPainelVendas(
+  cod: number | null,
+  label: string,
+  o: { aba: "margens" | "vendedores"; vendedorNome?: string | null },
+): AcaoAlerta | undefined {
+  if (cod == null) return undefined;
+  const href = urlPainelVendas({ loja: cod, aba: o.aba, vendedorNome: o.vendedorNome });
+  return href ? { href, label } : undefined;
+}
 
 export type Alerta = {
   id: string;
@@ -1205,6 +1233,12 @@ export function gerarAlertas(
           icone: "🏬",
           titulo: `${l.loja}: ${fmtBR(l.margem)} de prejuízo`,
           detalhe: `${l.qt} vendas com margem ${l.margemPct.toFixed(2)}%. Investigar precificação.`,
+          // Mesma chave de agrupamento de `margemPorLoja` (empresa_nome ou "Loja N").
+          acao: acaoPainelVendas(
+            codLojaMaisFrequente(vendas, (v) => (v.empresa_nome || `Loja ${v.cod_empresa}`) === l.loja),
+            "Ver vendas da loja",
+            { aba: "margens" },
+          ),
         });
       }
     }
@@ -1222,6 +1256,12 @@ export function gerarAlertas(
         icone: "👤",
         titulo: `${v.vendedor}: ${v.margemPct.toFixed(2)}% em ${v.qt} vendas`,
         detalhe: `Vendendo com margem ${v.margemPct.toFixed(2)}% — perda média de R$ ${fmtBR(Math.abs(v.margem / v.qt))} por venda. Investigar política de desconto.`,
+        // Loja onde ele mais vendeu; mesma chave de `margemPorVendedor`. Só nome vira recorte.
+        acao: acaoPainelVendas(
+          codLojaMaisFrequente(vendas, (x) => (x.vendedor_nome || x.vendedor_codigo || "—") === v.vendedor),
+          "Ver vendas do vendedor",
+          { aba: "vendedores", vendedorNome: vendas.some((x) => x.vendedor_nome === v.vendedor) ? v.vendedor : null },
+        ),
       });
     }
   }

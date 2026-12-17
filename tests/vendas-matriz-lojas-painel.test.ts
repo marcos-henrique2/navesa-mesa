@@ -5,7 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
-import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno } from "@/lib/export/vendas-matriz/lojas-painel";
+import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, urlPainelVendas } from "@/lib/export/vendas-matriz/lojas-painel";
+import { lerEstadoUrl } from "@/lib/export/vendas-matriz/filtrar-vendas";
+import { lerRecorteUrl } from "@/lib/export/vendas-matriz/filtro-rapido";
+import { gerarAlertas } from "@/lib/analytics/insights";
 import { gerarVendasMatrizWorkbook, nomeArquivoVendasMatriz } from "@/lib/export/vendas-matriz/gerar-workbook";
 import { nomesAbas, rotuloLojaExcel, tituloComLoja } from "@/lib/export/vendas-matriz/tipos";
 import type { ColetarVendasMatrizResult } from "@/lib/export/vendas-matriz/coletar-dados";
@@ -136,5 +139,49 @@ describe("Excel por loja", () => {
     const wb = await gerar(2, "NAVESA FORD AEROPORTO");
     const nomes = wb.worksheets.map((w) => w.name);
     assert.deepEqual(nomes, Object.values(nomesAbas(10, 2026)).filter((n) => n !== " MÉDIA VENDEDOR 2025"));
+  });
+});
+
+describe("alertas da Home → painel de Vendas", () => {
+  it("urlPainelVendas: loja, aba e recorte do vendedor nos MESMOS parâmetros que o painel lê", () => {
+    const url = urlPainelVendas({ loja: 31, aba: "vendedores", vendedorNome: "  JOÃO SILVA " })!;
+    assert.equal(url, "/vendas-usados-matriz?loja=31&aba=vendedores&rv=JO%C3%83O+SILVA");
+    const sp = new URLSearchParams(url.split("?")[1]);
+    assert.equal(lerLojaUrl(sp), 31);
+    assert.equal(lerEstadoUrl(sp).aba, "vendedores");
+    assert.equal(lerEstadoUrl(sp).mes, null, "mês corrente");
+    assert.equal(lerRecorteUrl(sp).vendedor, "JOÃO SILVA");
+  });
+
+  it("urlPainelVendas: Matriz sem ?loja; Auto Avaliar/sem nome só abre a aba; loja ignorada sem link", () => {
+    assert.equal(urlPainelVendas({ loja: 2, aba: "margens" }), "/vendas-usados-matriz?aba=margens");
+    assert.equal(urlPainelVendas({ loja: 31, aba: "vendedores", vendedorNome: "MOZAINEL LEILAO" }), "/vendas-usados-matriz?loja=31&aba=vendedores");
+    assert.equal(urlPainelVendas({ loja: 31, aba: "vendedores", vendedorNome: "  " }), "/vendas-usados-matriz?loja=31&aba=vendedores");
+    assert.equal(urlPainelVendas({ loja: 29, aba: "margens" }), null);
+  });
+
+  // 20 vendas com prejuízo de R$ 10 mil cada (sem custo detalhado: custo_total_final).
+  const prejuizo = (over: Parameters<typeof venda>[0]) =>
+    Array.from({ length: 20 }, (_, i) => venda({ placa: `PRJ${i}`, valor_venda: 100000, custo_total_final: 110000, ...over }));
+
+  it("loja com prejuízo → aba Margens da loja (código mais frequente do grupo)", () => {
+    const vendas = [...prejuizo({ cod_empresa: 31, empresa_nome: "RENAULT T63", vendedor_nome: "A" }), venda({ cod_empresa: 31, empresa_nome: "OUTRO NOME" })];
+    const a = gerarAlertas(vendas, {}, []).find((x) => x.id === "loja-neg-RENAULT T63");
+    assert.deepEqual(a?.acao, { href: "/vendas-usados-matriz?loja=31&aba=margens", label: "Ver vendas da loja" });
+  });
+
+  it("vendedor com margem negativa → aba Vendedores da loja onde mais vendeu, com o recorte dele", () => {
+    const vendas = [
+      ...prejuizo({ cod_empresa: 82, vendedor_nome: "MARIA" }).slice(0, 12),
+      ...prejuizo({ cod_empresa: 31, vendedor_nome: "MARIA" }).slice(0, 8),
+    ];
+    const a = gerarAlertas(vendas, {}, []).find((x) => x.id === "vendedor-neg-MARIA");
+    assert.deepEqual(a?.acao, { href: "/vendas-usados-matriz?loja=82&aba=vendedores&rv=MARIA", label: "Ver vendas do vendedor" });
+  });
+
+  it("loja 29 (ignorada): alerta sem botão", () => {
+    const a = gerarAlertas(prejuizo({ cod_empresa: 29, empresa_nome: "CAMPO GRANDE" }), {}, []).find((x) => x.id === "loja-neg-CAMPO GRANDE");
+    assert.ok(a, "o alerta continua");
+    assert.equal(a.acao, undefined);
   });
 });

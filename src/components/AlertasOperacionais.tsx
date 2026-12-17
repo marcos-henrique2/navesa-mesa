@@ -111,7 +111,7 @@ function AlertaLinha({ alerta }: { alerta: Alerta }) {
           tamanho="sm"
           className="max-md:col-start-2 max-md:justify-self-start"
           aria-label={`${acao.label ?? "Ver detalhes"} — ${alerta.titulo}`}
-          onClick={() => router.push(aplicarFiltrosDrillDown(acao.rota, acao.filtros))}
+          onClick={() => router.push("href" in acao ? acao.href : aplicarFiltrosDrillDown(acao.rota, acao.filtros))}
         >
           {acao.label ?? "Ver detalhes"}
         </Botao>
