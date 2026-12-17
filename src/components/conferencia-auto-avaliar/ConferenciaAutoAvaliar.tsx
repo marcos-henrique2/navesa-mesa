@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   ArrowUpDown,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CirclePause,
   CloudUpload,
@@ -85,6 +86,7 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { mensagemDeErro } from "@/lib/ui/estado-lista";
 import {
   AlertasAA,
+  AvisoMapeamentoAA,
   AvisoSemSaidas,
   AvisoSoEmOferta,
   BlocoVendidosAA,
@@ -97,6 +99,7 @@ import {
   SelosAlerta,
   SituacaoChip,
   dataHoraCurta,
+  irPara,
   reais,
   type CelulaPresenca,
   type ChaveChip,
@@ -140,14 +143,8 @@ const ROTULO_FILTRO_ALERTA: Record<ChaveAlertaAA, string> = {
 const DEPENDEM_DOS_RESULTADOS: readonly ChaveChip[] = ["sem_visualizacao", "oferta_abaixo", "oferta_atingiu"];
 const DEPENDEM_DA_LISTAGEM: readonly ChaveChip[] = ["mais_90_dias"];
 
-/** Rola até a seção e põe o foco nela (leitor de tela acompanha); sem animação se o sistema pedir. */
-function irPara(id: string) {
-  const alvo = document.getElementById(id);
-  if (!alvo) return;
-  const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  alvo.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "start" });
-  alvo.focus({ preventScroll: true });
-}
+/** Id da seção recolhível "Ver mais detalhes" (painel, quadro, alertas, tabela e grupos). */
+const ID_DETALHES = "detalhes-conferencia-aa";
 
 export function ConferenciaAutoAvaliar() {
   const [status, setStatus] = useState<Status>("idle");
@@ -162,6 +159,8 @@ export function ConferenciaAutoAvaliar() {
   const [ordem, setOrdem] = useState<Ordem>(null);
   const [historico, setHistorico] = useState<string | null>(null);
   const [celulaPresenca, setCelulaPresenca] = useState<CelulaPresenca | null>(null);
+  /** "Ver mais detalhes" — fechado por padrão; lembrado só nesta sessão da página. */
+  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   /** Entradas do último arquivo lido — reaproveitadas no "Tentar de novo" da consulta. */
   const [entradas, setEntradas] = useState<EntradaConferencia[] | null>(null);
 
@@ -176,6 +175,7 @@ export function ConferenciaAutoAvaliar() {
     setBusca("");
     setHistorico(null);
     setCelulaPresenca(null);
+    setDetalhesAbertos(false);
   }, []);
 
   const conferir = useCallback(async (lidas: EntradaConferencia[], f: Fonte) => {
@@ -306,6 +306,17 @@ export function ConferenciaAutoAvaliar() {
   const soDisponiveis = exportacoes !== null && !exportacoes.temAnuncios;
   const temHistorico = (p: string) => visao?.porPlaca.has(p) ?? false;
 
+  /** Abre "Ver mais detalhes" (se fechado) e rola até um bloco dele, depois que o React mostrar a seção. */
+  const abrirDetalhesEIr = (id: string) => {
+    setDetalhesAbertos(true);
+    window.requestAnimationFrame(() => irPara(id));
+  };
+  /** Card clicado com filtro novo: filtra a tabela (que mora nos detalhes) e leva até ela. */
+  const filtrarEIrParaTabela = (f: Filtro) => {
+    setFiltro(f);
+    abrirDetalhesEIr("tabela-conferencia-aa");
+  };
+
   return (
     <div className="space-y-4">
       {mostrarResultado && fonte?.tipo === "xls" && <SeloFonteXls nome={fonte.nome} />}
@@ -317,6 +328,7 @@ export function ConferenciaAutoAvaliar() {
             anunciantesSemMapa={visao.anunciantesSemMapa}
             composicao={exportacoes.composicao}
             avisosDisponiveis={exportacoes.disponiveis?.avisos ?? []}
+            mostrarMapeamento={false}
           />
           {!soDisponiveis && visao.soEmOferta && <AvisoSoEmOferta />}
           {!soDisponiveis && visao.semSaidas && !visao.soEmOferta && <AvisoSemSaidas />}
@@ -335,7 +347,9 @@ export function ConferenciaAutoAvaliar() {
           resumo={resultado.resumo}
           detalhe={resumoTotal}
           filtro={filtro}
-          onFiltro={setFiltro}
+          onFiltro={filtrarEIrParaTabela}
+          onLimpar={() => setFiltro("todos")}
+          onFora={() => abrirDetalhesEIr("grupo-fora-de-oferta")}
           fora={visao ? (visao.soEmOferta ? null : visao.fora.length) : null}
           apoioFora={
             !visao
@@ -347,92 +361,12 @@ export function ConferenciaAutoAvaliar() {
         />
       )}
 
-      {mostrarResultado && resultado && fonte?.tipo === "xls" && (
-        <section>
-          <h2 className="mb-1.5 text-[14px] font-bold text-[var(--text-strong)]">Alertas do Auto Avaliar</h2>
-          <p className="text-apoio text-[var(--text-muted)]">
-            Não calculados: o .xls antigo não traz preço, visualizações nem quem saiu da oferta. Suba as duas exportações novas para ver os alertas.
-          </p>
-        </section>
-      )}
-
-      {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
-        <PainelPortalAA d={visao.disponiveis} onHistorico={setHistorico} temHistorico={temHistorico} />
-      )}
-
       {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
         <BlocoVendidosAA
           anunciados={soDisponiveis ? null : resultado.itens.filter((i) => i.status === "vendido")}
           cadastrados={visao.disponiveis.vendidosCadastrados}
           onHistorico={setHistorico}
           temHistorico={temHistorico}
-        />
-      )}
-
-      {mostrarResultado && resultado && exportacoes && visao && (
-        <QuadroPresencaAA
-          linhas={soDisponiveis ? [] : visao.presenca}
-          disponiveis={visao.disponiveis?.linhasQuadro ?? null}
-          ativa={celulaPresenca}
-          onSelecionar={setCelulaPresenca}
-          onHistorico={setHistorico}
-          temHistorico={temHistorico}
-        />
-      )}
-
-      {mostrarResultado && resultado && exportacoes && visao && agora && !soDisponiveis && (
-        <AlertasAA
-          contagem={contarChips(resultado, visao)}
-          desligados={
-            new Set<ChaveChip>(
-              exportacoes.meta.falta === "resultados"
-                ? DEPENDEM_DOS_RESULTADOS
-                : exportacoes.meta.falta === "listagem"
-                  ? DEPENDEM_DA_LISTAGEM
-                  : [],
-            )
-          }
-          ativo={filtro.startsWith("al:") ? (filtro.slice(3) as ChaveAlertaAA) : null}
-          onFiltrar={(c) => setFiltro((f) => (f === `al:${c}` ? "todos" : (`al:${c}` as Filtro)))}
-        />
-      )}
-
-      {mostrarResultado && resultado && !soDisponiveis && (
-        <TabelaConferencia
-          resultado={resultado}
-          filtro={filtro}
-          onFiltro={setFiltro}
-          cadastrados={resumoTotal?.cadastrados ?? null}
-          visao={visao}
-          meta={exportacoes?.meta ?? null}
-          agora={agora}
-          colunas={exportacoes ? visaoColunas : "hoje"}
-          onColunas={exportacoes ? setVisaoColunas : null}
-          busca={busca}
-          onBusca={setBusca}
-          ordem={ordem}
-          onOrdem={setOrdem}
-          onHistorico={setHistorico}
-        />
-      )}
-
-      {mostrarResultado && resultado && !soDisponiveis && (
-        <GruposAA
-          visao={visao}
-          motivoVazio={
-            fonte?.tipo === "xls"
-              ? {
-                  fora: "Vazio porque o .xls antigo só tem \"Em oferta\" — quem saiu da oferta não aparece nele.",
-                  naoAnunciado: "Não calculado: o .xls antigo não diz quais anúncios existiram na janela.",
-                }
-              : visao?.soEmOferta
-                ? {
-                    fora: "Vazio porque esta exportação só tem \"Em oferta\" — quem saiu da oferta não aparece nela.",
-                    naoAnunciado: "Não calculado: sem os anúncios Suspensos e Vendidos, carro que já teve anúncio pareceria não anunciado.",
-                  }
-                : null
-          }
-          onHistorico={setHistorico}
         />
       )}
 
@@ -538,6 +472,116 @@ export function ConferenciaAutoAvaliar() {
         </div>
       </details>
 
+      {mostrarResultado && resultado && (
+        <section aria-labelledby="titulo-detalhes-aa" className="rounded-superficie border border-line bg-[var(--bg-surface)]">
+          <h2 id="titulo-detalhes-aa">
+            <button
+              type="button"
+              aria-expanded={detalhesAbertos}
+              aria-controls={ID_DETALHES}
+              onClick={() => setDetalhesAbertos((a) => !a)}
+              className="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-superficie p-3.5 text-left text-[14px] font-bold text-[var(--text-strong)] hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acc"
+            >
+              <ChevronDown
+                className={cn("size-4 transition-transform duration-150 motion-reduce:transition-none", !detalhesAbertos && "-rotate-90")}
+                aria-hidden="true"
+              />
+              {detalhesAbertos ? "Ocultar detalhes" : "Ver mais detalhes"}
+              <span className="text-[12.5px] font-medium text-[var(--text-muted)]">· {resumoDetalhes(exportacoes !== null, soDisponiveis, visao?.disponiveis != null)}</span>
+              {!detalhesAbertos && filtro !== "todos" && (
+                <span className="basis-full pl-[26px] text-[12.5px] font-semibold text-acc">Filtro ativo: {nomeFiltro(filtro)}</span>
+              )}
+            </button>
+          </h2>
+          <div id={ID_DETALHES} hidden={!detalhesAbertos} className="space-y-4 border-t border-line p-3.5">
+            {mostrarResultado && resultado && fonte?.tipo === "xls" && (
+              <section>
+                <h3 className="mb-1.5 text-[14px] font-bold text-[var(--text-strong)]">Alertas do Auto Avaliar</h3>
+                <p className="text-apoio text-[var(--text-muted)]">
+                  Não calculados: o .xls antigo não traz preço, visualizações nem quem saiu da oferta. Suba as duas exportações novas para ver os alertas.
+                </p>
+              </section>
+            )}
+
+            {mostrarResultado && resultado && exportacoes && visao?.disponiveis && (
+              <PainelPortalAA d={visao.disponiveis} onHistorico={setHistorico} temHistorico={temHistorico} />
+            )}
+
+            {mostrarResultado && resultado && exportacoes && visao && (
+              <QuadroPresencaAA
+                linhas={soDisponiveis ? [] : visao.presenca}
+                disponiveis={visao.disponiveis?.linhasQuadro ?? null}
+                ativa={celulaPresenca}
+                onSelecionar={setCelulaPresenca}
+                onHistorico={setHistorico}
+                temHistorico={temHistorico}
+              />
+            )}
+
+            {mostrarResultado && resultado && exportacoes && visao && agora && !soDisponiveis && (
+              <AlertasAA
+                contagem={contarChips(resultado, visao)}
+                desligados={
+                  new Set<ChaveChip>(
+                    exportacoes.meta.falta === "resultados"
+                      ? DEPENDEM_DOS_RESULTADOS
+                      : exportacoes.meta.falta === "listagem"
+                        ? DEPENDEM_DA_LISTAGEM
+                        : [],
+                  )
+                }
+                ativo={filtro.startsWith("al:") ? (filtro.slice(3) as ChaveAlertaAA) : null}
+                onFiltrar={(c) => setFiltro((f) => (f === `al:${c}` ? "todos" : (`al:${c}` as Filtro)))}
+              />
+            )}
+
+            {mostrarResultado && resultado && !soDisponiveis && (
+              <div id="tabela-conferencia-aa" tabIndex={-1} className="scroll-mt-4 outline-none">
+                <TabelaConferencia
+                  resultado={resultado}
+                  filtro={filtro}
+                  onFiltro={setFiltro}
+                  cadastrados={resumoTotal?.cadastrados ?? null}
+                  visao={visao}
+                  meta={exportacoes?.meta ?? null}
+                  agora={agora}
+                  colunas={exportacoes ? visaoColunas : "hoje"}
+                  onColunas={exportacoes ? setVisaoColunas : null}
+                  busca={busca}
+                  onBusca={setBusca}
+                  ordem={ordem}
+                  onOrdem={setOrdem}
+                  onHistorico={setHistorico}
+                  onIr={abrirDetalhesEIr}
+                />
+              </div>
+            )}
+
+            {mostrarResultado && resultado && !soDisponiveis && (
+              <GruposAA
+                visao={visao}
+                motivoVazio={
+                  fonte?.tipo === "xls"
+                    ? {
+                        fora: "Vazio porque o .xls antigo só tem \"Em oferta\" — quem saiu da oferta não aparece nele.",
+                        naoAnunciado: "Não calculado: o .xls antigo não diz quais anúncios existiram na janela.",
+                      }
+                    : visao?.soEmOferta
+                      ? {
+                          fora: "Vazio porque esta exportação só tem \"Em oferta\" — quem saiu da oferta não aparece nela.",
+                          naoAnunciado: "Não calculado: sem os anúncios Suspensos e Vendidos, carro que já teve anúncio pareceria não anunciado.",
+                        }
+                      : null
+                }
+                onHistorico={setHistorico}
+              />
+            )}
+
+            {exportacoes && <AvisoMapeamentoAA />}
+          </div>
+        </section>
+      )}
+
       {exportacoes && visao && agora && (
         <GavetaHistoricoAA
           placa={historico ? visao.porPlaca.get(historico) ?? null : null}
@@ -555,6 +599,33 @@ export function ConferenciaAutoAvaliar() {
       )}
     </div>
   );
+}
+
+/** Rótulos dos cards de resumo (também usados no aviso "Filtro ativo"). */
+const ROTULO_CARD: Record<"todos" | StatusConferencia, string> = {
+  todos: "Total no arquivo",
+  vendido: "Vendidos",
+  estoque: "Em estoque",
+  nao_encontrado: "Não encontrados",
+};
+
+function nomeFiltro(f: Filtro): string {
+  return f.startsWith("al:") ? ROTULO_FILTRO_ALERTA[f.slice(3) as ChaveAlertaAA] : ROTULO_CARD[f as "todos" | StatusConferencia];
+}
+
+/** O que mora em "Ver mais detalhes", conforme a fonte importada. */
+function resumoDetalhes(exportacoes: boolean, soDisponiveis: boolean, comDisponiveis: boolean): string {
+  if (!exportacoes) return "alertas, tabela completa, fora de oferta e não anunciados";
+  if (soDisponiveis) return "painel do portal e visão por placa";
+  const partes = [
+    ...(comDisponiveis ? ["painel do portal"] : []),
+    "visão por placa",
+    "alertas",
+    "tabela completa",
+    "fora de oferta",
+    "não anunciados",
+  ];
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
 }
 
 /** Contagem dos chips: alertas de linha contam só as placas da tabela (Em oferta); grupos, o grupo. */
@@ -586,6 +657,8 @@ function ResumoCards({
   detalhe,
   filtro,
   onFiltro,
+  onLimpar,
+  onFora,
   fora,
   apoioFora,
 }: {
@@ -593,7 +666,12 @@ function ResumoCards({
   /** Com Disponíveis: os cards mostram a soma e a quebra anunciados + cadastrados. `null` = só a Listagem. */
   detalhe: ResumoTotalAA | null;
   filtro: Filtro;
+  /** Ativa um filtro novo (abre os detalhes e leva à tabela). */
   onFiltro: (f: Filtro) => void;
+  /** Card já ativo clicado de novo: só limpa o filtro, sem abrir nem rolar. */
+  onLimpar: () => void;
+  /** Leva ao grupo "Fora de oferta" (abre "Ver mais detalhes"). */
+  onFora: () => void;
   /** `null` = não dá para calcular com esta fonte. */
   fora: number | null;
   apoioFora: string;
@@ -604,7 +682,7 @@ function ResumoCards({
   const cards: { key: Filtro; label: string; valor: number; apoio: string | null; tone: string; icon: React.ReactNode }[] = [
     {
       key: "todos",
-      label: "Total no arquivo",
+      label: ROTULO_CARD["todos"],
       valor: r.total,
       apoio: quebra("total", "cadastrados sem anúncio"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-strong)]",
@@ -612,7 +690,7 @@ function ResumoCards({
     },
     {
       key: "vendido",
-      label: "Vendidos",
+      label: ROTULO_CARD["vendido"],
       valor: r.vendidos,
       apoio: quebra("vendidos", "cadastrados"),
       tone: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200",
@@ -620,7 +698,7 @@ function ResumoCards({
     },
     {
       key: "estoque",
-      label: "Em estoque",
+      label: ROTULO_CARD["estoque"],
       valor: r.em_estoque,
       apoio: quebra("em_estoque", "cadastrados"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--text-strong)]",
@@ -628,7 +706,7 @@ function ResumoCards({
     },
     {
       key: "nao_encontrado",
-      label: "Não encontrados",
+      label: ROTULO_CARD["nao_encontrado"],
       valor: r.nao_encontrados,
       apoio: quebra("nao_encontrados", "cadastrados"),
       tone: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200",
@@ -642,7 +720,7 @@ function ResumoCards({
         <button
           key={c.key}
           type="button"
-          onClick={() => onFiltro(filtro === c.key ? "todos" : c.key)}
+          onClick={() => (filtro === c.key ? onLimpar() : onFiltro(c.key))}
           className={cn(
             "rounded-xl border p-3 text-left transition",
             c.tone,
@@ -660,7 +738,7 @@ function ResumoCards({
       <span className="my-1.5 hidden w-px self-stretch bg-line2 lg:block" aria-hidden="true" />
       <button
         type="button"
-        onClick={() => document.getElementById("grupo-fora-de-oferta")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        onClick={onFora}
         className="rounded-xl border border-dashed border-[var(--border-soft)] bg-[var(--bg-surface)] p-3 text-left text-[var(--text-strong)] transition max-sm:col-span-2"
       >
         <div className="flex items-center gap-2 text-xs font-medium">
@@ -728,6 +806,7 @@ function TabelaConferencia({
   ordem,
   onOrdem,
   onHistorico,
+  onIr,
 }: {
   resultado: ResultadoConferencia;
   filtro: Filtro;
@@ -744,6 +823,8 @@ function TabelaConferencia({
   ordem: Ordem;
   onOrdem: (o: Ordem) => void;
   onHistorico: (placa: string) => void;
+  /** Rola até um bloco de "Ver mais detalhes" (o quadro), garantindo a seção aberta. */
+  onIr: (id: string) => void;
 }) {
   const completa = colunas === "completa" && visao !== null && agora !== null;
   const semResultados = meta?.falta === "resultados";
@@ -813,7 +894,7 @@ function TabelaConferencia({
           </button>
         )}
         {cadastradosNoQuadro > 0 && (
-          <button type="button" onClick={() => irPara("quadro-presenca-aa")} className="text-[13px] font-bold text-acc underline underline-offset-[3px]">
+          <button type="button" onClick={() => onIr("quadro-presenca-aa")} className="text-[13px] font-bold text-acc underline underline-offset-[3px]">
             + {formatInt(cadastradosNoQuadro)} {cadastradosNoQuadro === 1 ? "cadastrado" : "cadastrados"} sem anúncio — ver quadro Disponíveis
           </button>
         )}
