@@ -148,7 +148,8 @@ export function planilhaDisponiveis(veiculos: ReadonlyArray<DisponivelSintetico>
  *  - DSP1A11 Ativo, no estoque · DSP2B22 Pendente, no estoque
  *  - DSP3C33 Ativo, fora do estoque, venda NBS depois do cadastro → excluir
  *  - DSP4D44 Pendente, fora do estoque, venda NBS ANTES do cadastro → não vale
- *  - QKF8670 Ativo, fora do estoque, sem venda, estoque tem QKF8G70 → placa parecida
+ *  - QKF8670 Ativo, estoque tem QKF8G70 → MESMA placa no formato Mercosul (no sistema)
+ *  - PRC1A23 Ativo, fora do estoque, sem venda, estoque tem PRC1A28 → placa parecida
  *  - TST3C33 Ativo — também nos anúncios (Suspenso)
  */
 export const DISPONIVEIS: DisponivelSintetico[] = [
@@ -158,4 +159,5 @@ export const DISPONIVEIS: DisponivelSintetico[] = [
   { id: 4, placa: "DSP4D44", status: "Pendente", cadastro: "10/12/2026" },
   { id: 5, placa: "QKF8670", status: "Ativo", cadastro: "05/12/2026" },
   { id: 6, placa: "TST3C33", status: "ativo", cadastro: "06/12/2026" },
+  { id: 7, placa: "PRC1A23", status: "Ativo", cadastro: "07/12/2026" },
 ];

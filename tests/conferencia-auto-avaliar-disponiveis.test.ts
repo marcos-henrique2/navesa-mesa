@@ -15,11 +15,20 @@ import {
   type ParteArquivoAA,
 } from "@/lib/parsers/auto-avaliar-anuncios-xlsx";
 import {
+  cruzarForaDeOferta,
   montarVisaoAA,
+  naoAnunciados,
+  pelaPlaca,
   placasParecidas,
+  quadroPresencaNoSistema,
+  vendaDaPlaca,
+  agruparPorPlaca,
   type VeiculoEstoqueAA,
   type VendaNbsAA,
 } from "@/lib/conferencia-auto-avaliar/anuncios";
+import { combinarPartes, montarFonteExportacoes } from "@/lib/conferencia-auto-avaliar/combinar-arquivos";
+import { variantes } from "@/lib/conferencia-auto-avaliar/cruzamentos-queries";
+import { placaOutroFormato } from "@/lib/utils/placa";
 import {
   AGORA,
   CENARIO,
@@ -125,15 +134,105 @@ describe("parser de Veículos Disponíveis", () => {
   });
 });
 
-describe("placa parecida", () => {
-  const estoque = new Map(["QKF8G70", "QKF8G71", "ABC1234", "QKF867"].map((p) => [p, veiculo({ placa_norm: p })]));
-  it("acha placa a exatamente 1 caractere (6↔G)", () => {
-    assert.deepEqual(placasParecidas("QKF8670", estoque).map((v) => v.placa_norm), ["QKF8G70"]);
+describe("placa antiga × Mercosul", () => {
+  it("converte o 5º caractere: dígito d ↔ letra 'A'+d, nos dois sentidos", () => {
+    assert.equal(placaOutroFormato("QKF8670"), "QKF8G70");
+    assert.equal(placaOutroFormato("QKF8G70"), "QKF8670");
+    assert.equal(placaOutroFormato("ABC1034"), "ABC1A34");
+    assert.equal(placaOutroFormato("ABC1J34"), "ABC1934");
+    assert.equal(placaOutroFormato("ABC1K34"), null); // Mercosul depois de J não tem forma antiga
+    assert.equal(placaOutroFormato("ABC12"), null);
+    assert.equal(placaOutroFormato(""), null);
   });
-  it("2 caracteres de diferença, tamanho diferente ou placa igual não contam", () => {
+
+  it("pelaPlaca acha no outro formato; vendaDaPlaca pega a mais recente dos dois", () => {
+    const estoque = new Map([["QKF8G70", veiculo({ placa_norm: "QKF8G70" })]]);
+    assert.equal(pelaPlaca(estoque, "QKF8670")?.placa_norm, "QKF8G70");
+    assert.equal(pelaPlaca(estoque, "QKF8G70")?.placa_norm, "QKF8G70");
+    assert.equal(pelaPlaca(estoque, "QKF8671"), null);
+    assert.equal(pelaPlaca(estoque, ""), null);
+    const vendas = new Map<string, VendaNbsAA>([
+      ["QKF8670", { data_venda: "2026-10-01" }],
+      ["QKF8G70", { data_venda: "2026-12-01" }],
+      ["AAA1A11", { data_venda: null }],
+      ["AAA1011", { data_venda: "2026-09-01" }],
+    ]);
+    assert.deepEqual(vendaDaPlaca(vendas, "QKF8670"), { data_venda: "2026-12-01" });
+    assert.deepEqual(vendaDaPlaca(vendas, "AAA1A11"), { data_venda: "2026-09-01" });
+    assert.equal(vendaDaPlaca(vendas, "ZZZ9Z99"), null);
+  });
+
+  it("consulta de vendas busca os dois formatos, com e sem hífen", () => {
+    assert.deepEqual(variantes("QKF8670"), ["QKF8670", "QKF-8670", "QKF8G70", "QKF-8G70"]);
+    assert.deepEqual(variantes("ABC1K34"), ["ABC1K34", "ABC-1K34"]);
+  });
+
+  it("vale nos cruzamentos dos anúncios: quadro, fora de oferta e não anunciado", () => {
+    const placas = agruparPorPlaca([
+      {
+        ...juntarAnuncios([parteListagem()]).anuncios[0],
+        numero: 9001,
+        placa_raw: "QKF8670",
+        placa_norm: "QKF8670",
+        situacao: "suspenso",
+        inclusao: "2026-12-01T12:00:00.000Z",
+        validade: "2026-12-01T21:00:00.000Z",
+      },
+    ]);
+    const v = veiculo({ placa_norm: "QKF8G70" });
+    const estoque = new Map([[v.placa_norm, v]]);
+    const q = quadroPresencaNoSistema(placas, estoque, new Map());
+    const susp = q.find((l) => l.situacao === "suspenso");
+    assert.equal(susp?.sim.length, 1);
+    assert.equal(susp?.sim[0].outro_formato, true);
+    assert.equal(cruzarForaDeOferta(placas, AGORA, estoque, new Map()).fora[0].estado, "republicar");
+    assert.deepEqual(naoAnunciados([v], new Set(["QKF8670"]), AGORA), []);
+  });
+});
+
+describe("placa parecida", () => {
+  const estoque = new Map(["PRC1A28", "QKF8G70", "ABC1234", "PRC1A"].map((p) => [p, veiculo({ placa_norm: p })]));
+  it("acha placa a exatamente 1 caractere", () => {
+    assert.deepEqual(placasParecidas("PRC1A23", estoque).map((v) => v.placa_norm), ["PRC1A28"]);
+  });
+  it("a mesma placa no outro formato não é 'parecida'; 2 caracteres, tamanho diferente ou igual também não", () => {
+    assert.deepEqual(placasParecidas("QKF8670", estoque), []);
     assert.deepEqual(placasParecidas("QKF8G70", new Map([["QKF8G70", veiculo({ placa_norm: "QKF8G70" })]])), []);
-    assert.deepEqual(placasParecidas("QKF86", estoque), []);
+    assert.deepEqual(placasParecidas("PRC1A", estoque), []);
     assert.deepEqual(placasParecidas("XYZ9999", estoque), []);
+  });
+});
+
+describe("combinar arquivos (adicionar o que falta)", () => {
+  const tipos = (ps: { tipo: string }[]) => ps.map((p) => p.tipo);
+  it("sem conferência anterior valem os novos", () => {
+    assert.deepEqual(tipos(combinarPartes(null, [parteDisp()])), ["disponiveis"]);
+  });
+  it("tipo novo se soma; Disponíveis depois de Listagem + Resultados", () => {
+    assert.deepEqual(tipos(combinarPartes([parteListagem()], [parteDisp()])), ["listagem", "disponiveis"]);
+    assert.deepEqual(
+      tipos(combinarPartes([parteListagem(), parteResultados()], [parteDisp()])),
+      ["listagem", "resultados", "disponiveis"],
+    );
+    assert.deepEqual(tipos(combinarPartes([parteDisp()], [parteListagem(), parteResultados()])), ["disponiveis", "listagem", "resultados"]);
+  });
+  it("repetir um tipo recomeça só com os novos", () => {
+    assert.deepEqual(tipos(combinarPartes([parteListagem(), parteDisp()], [parteListagem()])), ["listagem"]);
+    assert.deepEqual(tipos(combinarPartes([parteListagem()], [parteDisp(), parteListagem()])), ["disponiveis", "listagem"]);
+    assert.deepEqual(tipos(combinarPartes([parteListagem()], [parteDisp(), parteDisp()])), ["disponiveis", "disponiveis"]);
+  });
+  it("composição: Listagem + Disponíveis é o par do dia a dia, não parcial", () => {
+    assert.equal(montarFonteExportacoes([parteListagem(), parteDisp()]).composicao, "listagem_disponiveis");
+    assert.equal(montarFonteExportacoes([parteListagem(), parteResultados()]).composicao, "completa");
+    assert.equal(montarFonteExportacoes([parteListagem(), parteResultados(), parteDisp()]).composicao, "completa");
+    assert.equal(montarFonteExportacoes([parteResultados(), parteDisp()]).composicao, "parcial");
+    assert.equal(montarFonteExportacoes([parteResultados()]).composicao, "parcial");
+    assert.equal(montarFonteExportacoes([parteListagem()]).composicao, "parcial");
+    const so = montarFonteExportacoes([parteDisp()]);
+    assert.equal(so.composicao, "so_disponiveis");
+    assert.equal(so.temAnuncios, false);
+    assert.equal(so.anuncios.length, 0);
+    assert.equal(so.disponiveis?.veiculos.length, DISPONIVEIS.length);
   });
 });
 
@@ -146,6 +245,7 @@ describe("visão com Veículos Disponíveis", () => {
     veiculo({ placa_norm: "DSP1A11" }),
     veiculo({ placa_norm: "DSP2B22", cod_empresa: 82, patio: "GWM" }),
     veiculo({ placa_norm: "QKF8G70", cod_empresa: 82 }),
+    veiculo({ placa_norm: "PRC1A28", cod_empresa: 86 }),
     veiculo({ placa_norm: "TST3C33" }),
     veiculo({ placa_norm: "NOV1A11" }), // Aeroporto, sem anúncio e fora dos Disponíveis
   ];
@@ -178,8 +278,12 @@ describe("visão com Veículos Disponíveis", () => {
   it("linhas Ativo × Pendente com Sim/Não", () => {
     const l = (s: string) => d.linhas.find((x) => x.status === s);
     assert.deepEqual(d.linhas.map((x) => x.status), ["ativo", "pendente"]);
-    assert.deepEqual(l("ativo")?.sim.map((i) => i.disponivel.placa_norm), ["DSP1A11", "TST3C33"]);
-    assert.deepEqual(l("ativo")?.nao.map((i) => i.disponivel.placa_norm), ["DSP3C33", "QKF8670"]);
+    assert.deepEqual(l("ativo")?.sim.map((i) => i.disponivel.placa_norm), ["DSP1A11", "QKF8670", "TST3C33"]);
+    assert.deepEqual(l("ativo")?.nao.map((i) => i.disponivel.placa_norm), ["DSP3C33", "PRC1A23"]);
+    assert.equal(l("ativo")?.sim.find((i) => i.disponivel.placa_norm === "QKF8670")?.outro_formato, true);
+    assert.equal(l("ativo")?.sim.find((i) => i.disponivel.placa_norm === "DSP1A11")?.outro_formato, false);
+    assert.equal(d.ativos, 5);
+    assert.equal(d.pendentes, 2);
     assert.deepEqual(l("pendente")?.sim.map((i) => i.disponivel.placa_norm), ["DSP2B22"]);
     assert.deepEqual(l("pendente")?.nao.map((i) => i.disponivel.placa_norm), ["DSP4D44"]);
   });
@@ -191,7 +295,7 @@ describe("visão com Veículos Disponíveis", () => {
   it("placa não encontrada a 1 caractere de uma do estoque → sugestão", () => {
     assert.deepEqual(
       d.placasParecidas.map((i) => [i.disponivel.placa_norm, i.parecidas.map((p) => p.placa_norm)]),
-      [["QKF8670", ["QKF8G70"]]],
+      [["PRC1A23", ["PRC1A28"]]],
     );
   });
 
@@ -207,11 +311,44 @@ describe("visão com Veículos Disponíveis", () => {
     assert.ok(sem.naoAnunciados.every((n) => n.cadastrado_no_portal === null));
   });
 
+  it("quadro conta cada placa uma vez: Suspenso que está nos Disponíveis sai da linha Suspenso", () => {
+    const sem = montarVisaoAA(parse.anuncios, parse.meta, AGORA, nbs);
+    const placasDe = (vv: typeof v, s: string) =>
+      [...(vv.presenca.find((l) => l.situacao === s)?.sim ?? []), ...(vv.presenca.find((l) => l.situacao === s)?.nao ?? [])].map(
+        (i) => i.placa.placa_norm,
+      );
+    assert.ok(placasDe(sem, "suspenso").includes("TST3C33"));
+    assert.ok(!placasDe(v, "suspenso").includes("TST3C33"));
+    const noQuadroDisp = d.linhasQuadro.flatMap((l) => [...l.sim, ...l.nao]).map((i) => i.disponivel.placa_norm);
+    assert.ok(noQuadroDisp.includes("TST3C33"));
+    const total =
+      v.presenca.reduce((n, l) => n + l.sim.length + l.nao.length, 0) +
+      d.linhasQuadro.reduce((n, l) => n + l.sim.length + l.nao.length, 0);
+    assert.equal(total, new Set([...v.placas.map((p) => p.placa_norm), ...DISPONIVEIS.map((x) => x.placa)]).size);
+  });
+
+  it("Disponível cujo anúncio mais recente está Em oferta conta só na linha Em oferta", () => {
+    const comEmOferta = montarVisaoAA(parse.anuncios, parse.meta, AGORA, nbs, undefined, undefined, {
+      veiculos: [...disp.veiculos, { ...disp.veiculos[0], placa_raw: "TST5E55", placa_norm: "TST5E55" }],
+      total_rodape: null,
+      temAnuncios: true,
+    });
+    const dd = comEmOferta.disponiveis;
+    assert.ok(dd);
+    assert.ok(dd.linhas.flatMap((l) => [...l.sim, ...l.nao]).some((i) => i.disponivel.placa_norm === "TST5E55"));
+    assert.ok(!dd.linhasQuadro.flatMap((l) => [...l.sim, ...l.nao]).some((i) => i.disponivel.placa_norm === "TST5E55"));
+    const emOferta = comEmOferta.presenca.find((l) => l.situacao === "em_oferta");
+    assert.ok([...(emOferta?.sim ?? []), ...(emOferta?.nao ?? [])].some((i) => i.placa.placa_norm === "TST5E55"));
+  });
+
   it("sem o arquivo de Disponíveis nada muda (disponiveis = null)", () => {
     const sem = montarVisaoAA(parse.anuncios, parse.meta, AGORA, nbs);
     assert.equal(sem.disponiveis, null);
-    assert.deepEqual(sem.presenca, v.presenca);
     assert.deepEqual(sem.fora, v.fora);
+    assert.equal(
+      sem.presenca.reduce((n, l) => n + l.sim.length + l.nao.length, 0),
+      sem.placas.length,
+    );
   });
 
   it("só o arquivo de Disponíveis: Anúncios e total ficam '—'", () => {
