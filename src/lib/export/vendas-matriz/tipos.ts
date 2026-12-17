@@ -162,7 +162,38 @@ export type ColetarVendasMatrizInput = {
   /** 1-12 */
   mes: number;
   ano: number;
+  /**
+   * Nome da loja no cadastro, só pros TÍTULOS do Excel quando a loja não é a Matriz
+   * (`rotuloLojaExcel`). Na Matriz é ignorado: o arquivo sai idêntico ao de sempre.
+   */
+  nomeLoja?: string;
 };
+
+/** Loja do relatório original da contabilidade ("VENDAS USADOS … MATRIZ"). */
+export const COD_EMPRESA_MATRIZ = 2; // NAVESA FORD AEROPORTO
+
+/**
+ * Rótulo da loja nos títulos do Excel. `null` na Matriz = títulos originais, sem mudar
+ * uma letra. Nas outras lojas: nome do cadastro em maiúsculas, sem os caracteres que o
+ * Excel não aceita em nome de aba (`[]:*?/\`) nem apóstrofo (quebraria `'aba'!A1`).
+ */
+export function rotuloLojaExcel(codEmpresa: number, nomeLoja?: string): string | null {
+  if (codEmpresa === COD_EMPRESA_MATRIZ) return null;
+  const limpo = (nomeLoja ?? "").toUpperCase().replace(/[[\]:*?/\\'"]/g, " ").replace(/\s+/g, " ").trim();
+  return limpo || `LOJA ${codEmpresa}`;
+}
+
+/** Troca "NAVESA AEROPORTO" dos títulos de bloco pelo rótulo da loja (`null` = Matriz, sem troca). */
+export function tituloComLoja(titulo: string, rotulo: string | null): string {
+  return rotulo == null ? titulo : titulo.replace("NAVESA AEROPORTO", rotulo);
+}
+
+/** Excel limita nome de aba a 31 caracteres. */
+const MAX_NOME_ABA = 31;
+
+function cortarNomeAba(nome: string): string {
+  return nome.length <= MAX_NOME_ABA ? nome : nome.slice(0, MAX_NOME_ABA).trimEnd();
+}
 
 const NOMES_MESES = [
   "JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO",
@@ -196,18 +227,22 @@ export type NomesAbasVendaMatriz = {
  * Nomes das 9 abas do relatório, RESOLVIDO com o Marcos — nunca montar o nome de
  * uma aba na mão em outro lugar, sempre chamar esta função.
  *
+ * `rotuloLoja` (de `rotuloLojaExcel`) só existe fora da Matriz: troca "MATRIZ" das abas 1 e 3.
+ *
  * `aba7`/`aba8`/`aba9` são nomes FIXOS (não dependem de mes/ano) — reproduzem
  * literalmente as abas do arquivo modelo, inclusive o espaço inicial de aba7.
  */
-export function nomesAbas(mes: number, ano: number): NomesAbasVendaMatriz {
+export function nomesAbas(mes: number, ano: number, rotuloLoja: string | null = null): NomesAbasVendaMatriz {
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) {
     throw new Error(`Ano inválido: ${ano}`);
   }
   const nomeMes = nomeMesExtenso(mes);
+  // Outras lojas: o nome da loja no lugar de "MATRIZ", sem o "NAVESA " (cabe nos 31 caracteres).
+  const curto = rotuloLoja?.replace(/^NAVESA\s+/, "") || rotuloLoja;
   return {
-    aba1: `VENDAS USADOS ${nomeMes} MATRIZ`,
+    aba1: curto ? cortarNomeAba(`VENDAS ${nomeMes} ${curto}`) : `VENDAS USADOS ${nomeMes} MATRIZ`,
     aba2: `VENDAS ${nomeMes} SÓ ESTOQUE`,
-    aba3: `RESUMO VENDAS MATRIZ ${nomeMes}`,
+    aba3: curto ? cortarNomeAba(`RESUMO ${nomeMes} ${curto}`) : `RESUMO VENDAS MATRIZ ${nomeMes}`,
     aba4: "MARGENS",
     aba5: "MARGENS VENDAS LOJISTAS",
     aba6: "MARGENS VENDAS CLIENTES",

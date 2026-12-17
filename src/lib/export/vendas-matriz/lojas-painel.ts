@@ -1,0 +1,56 @@
+/**
+ * Abas por loja do painel de Vendas (/vendas-usados-matriz): quais lojas aparecem e a
+ * loja escolhida na URL (`?loja=31`). Puro, sem React — testável.
+ */
+
+import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
+import { isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
+import { COD_EMPRESA_MATRIZ } from "@/lib/export/vendas-matriz/tipos";
+
+/** Sem `?loja` na URL, o painel abre na Matriz. */
+export const COD_EMPRESA_PADRAO = COD_EMPRESA_MATRIZ;
+
+export type LojaPainel = { cod: number; nome: string; qtd: number };
+
+/**
+ * Lojas com pelo menos 1 venda no ANO `ano` (calendário de Brasília, mesmo recorte de
+ * `montarLinhasAno`), da que mais vende para a que menos vende (empate: menor código
+ * primeiro). Agrupa por `cod_empresa`; o nome vem de `nomeLoja` (cadastro de lojas), nunca
+ * de `empresa_nome`, que muda de venda pra venda no mesmo código. Lojas ignoradas ficam fora.
+ */
+export function lojasComVendaNoAno(
+  vendas: readonly Pick<VendaParsed, "cod_empresa" | "data_venda">[],
+  ano: number,
+  nomeLoja: (cod: number) => string,
+): LojaPainel[] {
+  const ini = new Date(`${ano}-01-01T00:00:00-03:00`).getTime();
+  const fim = new Date(`${ano + 1}-01-01T00:00:00-03:00`).getTime();
+  const qtdPorLoja = new Map<number, number>();
+  for (const v of vendas) {
+    if (v.data_venda == null || isLojaIgnorada(v.cod_empresa)) continue;
+    const t = v.data_venda.getTime();
+    if (t < ini || t >= fim) continue;
+    qtdPorLoja.set(v.cod_empresa, (qtdPorLoja.get(v.cod_empresa) ?? 0) + 1);
+  }
+  return [...qtdPorLoja]
+    .map(([cod, qtd]) => ({ cod, nome: nomeLoja(cod), qtd }))
+    .sort((a, b) => b.qtd - a.qtd || a.cod - b.cod);
+}
+
+/** `?loja=31` → 31. Ausente ou inválido → `null` (o painel usa `COD_EMPRESA_PADRAO`). */
+export function lerLojaUrl(sp: URLSearchParams): number | null {
+  const raw = sp.get("loja");
+  if (raw == null || !/^\d{1,6}$/.test(raw)) return null;
+  const cod = Number(raw);
+  return cod > 0 ? cod : null;
+}
+
+/** Põe a loja na frente de uma query pronta ("" ou "?a=1"). A loja padrão não vai pra URL. */
+export function comLojaNaUrl(query: string, loja: number): string {
+  if (loja === COD_EMPRESA_PADRAO) return query;
+  const resto = new URLSearchParams(query);
+  resto.delete("loja");
+  const sp = new URLSearchParams({ loja: String(loja) });
+  for (const [k, v] of resto) sp.append(k, v);
+  return `?${sp.toString()}`;
+}

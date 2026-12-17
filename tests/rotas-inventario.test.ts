@@ -10,7 +10,8 @@
  * que monta o `InventoryProvider` e o AppShell (fora/acima do DataGate).
  *
  * `AppShell` e `CommandPalette` ficam fora do percurso: as pages importam só o
- * `PageHeader` do AppShell, e a palette vive fora do DataGate.
+ * `PageHeader` do AppShell, e a palette vive fora do DataGate. `lojas-cadastro` também:
+ * lê só o cadastro de lojas, que vale antes da carga.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +23,11 @@ const SRC = join(process.cwd(), "src");
 const APP = join(SRC, "app");
 const ALVO = /[\\/]lib[\\/]store[\\/](inventory|inventoryStore)\.tsx?$/;
 const IGNORAR = /[\\/]components[\\/](AppShell|CommandPalette)\.tsx$/;
+/**
+ * `lojas-cadastro.ts` lê SÓ o cadastro de lojas do store (válido antes da carga: localStorage
+ * + semente, e reativo quando a carga termina). Por isso não conta como "ler o inventário".
+ */
+const IGNORAR_LEITURA_SEGURA = /[\\/]lib[\\/]store[\\/]lojas-cadastro\.ts$/;
 const IMPORT = /(?:import|export)\s+(type\s+)?(?:[^'"]*?from\s+)?["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g;
 
 function resolver(de: string, spec: string): string | null {
@@ -39,7 +45,7 @@ function dependencias(arquivo: string): string[] {
   for (const m of readFileSync(arquivo, "utf8").matchAll(IMPORT)) {
     if (m[1]) continue; // import type / export type: some no runtime
     const r = resolver(arquivo, m[2] ?? m[3]);
-    if (r && !IGNORAR.test(r)) out.push(r);
+    if (r && !IGNORAR.test(r) && !IGNORAR_LEITURA_SEGURA.test(r)) out.push(r);
   }
   return out;
 }

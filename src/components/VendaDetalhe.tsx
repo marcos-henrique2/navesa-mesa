@@ -7,6 +7,7 @@ import { useInventory, nomeOuCodigo } from "@/lib/store/inventory";
 import { indexarClientes, getCliente, tierRecorrencia, TIER_LABEL, type RecorrenciaTier } from "@/lib/analytics/clientes";
 import { calcMargemVenda } from "@/lib/analytics/margem";
 import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
+import { comLojaNaUrl } from "@/lib/export/vendas-matriz/lojas-painel";
 
 export function VendaDetalhe({ chassi }: { chassi: string }) {
   const { vendas, lojas, custosPorPlaca, isHydrated } = useInventory();
@@ -25,7 +26,7 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
     return (
       <div className="rounded-lg border border-dashed border-[var(--border-base)] bg-[var(--bg-surface)] p-12 text-center">
         <p className="text-[var(--text-muted)]">Venda com chassi <span className="font-mono">{chassi}</span> não encontrada.</p>
-        <Link href="/vendas" className="mt-3 inline-block rounded-md bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700">Voltar pra análise</Link>
+        <Link href="/vendas-usados-matriz" className="mt-3 inline-block rounded-md bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-700">Voltar para vendas</Link>
       </div>
     );
   }
@@ -60,8 +61,8 @@ export function VendaDetalhe({ chassi }: { chassi: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/vendas" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]">
-          <ArrowLeft className="h-3 w-3" /> voltar para análise
+        <Link href={`/vendas-usados-matriz${comLojaNaUrl("", venda.cod_empresa)}`} className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]">
+          <ArrowLeft className="h-3 w-3" /> voltar para as vendas da loja
         </Link>
         <div className="mt-3 flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-bold">{venda.marca} · {venda.modelo}</h1>

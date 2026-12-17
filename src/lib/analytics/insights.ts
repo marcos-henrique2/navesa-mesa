@@ -1110,8 +1110,8 @@ export type SeveridadeAlerta = "critico" | "atencao" | "info";
 
 /** Ação de drill-down: aplica filtros no sessionStorage e navega pra rota. */
 export type AcaoAlerta = {
-  /** Rota destino */
-  rota: "/veiculos" | "/vendas";
+  /** Rota destino (a lista de vendas com filtro saiu em 17/12/2026; alerta de venda não tem botão). */
+  rota: "/veiculos";
   /** Filtros a aplicar antes de navegar. Chaves SEM prefixo (será adicionado). */
   filtros: Record<string, string>;
   /** Label do botão (default: "Ver detalhes") */
@@ -1205,11 +1205,6 @@ export function gerarAlertas(
           icone: "🏬",
           titulo: `${l.loja}: ${fmtBR(l.margem)} de prejuízo`,
           detalhe: `${l.qt} vendas com margem ${l.margemPct.toFixed(2)}%. Investigar precificação.`,
-          acao: {
-            rota: "/vendas",
-            filtros: { filtroLoja: l.loja },
-            label: "Ver vendas da loja",
-          },
         });
       }
     }
@@ -1227,11 +1222,6 @@ export function gerarAlertas(
         icone: "👤",
         titulo: `${v.vendedor}: ${v.margemPct.toFixed(2)}% em ${v.qt} vendas`,
         detalhe: `Vendendo com margem ${v.margemPct.toFixed(2)}% — perda média de R$ ${fmtBR(Math.abs(v.margem / v.qt))} por venda. Investigar política de desconto.`,
-        acao: {
-          rota: "/vendas",
-          filtros: { filtroVendedor: v.vendedor },
-          label: "Ver vendas do vendedor",
-        },
       });
     }
   }

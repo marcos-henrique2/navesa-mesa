@@ -12,7 +12,7 @@ import {
   type CorColunaMargem,
   type VisaoMargensChave,
 } from "@/lib/export/vendas-matriz/visoes-margens";
-import type { LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
+import { rotuloLojaExcel, tituloComLoja, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
@@ -100,7 +100,7 @@ function CoberturaCustos({ linhasMes }: { linhasMes: LinhaVendaMatriz[] }) {
   );
 }
 
-function CabecalhoColuna({ c, foco, onFoco }: { c: ColunaMargem; foco: boolean; onFoco: () => void }) {
+function CabecalhoColuna({ c, foco, onFoco, rotulo }: { c: ColunaMargem; foco: boolean; onFoco: () => void; rotulo: string | null }) {
   return (
     <button
       type="button"
@@ -116,7 +116,7 @@ function CabecalhoColuna({ c, foco, onFoco }: { c: ColunaMargem; foco: boolean; 
         <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", PONTO[c.cor])} aria-hidden="true" />
         {c.titulo}
       </span>
-      <span className="mt-0.5 block text-[11px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ?? "(fora do Excel)"}</span>
+      <span className="mt-0.5 block text-[11px] font-normal normal-case leading-tight text-[var(--text-muted)]">{c.blocoExcel ? tituloComLoja(c.blocoExcel, rotulo) : "(fora do Excel)"}</span>
     </button>
   );
 }
@@ -128,12 +128,15 @@ function descricaoFiltro(c: ColunaMargem): string {
 export function AbaMargens({
   linhasMes,
   codEmpresa,
+  nomeLoja,
   mes,
   ano,
   onFiltrar,
 }: {
   linhasMes: LinhaVendaMatriz[];
   codEmpresa: number;
+  /** Nome da loja no cadastro: o título do bloco do Excel muda junto fora da Matriz. */
+  nomeLoja: string;
   mes: number;
   ano: number;
   onFiltrar: AoFiltrarVendas;
@@ -144,6 +147,7 @@ export function AbaMargens({
   const dadosCascata = useVerDados("cascata");
   const v = useMemo(() => visaoMargens(visao, linhasMes, codEmpresa, abrirPorOrigem), [visao, linhasMes, codEmpresa, abrirPorOrigem]);
   const foco = v.colunas.find((c) => c.id === focoId) ?? v.colunas[0];
+  const rotulo = rotuloLojaExcel(codEmpresa, nomeLoja);
 
   const soConsignadas = linhasMes.length > 0 && v.totalSemConsig === 0;
   const nomeMes = nomeMesAnoCapitalizado(mes, ano);
@@ -221,7 +225,7 @@ export function AbaMargens({
                   ))}
                 </select>
               </label>
-              {foco.blocoExcel && <p className="text-[11px] text-[var(--text-muted)]">Excel: {foco.blocoExcel}</p>}
+              {foco.blocoExcel && <p className="text-[11px] text-[var(--text-muted)]">Excel: {tituloComLoja(foco.blocoExcel, rotulo)}</p>}
               <dl className="divide-y divide-[var(--border-soft)] text-sm">
                 {LINHAS_DRE.map((l) => {
                   const cel = valorCelula(l, foco.metricas);
@@ -251,7 +255,7 @@ export function AbaMargens({
                     {v.colunas.map((c) => (
                       <th key={c.id} scope="col" className="min-w-[8.5rem] px-2 py-2 align-bottom">
                         <span className="inline-flex w-full items-start justify-end gap-1">
-                          <CabecalhoColuna c={c} foco={c.id === foco.id} onFoco={() => setFocoId(c.id)} />
+                          <CabecalhoColuna c={c} foco={c.id === foco.id} onFoco={() => setFocoId(c.id)} rotulo={rotulo} />
                           {c.tooltip && <InfoTooltip rotulo={c.titulo} texto={c.tooltip} />}
                         </span>
                       </th>

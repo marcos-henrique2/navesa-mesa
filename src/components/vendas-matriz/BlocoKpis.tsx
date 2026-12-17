@@ -110,7 +110,7 @@ export function BlocoKpis({
     <section aria-label="Indicadores do mês" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <KpiCard
         rotulo="Vendas"
-        tooltip="Total de usados vendidos pela Ford Aeroporto no mês, incluindo consignados e Auto Avaliar."
+        tooltip="Total de usados vendidos pela loja no mês, incluindo consignados e Auto Avaliar."
         valor={atual.qtd}
         formatar={(n) => formatInt(n)}
         contarDoZero={contarDoZero}
