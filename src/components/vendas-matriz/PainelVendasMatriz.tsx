@@ -11,6 +11,7 @@ import { showErrorToast, showInfoToast, showSuccessToast } from "@/components/ui
 import { Tooltip } from "@/components/ui/Tooltip";
 import { SkeletonBar, SkeletonCard } from "@/components/ui/Skeleton";
 import { Tabs, type TabItem } from "@/components/ui/Tabs";
+import { TabsRolaveis } from "@/components/ui/TabsRolaveis";
 import { SyncIndicator } from "@/components/vendas-matriz/SyncIndicator";
 import { BlocoKpis } from "@/components/vendas-matriz/BlocoKpis";
 import { BlocoOrigem } from "@/components/vendas-matriz/BlocoOrigem";
@@ -603,9 +604,17 @@ export function PainelVendasMatriz() {
       />
 
       <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
-        {/* Uma loja por vez; rola na horizontal quando não cabem todas. */}
+        {/* Uma loja por vez; rola na horizontal (setas ‹ ›) quando não cabem todas. */}
         <div className="-mx-4 border-b border-line px-4 sm:-mx-6 sm:px-6">
-          <Tabs itens={itensLojas} ativa={String(codEmpresa)} onChange={trocarLoja} ariaLabel="Loja" idBase={ID_TABS_LOJA} />
+          <TabsRolaveis
+            itens={itensLojas}
+            ativa={String(codEmpresa)}
+            onChange={trocarLoja}
+            ariaLabel="Loja"
+            idBase={ID_TABS_LOJA}
+            rotuloAnterior="Lojas anteriores"
+            rotuloProximo="Próximas lojas"
+          />
         </div>
 
         <div role="tabpanel" id={`${ID_TABS_LOJA}-painel-${codEmpresa}`} aria-labelledby={`${ID_TABS_LOJA}-tab-${codEmpresa}`} className="space-y-4">

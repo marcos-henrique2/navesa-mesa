@@ -3,7 +3,7 @@
 /**
  * Editar colunas de um relatório salvo. Vale para todo mundo. Renomear não apaga valores; o tipo
  * trava quando a coluna já tem valor; Remover = arquivar (os valores ficam guardados e dá para
- * restaurar). Loja 1ª e Placa 2ª, sempre.
+ * restaurar). Placa é obrigatória (travada); Loja é opcional e, se estiver, fica em 1º.
  */
 
 import { useMemo, useState } from "react";
@@ -13,7 +13,7 @@ import {
   LIMITE_LABEL,
   LIMITE_PREENCHIVEIS,
   colunasPreenchiveis,
-  ordenarLojaPlaca,
+  ordenarColunasFixas,
   rotuloColuna,
   trocarFormato,
   validarEdicaoColunas,
@@ -26,7 +26,9 @@ import {
 } from "@/lib/relatorios/definicao";
 import { BTN, BTN_PRIM, Dialogo, INPUT } from "./comum";
 
-const FIXAS: readonly string[] = ["loja", "placa"];
+/** Não sobem/descem: Loja (opcional, sempre 1ª) e Placa (obrigatória, logo depois). */
+const NO_INICIO: readonly string[] = ["loja", "placa"];
+const ehInicio = (c: ColunaSalva) => c.tipo === "catalogo" && NO_INICIO.includes(c.key);
 const FORMATOS: { v: FormatoPreenchivel; l: string }[] = [
   { v: "moeda", l: "Moeda" },
   { v: "numero", l: "Número" },
@@ -48,19 +50,21 @@ export function EditarColunasDialog({
   onFechar: () => void;
   onSalvar: (def: DefinicaoRelatorio) => Promise<void>;
 }) {
-  const [cols, setCols] = useState<ColunaSalva[]>(def.colunas);
+  // Sempre na ordem final (Loja?, Placa, resto): o que aparece aqui = o que vai ser salvo.
+  const [cols, setCols] = useState<ColunaSalva[]>(() => ordenarColunasFixas(def.colunas));
   const [mostrarUltima, setMostrarUltima] = useState(def.mostrarUltimaAlteracao !== false);
   const [novaCat, setNovaCat] = useState<string>("");
   const [salvando, setSalvando] = useState(false);
 
   const depois: DefinicaoRelatorio = useMemo(
-    () => ({ ...def, colunas: ordenarLojaPlaca(cols), mostrarUltimaAlteracao: mostrarUltima }),
+    () => ({ ...def, colunas: ordenarColunasFixas(cols), mostrarUltimaAlteracao: mostrarUltima }),
     [def, cols, mostrarUltima],
   );
   const erros = useMemo(() => validarEdicaoColunas(def, depois, temValor), [def, depois, temValor]);
   const ativasPre = colunasPreenchiveis(depois).length;
   const arquivadas = colunasPreenchiveis(depois, true).filter((c) => c.arquivada);
   const visiveis = cols.filter((c) => c.tipo === "catalogo" || !c.arquivada);
+  const qtdInicio = visiveis.filter(ehInicio).length;
   const keysUsadas = new Set(cols.filter((c) => c.tipo === "catalogo").map((c) => (c as { key: string }).key));
   const catalogoLivre = COLUNAS_ESTOQUE.filter((c) => !keysUsadas.has(c.key));
 
@@ -79,7 +83,7 @@ export function EditarColunasDialog({
     const vis = visiveis;
     const a = vis[i], b = vis[i + d];
     if (!a || !b) return;
-    if (FIXAS.includes((a as { key?: string }).key ?? "") || FIXAS.includes((b as { key?: string }).key ?? "")) return;
+    if (ehInicio(a) || ehInicio(b)) return;
     setCols((cs) => {
       const out = [...cs];
       const ia = out.indexOf(a), ib = out.indexOf(b);
@@ -138,24 +142,25 @@ export function EditarColunasDialog({
       </p>
       <ul className="space-y-1.5">
         {visiveis.map((c, i) => {
-          const fixa = c.tipo === "catalogo" && FIXAS.includes(c.key);
+          const inicio = ehInicio(c);
+          const travada = c.tipo === "catalogo" && c.key === "placa";
           return (
             <li key={c.tipo === "catalogo" ? `c:${c.key}` : `p:${c.id}`} className="rounded-md border border-[var(--border-soft)] p-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex flex-col">
-                  <button type="button" aria-label="Subir" disabled={fixa || i <= 2} onClick={() => mover(i, -1)} className="disabled:opacity-30">
+                  <button type="button" aria-label="Subir" disabled={inicio || i <= qtdInicio} onClick={() => mover(i, -1)} className="disabled:opacity-30">
                     <ArrowUp className="h-3.5 w-3.5" />
                   </button>
-                  <button type="button" aria-label="Descer" disabled={fixa || i === visiveis.length - 1} onClick={() => mover(i, 1)} className="disabled:opacity-30">
+                  <button type="button" aria-label="Descer" disabled={inicio || i === visiveis.length - 1} onClick={() => mover(i, 1)} className="disabled:opacity-30">
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>
                 </div>
                 {c.tipo === "catalogo" ? (
                   <>
                     <span className="flex-1 text-sm">
-                      {rotuloColuna(c)} <span className="text-xs text-[var(--text-muted)]">(do estoque{fixa ? ", fixa" : ""})</span>
+                      {rotuloColuna(c)} <span className="text-xs text-[var(--text-muted)]">(do estoque{travada ? ", obrigatória" : c.key === "loja" ? ", sempre 1ª" : ""})</span>
                     </span>
-                    {!fixa && (
+                    {!travada && (
                       <button type="button" className={BTN} onClick={() => setCols((cs) => cs.filter((x) => x !== c))} aria-label={`Tirar ${rotuloColuna(c)}`}>
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -229,7 +234,7 @@ export function EditarColunasDialog({
           className={BTN}
           disabled={!novaCat}
           onClick={() => {
-            setCols((cs) => [...cs, { tipo: "catalogo", key: novaCat as ColunaKey }]);
+            setCols((cs) => ordenarColunasFixas([...cs, { tipo: "catalogo", key: novaCat as ColunaKey }]));
             setNovaCat("");
           }}
         >

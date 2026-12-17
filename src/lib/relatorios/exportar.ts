@@ -1,6 +1,6 @@
 /**
  * EXPORT de relatório salvo pelo motor atual (`montarRelatorio`): XLSX (renderer-xlsx), PDF e
- * impressão (renderer-pdf). Colunas na ordem da definição (Loja 1ª, Placa 2ª); preenchíveis
+ * impressão (renderer-pdf). Colunas na ordem da definição (Loja 1ª se escolhida, depois Placa); preenchíveis
  * saem COM o valor digitado, fundo amarelo. "Saíram" fica fora (quem chama passa só os membros).
  */
 import { CATALOGO_ESTOQUE, type VeiculoExportavel } from "@/lib/export/colunas-estoque";

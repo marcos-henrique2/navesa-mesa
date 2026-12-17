@@ -46,7 +46,7 @@ describe("Salvar como relatório: definição a partir do modal (R3)", () => {
     assert.equal(porLabel.get("Observação"), "texto"); // sugerido
   });
 
-  it("Loja 1ª e Placa 2ª, ordem do modal no resto; filtro multi-pátio e definição válida", () => {
+  it("Loja (escolhida) 1ª e Placa 2ª, ordem do modal no resto; filtro multi-pátio e definição válida", () => {
     const d = montar({ b1: "moeda", b2: "numero", b3: "texto" });
     const ordem = d.colunas.map((c) => (c.tipo === "catalogo" ? c.key : c.label));
     assert.deepEqual(ordem, ["loja", "placa", "modelo", "Observação", "Valor mínimo", "Qtd fotos"]);

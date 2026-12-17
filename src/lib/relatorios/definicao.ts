@@ -2,8 +2,9 @@
  * DEFINIÇÃO DE UM RELATÓRIO SALVO (PURO). Espelha `relatorio_salvo.definicao` (060) e as regras
  * de `relatorio_validar_definicao` no banco, para o erro aparecer na tela antes de ir ao banco.
  *
- * Regras (decisões do Marcos, 11/12/2026):
- *   - Loja SEMPRE 1ª e Placa SEMPRE 2ª coluna (em todo relatório salvo e no export).
+ * Regras (decisões do Marcos, 11/12/2026; Loja opcional desde 17/12/2026):
+ *   - Placa é obrigatória. Loja é opcional: só entra se for escolhida e, quando entra, vem em
+ *     1º com a Placa logo depois; sem Loja, a Placa é a 1ª (em todo relatório salvo e no export).
  *   - Coluna preenchível tem id uuid estável: renomear não perde valor nem histórico.
  *   - Remover preenchível = arquivar (valores ficam; dá para restaurar).
  *   - Tipo travado quando a coluna já tem valor. Sem valor: moeda ↔ número troca direto;
@@ -123,12 +124,16 @@ export function lerDefinicao(raw: unknown): LeituraDefinicao {
   return { ok: true, def, filtro };
 }
 
-/** Loja em 1º e Placa em 2º; as demais na ordem recebida. Inclui as duas se faltarem. */
-export function ordenarLojaPlaca(colunas: readonly ColunaSalva[]): ColunaSalva[] {
-  const ehCat = (c: ColunaSalva, k: ColunaKey) => c.tipo === "catalogo" && c.key === k;
-  const loja = colunas.find((c) => ehCat(c, "loja")) ?? { tipo: "catalogo", key: "loja" };
+const ehCat = (c: ColunaSalva | undefined, k: ColunaKey) => c?.tipo === "catalogo" && c.key === k;
+
+/**
+ * Colunas fixas no início: Loja (só se foi escolhida) e Placa (sempre; entra se faltar).
+ * As demais seguem na ordem recebida.
+ */
+export function ordenarColunasFixas(colunas: readonly ColunaSalva[]): ColunaSalva[] {
+  const loja = colunas.find((c) => ehCat(c, "loja"));
   const placa = colunas.find((c) => ehCat(c, "placa")) ?? { tipo: "catalogo", key: "placa" };
-  return [loja, placa, ...colunas.filter((c) => !ehCat(c, "loja") && !ehCat(c, "placa"))];
+  return [...(loja ? [loja] : []), placa, ...colunas.filter((c) => !ehCat(c, "loja") && !ehCat(c, "placa"))];
 }
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -195,7 +200,7 @@ export function criarDefinicao(p: {
     schemaVersion: 1,
     modo: p.modo,
     filtros: p.filtro,
-    colunas: sugerirAvisos(ordenarLojaPlaca(seq)),
+    colunas: sugerirAvisos(ordenarColunasFixas(seq)),
     totais: { incluirTotais: true, incluirMedia: true },
     mostrarUltimaAlteracao: true,
   };
@@ -230,8 +235,12 @@ export function validarEdicaoColunas(
   const cols = depois.colunas;
   if (cols.length === 0) erros.push("O relatório precisa de pelo menos uma coluna.");
   if (cols.length > LIMITE_COLUNAS) erros.push(`No máximo ${LIMITE_COLUNAS} colunas.`);
-  if (!(cols[0]?.tipo === "catalogo" && cols[0].key === "loja" && cols[1]?.tipo === "catalogo" && cols[1].key === "placa")) {
-    erros.push("Loja tem de ser a 1ª coluna e Placa a 2ª.");
+  if (!cols.some((c) => ehCat(c, "placa"))) {
+    erros.push("A coluna Placa é obrigatória.");
+  } else if (cols.some((c) => ehCat(c, "loja"))) {
+    if (!(ehCat(cols[0], "loja") && ehCat(cols[1], "placa"))) erros.push("Loja tem de ser a 1ª coluna e Placa a 2ª.");
+  } else if (!ehCat(cols[0], "placa")) {
+    erros.push("Sem Loja, a Placa tem de ser a 1ª coluna.");
   }
   const ativas = colunasPreenchiveis(depois);
   if (ativas.length > LIMITE_PREENCHIVEIS) erros.push(`No máximo ${LIMITE_PREENCHIVEIS} colunas preenchíveis.`);

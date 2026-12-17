@@ -158,9 +158,9 @@ Em `src/lib/export/colunas-estoque.ts` (catálogo do estoque). A linha (`Veiculo
 
 ## 5. Pátio Aeroporto (primeiro relatório)
 
-Criado pelo Marcos na tela (Q2; a 060 **não** tem seed). Definição: filtro `patios: ["AEROPORTO"]`; colunas **nesta ordem** (decisão do Marcos, 11/12/2026: **Loja em 1º e Placa em 2º em todos os relatórios salvos**): **Loja · Placa** · Modelo · Ano/Modelo · KM · Dias parados · FIPE (confirmada) · Custo real sem valoriza (AA/NBS) · Valoriza (AA/NBS) · Custo total sem Forplan (AA/NBS) · **Valor mínimo** (moeda) · **Compre já** (moeda) · **Valor na Webmotors** (moeda) · **Observação** (texto).
+Criado pelo Marcos na tela (Q2; a 060 **não** tem seed). Definição: filtro `patios: ["AEROPORTO"]`; colunas **nesta ordem** (decisão do Marcos, 11/12/2026, revista em 17/12/2026: **Loja é opcional** — só entra se escolhida e, nesse caso, em 1º; **Placa é obrigatória**, logo depois da Loja ou em 1º sem Loja): **Loja · Placa** · Modelo · Ano/Modelo · KM · Dias parados · FIPE (confirmada) · Custo real sem valoriza (AA/NBS) · Valoriza (AA/NBS) · Custo total sem Forplan (AA/NBS) · **Valor mínimo** (moeda) · **Compre já** (moeda) · **Valor na Webmotors** (moeda) · **Observação** (texto).
 
-**Para o Dex (ordem de colunas):** no "Salvar como relatório" e em qualquer default de colunas de relatório salvo, `loja` vem em 1º e `placa` em 2º; as demais seguem a escolha do usuário. A ordem vive em `relatorio_salvo.definicao.colunas` (o banco não reordena nada).
+**Para o Dex (ordem de colunas):** `ordenarColunasFixas` (definicao.ts) põe `loja` em 1º só se escolhida e `placa` logo depois (sempre presente); as demais seguem a escolha do usuário. Relatórios antigos com Loja salva não são migrados — a Loja sai pelo "Editar colunas". A ordem vive em `relatorio_salvo.definicao.colunas` (o banco não reordena nada).
 
 ## 6. RLS (antes e depois da 059)
 
