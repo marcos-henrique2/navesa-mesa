@@ -165,8 +165,8 @@ export function SalvarComoRelatorio({
             {cats.length} do estoque (atualizam sozinhas): {cats.map(rotuloColuna).join(", ")}.
           </p>
           <p className="mt-1 text-xs text-[var(--text-body)]">
-            {prs.length} preenchíve{prs.length === 1 ? "l" : "is"} (as colunas em branco viram colunas amarelas na tela). Escolha o tipo de cada uma. Loja vai
-            em 1º e Placa em 2º. Dá para mudar depois em &quot;Editar colunas&quot;.
+            {prs.length} preenchíve{prs.length === 1 ? "l" : "is"} (as colunas em branco viram colunas amarelas na tela). Escolha o tipo de cada uma. Placa
+            sempre entra; Loja só se você marcou, e vai em 1º. Dá para mudar depois em &quot;Editar colunas&quot;.
           </p>
           {nomeados.length > 0 && (
             <ul className="mt-2 space-y-1">

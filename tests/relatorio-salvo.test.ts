@@ -8,11 +8,12 @@ import * as XLSX from "xlsx";
 import {
   criarDefinicao,
   lerDefinicao,
-  ordenarLojaPlaca,
+  ordenarColunasFixas,
   sugerirFormato,
   trocarFormato,
   validarEdicaoColunas,
   type ColunaPreenchivelSalva,
+  type ColunaSalva,
   type DefinicaoRelatorio,
 } from "@/lib/relatorios/definicao";
 import {
@@ -52,7 +53,7 @@ function defPatio(): DefinicaoRelatorio {
 }
 
 describe("definição: ordem e regras de colunas", () => {
-  it("Loja sempre 1ª e Placa 2ª (Pátio Aeroporto)", () => {
+  it("Loja escolhida em outra posição vai para 1ª e Placa para 2ª (Pátio Aeroporto)", () => {
     const d = defPatio();
     const rot = d.colunas.map((c) => (c.tipo === "catalogo" ? c.key : c.label));
     assert.deepEqual(rot, [
@@ -62,9 +63,33 @@ describe("definição: ordem e regras de colunas", () => {
     assert.deepEqual(validarEdicaoColunas(null, d), []);
   });
 
-  it("acrescenta Loja/Placa que faltam", () => {
-    const r = ordenarLojaPlaca([{ tipo: "catalogo", key: "modelo" }]);
-    assert.deepEqual(r.map((c) => (c.tipo === "catalogo" ? c.key : "")), ["loja", "placa", "modelo"]);
+  const chaves = (cs: readonly ColunaSalva[]) => cs.map((c) => (c.tipo === "catalogo" ? c.key : c.label));
+
+  it("Loja é opcional: sem Loja não acrescenta, Placa vai para 1ª (e entra se faltar)", () => {
+    assert.deepEqual(chaves(ordenarColunasFixas([{ tipo: "catalogo", key: "modelo" }])), ["placa", "modelo"]);
+    assert.deepEqual(chaves(ordenarColunasFixas([{ tipo: "catalogo", key: "modelo" }, { tipo: "catalogo", key: "placa" }])), ["placa", "modelo"]);
+    const d = criarDefinicao({ colunasCatalogo: ["modelo", "placa", "km"], preenchiveis: [], filtro: { versao: 1 }, modo: "automatico", gerarId });
+    assert.deepEqual(chaves(d.colunas), ["placa", "modelo", "km"]);
+    assert.deepEqual(validarEdicaoColunas(null, d), []);
+  });
+
+  it("com Loja: Loja 1ª e Placa 2ª", () => {
+    const r = ordenarColunasFixas([{ tipo: "catalogo", key: "loja" }, { tipo: "catalogo", key: "placa" }, { tipo: "catalogo", key: "modelo" }]);
+    assert.deepEqual(chaves(r), ["loja", "placa", "modelo"]);
+    const fora = ordenarColunasFixas([{ tipo: "catalogo", key: "modelo" }, { tipo: "catalogo", key: "placa" }, { tipo: "catalogo", key: "loja" }]);
+    assert.deepEqual(chaves(fora), ["loja", "placa", "modelo"]);
+  });
+
+  it("validação: aceita sem Loja; recusa sem Placa e Placa fora do lugar", () => {
+    const d = defPatio();
+    // Relatório antigo (Loja forçada) tirando a Loja em "Editar colunas": salva.
+    const semLoja: DefinicaoRelatorio = { ...d, colunas: ordenarColunasFixas(d.colunas.filter((c) => !(c.tipo === "catalogo" && c.key === "loja"))) };
+    assert.equal(chaves(semLoja.colunas)[0], "placa");
+    assert.deepEqual(validarEdicaoColunas(d, semLoja), []);
+    const semPlaca: DefinicaoRelatorio = { ...d, colunas: d.colunas.filter((c) => !(c.tipo === "catalogo" && c.key === "placa")) };
+    assert.ok(validarEdicaoColunas(d, semPlaca).some((e) => /Placa é obrigatória/.test(e)));
+    const placaDepois: DefinicaoRelatorio = { ...semLoja, colunas: [...semLoja.colunas.slice(1), semLoja.colunas[0]] };
+    assert.ok(validarEdicaoColunas(d, placaDepois).some((e) => /Placa tem de ser a 1ª/.test(e)));
   });
 
   it("avisos padrão: Compre já < Valor mínimo; Valor mínimo < Custo total sem Forplan", () => {
