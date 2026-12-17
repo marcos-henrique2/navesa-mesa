@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import ExcelJS from "exceljs";
 import { gerarVendasMatrizWorkbook } from "@/lib/export/vendas-matriz/gerar-workbook";
 import type { ColetarVendasMatrizResult } from "@/lib/export/vendas-matriz/coletar-dados";
-import { nomesAbas, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
+import { calcularDerivadosLinha, nomesAbas, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
 import { resumirPainelMatriz } from "@/lib/export/vendas-matriz/resumir-painel";
 import { calcularMetricasBloco, type MetricasBlocoMargens } from "@/lib/export/vendas-matriz/aba-margens";
 import { calcularMatrizMediaVendedor, renderAbaMediaVendedorAtual } from "@/lib/export/vendas-matriz/aba-media-vendedor";
@@ -307,8 +307,12 @@ describe("ordenarVendas e totaisFiltro", () => {
     assert.equal(ord[0].placa, "AAA0012");
     assert.deepEqual(MES, copia);
     const porMargem = ordenarVendas(MES, { chave: "margem", dir: "asc" }, COD);
-    // consignadas e sem NF (margem null) por último
-    assert.deepEqual(porMargem.slice(-3).map((l) => l.placa).sort(), ["AAA0003", "AAA0009", "AAA0011"]);
+    // Só sem NF (margem null) vai por último. Consignada ordena pela margem DA LINHA (17/12/2026:
+    // a linha mostra a margem do consignado; os totais seguem sem ele).
+    assert.equal(porMargem.at(-1)?.placa, "AAA0011");
+    const margens = porMargem.slice(0, -1).map((l) => calcularDerivadosLinha(l).margemLiquida as number);
+    assert.deepEqual(margens, [...margens].sort((a, b) => a - b));
+    assert.ok(porMargem.slice(0, -1).some((l) => l.consignado));
   });
 
   it("rodapé sem consignadas; %FIPE só onde há FIPE; Excel com consignadas no tooltip", () => {

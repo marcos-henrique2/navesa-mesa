@@ -18,6 +18,7 @@ import { classificarOrigem, type LinhaVendaMatriz, type OrigemChave } from "@/li
 import { hojeLocal } from "@/lib/utils/data-local";
 import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { SeloConsignado } from "@/components/ui/SeloConsignado";
 import { PontoOrigem } from "./Barras";
 import { CLASSE_NEGATIVO, fmtFrac } from "./comum";
 
@@ -78,18 +79,12 @@ export function BadgeComprador({ l }: { l: LinhaVendaMatriz }) {
   );
 }
 
-function Margem({ l, d, centavos = false }: { l: LinhaVendaMatriz; d: DerivadosVenda; centavos?: boolean }) {
+/** Texto do selo/nota da venda consignada: a margem aparece na linha e fica fora dos totais. */
+export const TITULO_SELO_CONSIG = "Consignada: margem calculada nesta venda, mas fora dos totais e das margens do painel";
+
+/** Margem da linha. Consignada mostra a margem dela como venda normal (17/12/2026); só os TOTAIS a deixam de fora. */
+function Margem({ d, centavos = false }: { d: DerivadosVenda; centavos?: boolean }) {
   const fmt = centavos ? formatBRLCents : formatBRL;
-  if (l.consignado) {
-    return (
-      <Tooltip content="Consignada: fora das margens do painel" focavel={false}>
-        <span className="italic text-[var(--text-muted)]">
-          {fmt(d.margemLiquida)}
-          <span className="sr-only"> (consignada: fora das margens do painel)</span>
-        </span>
-      </Tooltip>
-    );
-  }
   return <span className={cn((d.margemLiquida ?? 0) < 0 && CLASSE_NEGATIVO)}>{fmt(d.margemLiquida)}</span>;
 }
 
@@ -108,12 +103,10 @@ function PctFipe({ d }: { d: DerivadosVenda }) {
 
 /** Ícones de observação (sempre com texto acessível, nunca só cor/ícone). */
 export function Observacoes({ l, d }: { l: LinhaVendaMatriz; d: DerivadosVenda }) {
-  const faltando = l.consignado ? 0 : d.custosNaoLancados.length;
+  const faltando = d.custosNaoLancados.length;
   return (
     <span className="inline-flex items-center justify-center gap-1.5">
-      {l.consignado && (
-        <span className="rounded bg-[var(--bg-muted)] px-1 text-[11px] font-semibold leading-4 text-[var(--text-body)]">Consig.</span>
-      )}
+      {l.consignado && <SeloConsignado titulo={TITULO_SELO_CONSIG} />}
       {l.usadoNaTroca && (
         <span title="Usado na troca">
           <Repeat className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
@@ -260,7 +253,7 @@ const COL_MARGEM: Coluna = {
   alinhar: "dir",
   ordenar: "margem",
   tablet: true,
-  celula: (l, d) => <Margem l={l} d={d} />,
+  celula: (_l, d) => <Margem d={d} />,
   rodape: (t) => <span className={cn("font-semibold", (t.margem ?? 0) < 0 && CLASSE_NEGATIVO)}>{brl(t.margem)}</span>,
 };
 
@@ -270,7 +263,7 @@ const COL_PCT_MARGEM: Coluna = {
   alinhar: "dir",
   ordenar: "pctMargem",
   tablet: true,
-  celula: (l, d) => (l.consignado ? <span className="text-[var(--text-subtle)]">—</span> : <span className={cn((d.pctMargem ?? 0) < 0 && CLASSE_NEGATIVO)}>{fmtFrac(d.pctMargem)}</span>),
+  celula: (_l, d) => <span className={cn((d.pctMargem ?? 0) < 0 && CLASSE_NEGATIVO)}>{fmtFrac(d.pctMargem)}</span>,
   rodape: (t) => <span className={cn((t.pctMargem ?? 0) < 0 && CLASSE_NEGATIVO)}>{fmtFrac(t.pctMargem)}</span>,
 };
 
@@ -351,7 +344,7 @@ const COLUNAS_COMPLETO: Coluna[] = [
   { id: "pctImp", header: "%", headerLongo: "% impostos", alinhar: "dir", celula: (l) => pctVenda(l.impostos, l.valorVenda) },
   { id: "comissao", header: "Comissão", alinhar: "dir", celula: (l) => brlC(l.comissao) },
   { id: "pctCom", header: "%", headerLongo: "% comissão", alinhar: "dir", celula: (l) => pctVenda(l.comissao, l.valorVenda) },
-  { ...COL_MARGEM, header: "Margem gerencial", celula: (l, d) => <Margem l={l} d={d} centavos /> },
+  { ...COL_MARGEM, header: "Margem gerencial", celula: (_l, d) => <Margem d={d} centavos /> },
   { ...COL_PCT_MARGEM, header: "%Margem" },
   { id: "troca", header: "Usado na troca", celula: (l) => simNao(l.usadoNaTroca) },
   { id: "financiou", header: "Financiou", celula: (l) => simNao(l.financiou) },
@@ -430,7 +423,7 @@ export function LinhaVendaExpandida({ l, codEmpresa, empilhada = false }: { l: L
           </p>
         )}
         {d.custoReal == null && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Sem NF de entrada: sem Custo de entrada, a Margem gerencial não é calculada.</p>}
-        {l.consignado && <p className="mt-1 text-[11px] text-[var(--text-muted)]">Consignada: fora das margens do painel.</p>}
+        {l.consignado && <p className="mt-1 text-[11px] text-[var(--text-muted)]">{TITULO_SELO_CONSIG}.</p>}
       </div>
       <div className="space-y-1">
         <h4 className="text-rotulo font-bold text-[var(--text-muted)]">Negócio</h4>
@@ -706,14 +699,14 @@ export function CardVendaMobile({ l, codEmpresa, indice }: { l: LinhaVendaMatriz
         <span className="flex justify-between gap-2 tabular-nums">
           <span>Venda {formatBRL(l.valorVenda)}</span>
           <span>
-            Margem <Margem l={l} d={d} />
+            Margem <Margem d={d} />
           </span>
         </span>
         <span className="flex justify-between gap-2 tabular-nums text-[var(--text-muted)]">
           <span>
             {d.pctFipe != null ? `${fmtFrac(d.pctFipe)} FIPE` : "FIPE —"} · {l.diasEstoque != null ? `${formatInt(l.diasEstoque)} dias` : "dias —"}
           </span>
-          <span>{l.consignado ? "—" : fmtFrac(d.pctMargem)}</span>
+          <span>{fmtFrac(d.pctMargem)}</span>
         </span>
         <span className="flex items-center justify-between">
           <Observacoes l={l} d={d} />

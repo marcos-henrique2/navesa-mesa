@@ -31,7 +31,10 @@ export type FiltrosVendas = {
   /** `chaveVendedor` — `null` = todos. */
   vendedor: string | null;
   consig: FiltroConsig;
-  /** Só margem líquida negativa (consignadas ficam fora: não têm margem no painel). */
+  /**
+   * Só margem líquida negativa. Consignadas ficam fora: o filtro é o "Ver vendas" dos cartões de
+   * margem, que não contam consignada (a linha mostra a margem dela, os totais não).
+   */
   neg: boolean;
   /** Dia do mês (Brasília). */
   dia: number | null;
@@ -184,10 +187,11 @@ function valorOrdenacao(l: LinhaVendaMatriz, chave: ChaveOrdenacao, codEmpresa: 
     case "pctFipe":
       return derivadosVenda(l).pctFipe;
     case "margem":
-      // Consignada não tem margem no painel → vai pro fim, como "sem valor".
-      return l.consignado ? null : calcularDerivadosLinha(l).margemLiquida;
+      // Ordena pela margem DA LINHA, consignada inclusa (17/12/2026: a linha mostra a margem
+      // do consignado como de uma venda normal; os TOTAIS continuam sem consignadas).
+      return calcularDerivadosLinha(l).margemLiquida;
     case "pctMargem":
-      return l.consignado ? null : derivadosVenda(l).pctMargem;
+      return derivadosVenda(l).pctMargem;
     case "dias":
       return l.diasEstoque;
     case "vendedor":
