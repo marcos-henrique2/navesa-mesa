@@ -68,10 +68,12 @@ import {
   entradasDosAnuncios,
   montarVisaoAA,
   percentualDoMinimo,
+  somarResumoComDisponiveis,
   PARAMETROS_AA,
   visualizacoesNaJanela,
   type ChaveAlertaAA,
   type PlacaAA,
+  type ResumoTotalAA,
   type VisaoAA,
 } from "@/lib/conferencia-auto-avaliar/anuncios";
 import { cn, formatBRL, formatBRLCents, formatInt } from "@/lib/utils";
@@ -284,6 +286,10 @@ export function ConferenciaAutoAvaliar() {
       d ? { veiculos: d.veiculos, total_rodape: d.total_rodape, temAnuncios: exportacoes.temAnuncios } : null);
   }, [exportacoes, nbs, agora]);
 
+  /** Com Disponíveis, os cards somam anunciados + cadastrados sem anúncio (cada placa uma vez). */
+  const resumoTotal: ResumoTotalAA | null =
+    resultado && visao?.disponiveis ? somarResumoComDisponiveis(resultado.resumo, visao.disponiveis.linhasQuadro) : null;
+
   const nomeArquivo = fonte ? (fonte.tipo === "xls" ? fonte.nome : Object.values(fonte.meta.arquivos).join(" + ")) : null;
   const mostrarResultado = resultado !== null && status === "done";
   /** Só o arquivo de Veículos Disponíveis: sem anúncios, só o painel e o quadro deles. */
@@ -317,6 +323,7 @@ export function ConferenciaAutoAvaliar() {
       {mostrarResultado && resultado && !soDisponiveis && (
         <ResumoCards
           resumo={resultado.resumo}
+          detalhe={resumoTotal}
           filtro={filtro}
           onFiltro={setFiltro}
           fora={visao ? (visao.soEmOferta ? null : visao.fora.length) : null}
@@ -376,6 +383,7 @@ export function ConferenciaAutoAvaliar() {
           resultado={resultado}
           filtro={filtro}
           onFiltro={setFiltro}
+          cadastrados={resumoTotal?.cadastrados ?? null}
           visao={visao}
           meta={exportacoes?.meta ?? null}
           agora={agora}
@@ -556,44 +564,54 @@ function contarChips(resultado: ResultadoConferencia, visao: VisaoAA): Record<Ch
 
 function ResumoCards({
   resumo,
+  detalhe,
   filtro,
   onFiltro,
   fora,
   apoioFora,
 }: {
   resumo: ResultadoConferencia["resumo"];
+  /** Com Disponíveis: os cards mostram a soma e a quebra anunciados + cadastrados. `null` = só a Listagem. */
+  detalhe: ResumoTotalAA | null;
   filtro: Filtro;
   onFiltro: (f: Filtro) => void;
   /** `null` = não dá para calcular com esta fonte. */
   fora: number | null;
   apoioFora: string;
 }) {
-  const cards: { key: Filtro; label: string; valor: number; tone: string; icon: React.ReactNode }[] = [
+  const r = detalhe?.total ?? resumo;
+  const quebra = (k: keyof ResultadoConferencia["resumo"], cadastrados: string): string | null =>
+    detalhe ? `${formatInt(detalhe.anunciados[k])} anunciados + ${formatInt(detalhe.cadastrados[k])} ${cadastrados}` : null;
+  const cards: { key: Filtro; label: string; valor: number; apoio: string | null; tone: string; icon: React.ReactNode }[] = [
     {
       key: "todos",
       label: "Total no arquivo",
-      valor: resumo.total,
+      valor: r.total,
+      apoio: quebra("total", "cadastrados sem anúncio"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-strong)]",
       icon: <FileSpreadsheet className="h-4 w-4 text-[var(--text-muted)]" />,
     },
     {
       key: "vendido",
       label: "Vendidos",
-      valor: resumo.vendidos,
+      valor: r.vendidos,
+      apoio: quebra("vendidos", "cadastrados"),
       tone: "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200",
       icon: <CheckCircle2 className="h-4 w-4" />,
     },
     {
       key: "estoque",
       label: "Em estoque",
-      valor: resumo.em_estoque,
+      valor: r.em_estoque,
+      apoio: quebra("em_estoque", "cadastrados"),
       tone: "border-[var(--border-soft)] bg-[var(--bg-muted)] text-[var(--text-strong)]",
       icon: <PackageCheck className="h-4 w-4 text-[var(--text-muted)]" />,
     },
     {
       key: "nao_encontrado",
       label: "Não encontrados",
-      valor: resumo.nao_encontrados,
+      valor: r.nao_encontrados,
+      apoio: quebra("nao_encontrados", "cadastrados"),
       tone: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200",
       icon: <AlertTriangle className="h-4 w-4" />,
     },
@@ -617,6 +635,7 @@ function ResumoCards({
             {c.label}
           </div>
           <p className="mt-1 text-2xl font-bold tabular-nums">{formatInt(c.valor)}</p>
+          {c.apoio && <p className="text-[11.5px] opacity-75">{c.apoio}</p>}
         </button>
       ))}
       <span className="my-1.5 hidden w-px self-stretch bg-line2 lg:block" aria-hidden="true" />
@@ -679,6 +698,7 @@ function TabelaConferencia({
   resultado,
   filtro,
   onFiltro,
+  cadastrados,
   visao,
   meta,
   agora,
@@ -693,6 +713,8 @@ function TabelaConferencia({
   resultado: ResultadoConferencia;
   filtro: Filtro;
   onFiltro: (f: Filtro) => void;
+  /** Disponíveis sem anúncio: a tabela é só dos anunciados; os vendidos deles estão na lista do painel. */
+  cadastrados: ResultadoConferencia["resumo"] | null;
   visao: VisaoAA | null;
   meta: MetaFonteAA | null;
   agora: Date | null;
@@ -760,6 +782,15 @@ function TabelaConferencia({
         {filtro !== "todos" && (
           <button type="button" onClick={() => onFiltro("todos")} className="text-[13px] font-bold text-acc underline underline-offset-[3px]">
             limpar filtro
+          </button>
+        )}
+        {filtro === "vendido" && cadastrados !== null && cadastrados.vendidos > 0 && (
+          <button
+            type="button"
+            onClick={() => document.getElementById("lista-vendidos-cadastrados")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            className="text-[13px] font-bold text-acc underline underline-offset-[3px]"
+          >
+            + {formatInt(cadastrados.vendidos)} {cadastrados.vendidos === 1 ? "cadastrado" : "cadastrados"} sem anúncio — ver lista
           </button>
         )}
         <span className="flex-1" />

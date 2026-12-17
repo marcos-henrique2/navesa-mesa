@@ -731,7 +731,7 @@ export function PainelPortalAA({
       {(d.vendidosCadastrados.length > 0 || d.placasParecidas.length > 0) && (
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           {d.vendidosCadastrados.length > 0 && (
-            <div className="rounded-controle border border-[color-mix(in_srgb,var(--neg)_45%,transparent)]">
+            <div id="lista-vendidos-cadastrados" className="scroll-mt-4 rounded-controle border border-[color-mix(in_srgb,var(--neg)_45%,transparent)]">
               <h3 className="flex items-center gap-2 border-b border-line bg-negbg px-3 py-2 text-[13px] font-bold text-[var(--text-strong)]">
                 <Trash2 className="size-4 text-neg" aria-hidden="true" /> Vendido no NBS e ainda cadastrado no portal — excluir
                 <span className="ml-auto rounded-full bg-[var(--bg-surface)] px-[7px] text-xs font-extrabold leading-5 text-neg">

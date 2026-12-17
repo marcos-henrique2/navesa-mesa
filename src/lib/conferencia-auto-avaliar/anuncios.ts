@@ -27,7 +27,7 @@ import {
   mapeamentoDoAnunciante,
   type AnuncianteMapeado,
 } from "@/lib/auto-avaliar/anunciantes";
-import type { EntradaConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
+import type { EntradaConferencia, ResumoConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { classificarPatio } from "@/lib/inventory/status";
 import { placaOutroFormato } from "@/lib/utils/placa";
@@ -698,6 +698,58 @@ export function montarVisaoDisponiveis(
     tambemNosAnuncios: [
       ...new Set(disponiveis.veiculos.map((d) => d.placa_norm).filter((p) => temPlaca(placasAnunciadas, p))),
     ].sort(),
+  };
+}
+
+/**
+ * Vendido / Em estoque / Não encontrado dos Disponíveis pelas regras que a seção deles já usa
+ * (`cruzarDisponiveis`): no sistema → Em estoque; fora dele com venda válida → Vendido (os mesmos
+ * de `vendidosCadastrados`); senão → Não encontrado. Cada placa conta uma vez (antigo ↔ Mercosul é
+ * a mesma placa); linha sem placa conta sozinha.
+ */
+export function resumoDosCadastrados(linhas: ReadonlyArray<LinhaDisponivelAA>): ResumoConferencia {
+  const vistas = new Set<string>();
+  const r: ResumoConferencia = { total: 0, vendidos: 0, em_estoque: 0, nao_encontrados: 0 };
+  for (const i of linhas.flatMap((l) => [...l.sim, ...l.nao])) {
+    const placa = i.disponivel.placa_norm;
+    if (temPlaca(vistas, placa)) continue;
+    if (placa !== "") vistas.add(placa);
+    r.total++;
+    if (i.no_sistema) r.em_estoque++;
+    else if (i.venda) r.vendidos++;
+    else r.nao_encontrados++;
+  }
+  return r;
+}
+
+export type ResumoTotalAA = {
+  /** Soma dos dois grupos: é o que os cards mostram. */
+  total: ResumoConferencia;
+  /** Placas Em oferta da Listagem (o `resumo` da conferência de sempre). */
+  anunciados: ResumoConferencia;
+  /** Disponíveis sem anúncio Em oferta (`linhasQuadro`). */
+  cadastrados: ResumoConferencia;
+};
+
+/**
+ * Cards do topo com os Disponíveis (pedido do Marcos, 17/12/2026): soma os anunciados (Em oferta)
+ * com os cadastrados sem anúncio. Os grupos não se cruzam: `linhasQuadro` já tira as placas Em
+ * oferta. Cada grupo mantém a própria regra de classificação.
+ */
+export function somarResumoComDisponiveis(
+  anunciados: ResumoConferencia,
+  linhasQuadro: ReadonlyArray<LinhaDisponivelAA>,
+): ResumoTotalAA {
+  const cadastrados = resumoDosCadastrados(linhasQuadro);
+  return {
+    total: {
+      total: anunciados.total + cadastrados.total,
+      vendidos: anunciados.vendidos + cadastrados.vendidos,
+      em_estoque: anunciados.em_estoque + cadastrados.em_estoque,
+      nao_encontrados: anunciados.nao_encontrados + cadastrados.nao_encontrados,
+    },
+    anunciados,
+    cadastrados,
   };
 }
 
