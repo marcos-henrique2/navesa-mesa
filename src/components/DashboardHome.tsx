@@ -193,7 +193,7 @@ export function DashboardHome() {
             {/* Vendas */}
             {isHydrated && vendas.length > 0 && (
               <Bloco animar={animar} atraso={80} as="section" aria-labelledby="h-vendas">
-                <SectionHeader id="h-vendas" title="Vendas no período" link={{ href: "/vendas", label: "Ver análise completa" }} />
+                <SectionHeader id="h-vendas" title="Vendas no período" link={{ href: "/vendas-usados-matriz", label: "Ver vendas por loja" }} />
                 <div className="grid gap-3.5 md:grid-cols-3">
                   <Kpi
                     tom="acc"
@@ -244,7 +244,7 @@ export function DashboardHome() {
               <SectionHeader id="h-atalhos" title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car aria-hidden="true" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas" icon={<TrendingUp aria-hidden="true" />} title="Análise de Vendas" desc={vendas.length > 0 ? `${formatInt(vendas.length)} vendas analisáveis` : "Dias em estoque, Margem NBS e ranking"} />
+                <QuickCard href="/vendas-usados-matriz" icon={<TrendingUp aria-hidden="true" />} title="Vendas" desc="Painel por loja: margens, vendedores e evolução do mês" />
               </div>
             </Bloco>
           </div>

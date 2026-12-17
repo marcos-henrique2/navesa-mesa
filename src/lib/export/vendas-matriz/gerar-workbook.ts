@@ -6,7 +6,7 @@
  */
 
 import ExcelJS from "exceljs";
-import { nomesAbas, nomeMesExtenso, type ColetarVendasMatrizInput } from "./tipos";
+import { nomesAbas, nomeMesExtenso, rotuloLojaExcel, tituloComLoja, type ColetarVendasMatrizInput } from "./tipos";
 import { renderAbaDetalhe } from "./aba-detalhe";
 import { renderAbaResumo } from "./aba-resumo";
 import { renderAbaMargens, type CriterioMargens } from "./aba-margens";
@@ -33,7 +33,9 @@ export async function gerarVendasMatrizWorkbook(
   input: ColetarVendasMatrizInput,
 ): Promise<Blob> {
   const { codEmpresa, mes, ano } = input;
-  const nomes = nomesAbas(mes, ano);
+  // Matriz: rótulo null = títulos e nomes de aba originais (arquivo idêntico ao de sempre).
+  const rotulo = rotuloLojaExcel(codEmpresa, input.nomeLoja);
+  const nomes = nomesAbas(mes, ano, rotulo);
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Navesa Mesa";
@@ -55,7 +57,7 @@ export async function gerarVendasMatrizWorkbook(
   renderAbaDetalhe(ws2, nomes.aba2, linhasAba2);
 
   const ws3 = workbook.addWorksheet(nomes.aba3);
-  renderAbaResumo(ws3, { nomeAba1: nomes.aba1, linhasAba1, nomeMes: nomeMesExtenso(mes) });
+  renderAbaResumo(ws3, { nomeAba1: nomes.aba1, linhasAba1, nomeMes: nomeMesExtenso(mes), rotuloLoja: rotulo });
 
   // Critérios reutilizáveis: "origem é a loja própria" / "origem é outra loja conhecida"
   // (comparando pelo NOME da coluna C — a aba de detalhe não tem coluna de cod_empresa).
@@ -89,14 +91,14 @@ export async function gerarVendasMatrizWorkbook(
     totalLinhasFonte: linhasAba1.length,
     blocos: [
       {
-        titulo: "VENDIDO TOTAL NAVESA AEROPORTO",
+        titulo: tituloComLoja("VENDIDO TOTAL NAVESA AEROPORTO", rotulo),
         nivel: 1,
         corBg: COR_BANNER_NAVY,
         linhas: linhasAba1SemConsignado,
         criterios: [criterioNaoConsignado],
       },
       {
-        titulo: "VENDIDO SOMENTE ESTOQUE NAVESA AEROPORTO",
+        titulo: tituloComLoja("VENDIDO SOMENTE ESTOQUE NAVESA AEROPORTO", rotulo),
         nivel: 2,
         corBg: COR_BANNER_VERDE,
         linhas: linhasAba2SemConsignado,
@@ -185,8 +187,11 @@ export async function gerarVendasMatrizWorkbook(
   const ws8 = workbook.addWorksheet(nomes.aba8);
   renderAbaMediaVendedorAtual(ws8, dados.anoAtual, dados.mesAtualIndex, dados.vendasAnoAtual);
 
-  const ws9 = workbook.addWorksheet(nomes.aba9);
-  renderAbaPlayPlan(ws9);
+  // Play Plan = tabela de prêmio da Matriz (transcrita do Excel da Matriz): só no relatório dela.
+  if (rotulo == null) {
+    const ws9 = workbook.addWorksheet(nomes.aba9);
+    renderAbaPlayPlan(ws9);
+  }
 
   aplicarApresentacaoWorkbook(workbook);
   return workbookParaBlob(workbook);
@@ -198,16 +203,8 @@ export async function gerarVendasMatrizWorkbook(
 export async function baixarVendasMatrizWorkbook(input: ColetarVendasMatrizInput, base?: BaseVendasMatriz): Promise<void> {
   const dados = await coletarVendasMatriz(input, base);
   const blob = await gerarVendasMatrizWorkbook(dados, input);
-  const nomes = nomesAbas(input.mes, input.ano);
-
   const url = URL.createObjectURL(blob);
-  const slug = nomes.aba1
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  const fileName = `${slug}.xlsx`;
+  const fileName = nomeArquivoVendasMatriz(input);
 
   const a = document.createElement("a");
   a.href = url;
@@ -216,6 +213,25 @@ export async function baixarVendasMatrizWorkbook(input: ColetarVendasMatrizInput
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Nome do arquivo: Matriz = slug da aba 1 ("vendas-usados-outubro-matriz.xlsx", como sempre);
+ * outras lojas = "vendas-usados-{mes}-{loja}.xlsx".
+ */
+export function nomeArquivoVendasMatriz(input: ColetarVendasMatrizInput): string {
+  const rotulo = rotuloLojaExcel(input.codEmpresa, input.nomeLoja);
+  const base = rotulo == null ? nomesAbas(input.mes, input.ano).aba1 : `VENDAS USADOS ${nomeMesExtenso(input.mes)} ${rotulo}`;
+  return `${slugArquivo(base)}.xlsx`;
+}
+
+function slugArquivo(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

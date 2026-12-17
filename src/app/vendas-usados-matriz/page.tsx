@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PainelVendasMatriz } from "@/components/vendas-matriz/PainelVendasMatriz";
 
-export const metadata: Metadata = { title: "Painel Matriz" };
+export const metadata: Metadata = { title: "Vendas" };
 
 /**
- * `/vendas-usados-matriz` — painel executivo (Fase 1 + Fase 2). O estado (mês, aba e filtros
+ * `/vendas-usados-matriz` — painel executivo de vendas, uma loja por vez (abas no topo,
+ * `?loja=`; sem ela, a Matriz). O estado (loja, mês, aba e filtros
  * da aba Vendas) mora na URL via `useSearchParams`, que exige um limite de Suspense —
  * mesmo padrão de `/precificar` e `/login`.
  */

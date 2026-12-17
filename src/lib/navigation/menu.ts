@@ -2,8 +2,7 @@
  * Modelo do menu lateral + atalhos do Ctrl+K (puro, sem React — testável).
  *
  * Menu enxuto (decisão do Marcos, 07/12/2026; grupos achatados em 15/12/2026): Visão geral,
- * Estoque, Relatórios, Vendas Matriz, Vendas (todas as lojas), Repasses, Mesa de precificação,
- * Conferência Auto Avaliar, Leads; depois Chat IA (se ligado) e Configurações. Insights,
+ * Estoque, Relatórios, Vendas, Repasses, Mesa de precificação, Conferência Auto Avaliar, Leads; depois Chat IA (se ligado) e Configurações. Insights,
  * Análise, Importação manual e Lojas saem da barra lateral mas continuam
  * acessíveis pelo Ctrl+K e pela página Configurações.
  *
@@ -16,7 +15,6 @@ export type IconeMenu =
   | "relatorios"
   | "vendas"
   | "painel-matriz"
-  | "todas-lojas"
   | "repasses"
   | "mesa"
   | "conferencia"
@@ -51,7 +49,7 @@ export type GrupoMenu = {
 
 export type ItemMenu = LinkMenu | GrupoMenu;
 
-/** `/vendas` NÃO pode acender em `/vendas-usados-matriz` (por isso nada de startsWith puro). */
+/** Acende em `href` e nas subpáginas — nada de startsWith puro (`/vendas` ≠ `/vendas-usados-matriz`). */
 function prefixo(href: string): (path: string) => boolean {
   return (path) => path === href || path.startsWith(`${href}/`);
 }
@@ -61,8 +59,14 @@ export const MENU_PRINCIPAL: ItemMenu[] = [
   { tipo: "link", href: "/veiculos", label: "Estoque", icone: "estoque" },
   { tipo: "link", href: "/relatorios", label: "Relatórios", icone: "relatorios", dica: "Relatórios salvos do estoque, preenchíveis por vários admins" },
   // Sem grupos com seta (decisão do Marcos, 15/12/2026): tudo solto, um embaixo do outro.
-  { tipo: "link", href: "/vendas-usados-matriz", label: "Vendas Matriz", icone: "painel-matriz" },
-  { tipo: "link", href: "/vendas", label: "Vendas (todas as lojas)", icone: "todas-lojas" },
+  // Painel por loja (abas no topo). `/vendas` redireciona pra cá; o detalhe `/vendas/[chassi]` acende este item.
+  {
+    tipo: "link",
+    href: "/vendas-usados-matriz",
+    label: "Vendas",
+    icone: "painel-matriz",
+    match: (p) => prefixo("/vendas-usados-matriz")(p) || prefixo("/vendas")(p),
+  },
   { tipo: "link", href: "/repasses", label: "Repasses", icone: "repasses" },
   { tipo: "link", href: "/mesa", label: "Mesa de precificação", icone: "mesa" },
   { tipo: "link", href: "/conferencia-auto-avaliar", label: "Conferência Auto Avaliar", icone: "conferencia" },

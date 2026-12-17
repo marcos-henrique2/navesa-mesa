@@ -22,8 +22,7 @@ describe("menu lateral enxuto", () => {
         "Visão geral",
         "Estoque",
         "Relatórios",
-        "Vendas Matriz",
-        "Vendas (todas as lojas)",
+        "Vendas",
         "Repasses",
         "Mesa de precificação",
         "Conferência Auto Avaliar",
@@ -33,13 +32,15 @@ describe("menu lateral enxuto", () => {
     assert.ok(MENU_PRINCIPAL.every((i) => i.tipo === "link"));
   });
 
-  it("/vendas não acende em /vendas-usados-matriz (e vice-versa)", () => {
-    const matriz = link("/vendas-usados-matriz");
-    const todas = link("/vendas");
-    assert.equal(linkAtivo(todas, "/vendas-usados-matriz"), false);
-    assert.equal(linkAtivo(matriz, "/vendas"), false);
-    assert.equal(linkAtivo(todas, "/vendas/9BFZH55L0P8000001"), true);
-    assert.equal(linkAtivo(matriz, "/vendas-usados-matriz"), true);
+  it("Vendas: um item só, no painel por loja; acende no painel e no detalhe da venda", () => {
+    const vendas = link("/vendas-usados-matriz");
+    assert.equal(vendas.label, "Vendas");
+    assert.equal(MENU_PRINCIPAL.some((i) => i.tipo === "link" && i.href === "/vendas"), false, "a lista /vendas saiu do menu");
+    assert.equal(linkAtivo(vendas, "/vendas-usados-matriz"), true);
+    assert.equal(linkAtivo(vendas, "/vendas/9BFZH55L0P8000001"), true);
+    assert.equal(linkAtivo(vendas, "/vendas"), true, "/vendas redireciona pro painel");
+    assert.equal(linkAtivo(vendas, "/vendas-outra"), false);
+    assert.equal(linkAtivo(vendas, "/veiculos"), false);
   });
 
   it("subpáginas acendem o item certo", () => {
@@ -90,7 +91,7 @@ describe("atalhos do Ctrl+K", () => {
       rotas,
       [
         "/", "/analise", "/chat", "/configuracoes", "/conferencia-auto-avaliar", "/insights", "/leads",
-        "/lojas", "/mesa", "/relatorios", "/repasses", "/upload", "/veiculos", "/vendas", "/vendas-usados-matriz",
+        "/lojas", "/mesa", "/relatorios", "/repasses", "/upload", "/veiculos", "/vendas-usados-matriz",
       ].sort(),
     );
     assert.equal(rotas.includes("/historico"), false);
@@ -107,10 +108,12 @@ describe("atalhos do Ctrl+K", () => {
     assert.equal(a.some((x) => x.rota === "/chat"), false);
   });
 
-  it("Ctrl+K: busca por 'vendas' acha os dois painéis de vendas", () => {
-    const labels = atalhosPalette(false).map((a) => a.label);
-    assert.ok(labels.includes("Vendas Matriz"));
-    assert.ok(labels.includes("Vendas (todas as lojas)"));
+  it("Ctrl+K: 'Vendas' leva ao painel por loja; a lista de todas as lojas saiu", () => {
+    const atalhos = atalhosPalette(false);
+    const labels = atalhos.map((a) => a.label);
+    assert.deepEqual(atalhos.find((a) => a.label === "Vendas")?.rota, "/vendas-usados-matriz");
+    assert.equal(labels.includes("Vendas Matriz"), false);
+    assert.equal(labels.includes("Vendas (todas as lojas)"), false);
     assert.ok(labels.includes("Repasses"));
   });
 

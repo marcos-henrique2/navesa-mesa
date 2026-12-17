@@ -1,19 +1,9 @@
-import type { Metadata } from "next";
-import { VendasAnalise } from "@/components/VendasAnalise";
-import { PageHeader } from "@/components/AppShell";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Análise de vendas" };
-
+/**
+ * A lista "Vendas (todas as lojas)" saiu (decisão do Marcos, 17/12/2026): as vendas de cada
+ * loja ficam no painel de Vendas, uma aba por loja. `/vendas/[chassi]` (detalhe) continua.
+ */
 export default function VendasPage() {
-  return (
-    <>
-      <PageHeader
-        title="Análise de vendas"
-        subtitle="Composição de custos, ranking de vendedores, lojas e giro por marca"
-      />
-      <div className="w-full px-4 py-6">
-        <VendasAnalise />
-      </div>
-    </>
-  );
+  redirect("/vendas-usados-matriz");
 }

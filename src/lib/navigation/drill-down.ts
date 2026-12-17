@@ -1,7 +1,7 @@
 /**
  * Drill-down de alertas: aplica filtros no sessionStorage (mesmo formato do
  * `usePersistedState`) ANTES de navegar pra rota destino. O componente destino
- * (VeiculosTable / VendasAnalise) lê do storage no mount via useSyncExternalStore
+ * (VeiculosTable) lê do storage no mount via useSyncExternalStore
  * e renderiza já filtrado.
  *
  * Por que sessionStorage e não query string? O app usa `usePersistedState` como
@@ -11,12 +11,11 @@
 
 const PREFIX = "navesa-mesa:filtros:";
 
-const PREFIX_POR_ROTA: Record<"/veiculos" | "/vendas", string> = {
-  "/veiculos": "veiculos:",
-  "/vendas": "vendas:",
-};
+export type RotaDrillDown = "/veiculos";
 
-export type RotaDrillDown = "/veiculos" | "/vendas";
+const PREFIX_POR_ROTA: Record<RotaDrillDown, string> = {
+  "/veiculos": "veiculos:",
+};
 
 /**
  * Aplica `filtros` no sessionStorage com o prefixo da rota e retorna a rota

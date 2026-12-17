@@ -21,7 +21,9 @@ import { PlayPlanReferencia } from "@/components/vendas-matriz/PlayPlanReferenci
 import { EstadoVazioMes, type AoFiltrarVendas } from "@/components/vendas-matriz/comum";
 import type { EstadoAno } from "@/components/vendas-matriz/AbaVendedores";
 import { mesAnoCurto, mesCurto, nomeMesAno, nomeMesAnoCapitalizado, type ContextoComparacao } from "@/components/vendas-matriz/formato";
-import { nomeMesExtenso, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
+import { COD_EMPRESA_MATRIZ, nomeMesExtenso, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
+import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, nomeLojaPainel, type LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
+import { useLojasCadastro } from "@/lib/store/lojas-cadastro";
 import {
   carregarBaseVendasMatriz,
   coletarPainelMatriz,
@@ -92,14 +94,11 @@ const AbaMargens = dynamic(() => import("@/components/vendas-matriz/AbaMargens")
   loading: () => <SkeletonAba />,
 });
 
-// Loja "dona" do relatório. Fixo por enquanto (só existe seletor de mês na tela), mas
-// nunca hardcoded dentro da lógica de coleta/geração — sempre passado como parâmetro.
-const COD_EMPRESA_MATRIZ = 2; // Ford Aeroporto
-
 /** A base (vendas do grupo + custos + FIPE) é reaproveitada entre trocas de mês por até 5 min. */
 const VALIDADE_BASE_MS = 5 * 60 * 1000;
 
 const ID_TABS = "painel-matriz";
+const ID_TABS_LOJA = "painel-loja";
 
 function parseMesAno(v: string): { mes: number; ano: number } | null {
   const m = /^(\d{4})-(\d{2})$/.exec(v);
@@ -163,32 +162,33 @@ function obterBase(ref: { current: CacheBase | null }, tentativa: number, aoCarr
 /**
  * Linhas do ano por base: a MESMA política de validade da base (5 min) — quando a base é
  * recarregada vira outro objeto e as linhas do ano são remontadas a partir dela. Uma
- * promise por (base, ano): nunca duas buscas de origem paralelas pro mesmo ano.
+ * promise por (base, loja, ano): nunca duas buscas de origem paralelas pro mesmo ano da loja.
  */
-type CacheAno = WeakMap<BaseVendasMatriz, Map<number, Promise<LinhaVendaMatriz[]>>>;
+type CacheAno = WeakMap<BaseVendasMatriz, Map<string, Promise<LinhaVendaMatriz[]>>>;
 
-function obterLinhasAno(cache: CacheAno, base: BaseVendasMatriz, ano: number): Promise<LinhaVendaMatriz[]> {
+function obterLinhasAno(cache: CacheAno, base: BaseVendasMatriz, codEmpresa: number, ano: number): Promise<LinhaVendaMatriz[]> {
   let porAno = cache.get(base);
   if (!porAno) {
     porAno = new Map();
     cache.set(base, porAno);
   }
-  const existente = porAno.get(ano);
+  const chave = `${codEmpresa}:${ano}`;
+  const existente = porAno.get(chave);
   if (existente) return existente;
   const anos = porAno;
   // Até dezembro: meses futuros não têm venda; uma busca serve qualquer mês selecionado do ano.
-  const promise = montarLinhasAno(base, COD_EMPRESA_MATRIZ, ano, 12);
-  anos.set(ano, promise);
+  const promise = montarLinhasAno(base, codEmpresa, ano, 12);
+  anos.set(chave, promise);
   promise.catch(() => {
-    if (anos.get(ano) === promise) anos.delete(ano);
+    if (anos.get(chave) === promise) anos.delete(chave);
   });
   return promise;
 }
 
 type DadosMes = { painel: PainelMatriz; linhasMes: LinhaVendaMatriz[]; linhasMesAnterior: LinhaVendaMatriz[] };
 
-async function montarDadosMes(base: BaseVendasMatriz, mes: number, ano: number): Promise<DadosMes> {
-  const input = { codEmpresa: COD_EMPRESA_MATRIZ, mes, ano };
+async function montarDadosMes(base: BaseVendasMatriz, codEmpresa: number, mes: number, ano: number): Promise<DadosMes> {
+  const input = { codEmpresa, mes, ano };
   const { linhasMes, linhasMesAnterior } = await coletarPainelMatriz(base, input);
   return { painel: resumirPainelMatriz({ ...input, linhasMes, linhasMesAnterior, hoje: hojeLocal() }), linhasMes, linhasMesAnterior };
 }
@@ -210,20 +210,30 @@ export function PainelVendasMatriz() {
   const searchParams = useSearchParams();
   const estadoUrl = useMemo(() => lerEstadoUrl(new URLSearchParams(searchParams.toString())), [searchParams]);
   const mesAno = estadoUrl.mes != null && estadoUrl.mes <= mesMax ? estadoUrl.mes : mesMax; // "YYYY-MM"
-  const aba = estadoUrl.aba;
   const filtros = estadoUrl.filtros;
   const recorte = useMemo(() => lerRecorteUrl(new URLSearchParams(searchParams.toString())), [searchParams]);
+  // Loja escolhida nas abas de cima (`?loja=`); sem ela, a Matriz. O painel inteiro segue esta loja.
+  const codEmpresa = useMemo(() => lerLojaUrl(new URLSearchParams(searchParams.toString())) ?? COD_EMPRESA_PADRAO, [searchParams]);
+  // Play Plan é a tabela de prêmio da Matriz: nas outras lojas a aba some (URL antiga cai no Resumo).
+  const temPlayPlan = codEmpresa === COD_EMPRESA_MATRIZ;
+  const aba: AbaPainel = estadoUrl.aba === "playplan" && !temPlayPlan ? "resumo" : estadoUrl.aba;
+  const lojasCadastro = useLojasCadastro();
   const primeiraVisita = usePrimeiraVisita("vendas-matriz");
 
   const [tentativa, setTentativa] = useState(0);
   const [tentativaAno, setTentativaAno] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
-  const [ultimo, setUltimo] = useState<DadosMes | null>(null);
+  /** Último mês carregado, com a loja dele: só serve de "carregando…" na MESMA loja. */
+  const [ultimo, setUltimo] = useState<{ codEmpresa: number; dados: DadosMes } | null>(null);
   const [resultadoAno, setResultadoAno] = useState<ResultadoAno | null>(null);
   const [gerando, setGerando] = useState(false);
   /** Incrementa quando a base expira (aba volta ao foco) → recarrega base + painel. */
   const [recarga, setRecarga] = useState(0);
   const [baseCarregadaEm, setBaseCarregadaEm] = useState<number | null>(null);
+  /** Base da tela (todas as lojas) — de onde sai a lista de abas de loja. */
+  const [baseAtual, setBaseAtual] = useState<BaseVendasMatriz | null>(null);
+  // Cadastro → nome que veio com as vendas → "Loja N" (fora do DataGate o cadastro pode ter só a semente).
+  const nomeLoja = nomeLojaPainel(codEmpresa, lojasCadastro, baseAtual?.nomePorCodEmpresa);
   const [focoVendas, setFocoVendas] = useState(0);
   const [painelFocavel, setPainelFocavel] = useState(false);
   const baseRef = useRef<CacheBase | null>(null);
@@ -231,40 +241,42 @@ export function PainelVendasMatriz() {
   const [pilhaGaveta, setPilhaGaveta] = useState<VistaGaveta[]>([]);
   const [gavetaAberta, setGavetaAberta] = useState(false);
 
-  const chave = `${mesAno}#${tentativa}#${recarga}`;
+  const chave = `${codEmpresa}#${mesAno}#${tentativa}#${recarga}`;
   const sel = parseMesAno(mesAno);
   const precisaAno = aba === "evolucao" || aba === "vendedores";
-  const chaveAno = sel ? `${sel.ano}#${tentativa}#${tentativaAno}#${recarga}` : "";
+  const chaveAno = sel ? `${codEmpresa}#${sel.ano}#${tentativa}#${tentativaAno}#${recarga}` : "";
 
   // ─── URL = fonte única de mês, aba e filtros (replace pra ajuste, push pra cross-filter) ───
   const navegar = useCallback(
-    (novo: Partial<EstadoUrlPainel> & { recorte?: RecorteRapido }, modo: "push" | "replace") => {
-      const { recorte: novoRecorte, ...resto } = novo;
+    (novo: Partial<EstadoUrlPainel> & { recorte?: RecorteRapido; loja?: number }, modo: "push" | "replace") => {
+      const { recorte: novoRecorte, loja: novaLoja, ...resto } = novo;
       const prox: EstadoUrlPainel = { mes: mesAno === mesMax ? null : mesAno, aba, filtros, ...resto };
       // Cross-filter (push) grava SEMPRE o mês: o link "PJ de outubro" não pode abrir novembro.
       // Ajustes (replace) omitem o mês corrente pra a URL "sem mês" continuar = mês corrente.
       if (modo === "push") prox.mes = prox.mes ?? mesAno;
       else if (prox.mes === mesMax) prox.mes = null;
       // O recorte (filtro rápido) fica na URL junto, em chaves próprias (rv/ro).
-      const url = `${window.location.pathname}${comRecorteNaUrl(escreverEstadoUrl(prox), novoRecorte ?? recorte)}`;
+      // A loja vai na frente (`?loja=31&mes=…`); a Matriz não aparece na URL.
+      const url = `${window.location.pathname}${comLojaNaUrl(comRecorteNaUrl(escreverEstadoUrl(prox), novoRecorte ?? recorte), novaLoja ?? codEmpresa)}`;
       if (modo === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
-    [mesAno, mesMax, aba, filtros, recorte],
+    [mesAno, mesMax, aba, filtros, recorte, codEmpresa],
   );
 
   useEffect(() => {
     const alvo = parseMesAno(mesAno);
     if (!alvo) return;
     let vivo = true;
-    const chaveAtual = `${mesAno}#${tentativa}#${recarga}`;
+    const chaveAtual = `${codEmpresa}#${mesAno}#${tentativa}#${recarga}`;
     (async () => {
       try {
         const base = await obterBase(baseRef, tentativa, setBaseCarregadaEm);
-        const dados = await montarDadosMes(base, alvo.mes, alvo.ano);
+        if (vivo) setBaseAtual(base);
+        const dados = await montarDadosMes(base, codEmpresa, alvo.mes, alvo.ano);
         if (!vivo) return;
         setResultado({ chave: chaveAtual, dados });
-        setUltimo(dados);
+        setUltimo({ codEmpresa, dados });
       } catch (err) {
         if (!vivo) return;
         setResultado({ chave: chaveAtual, erro: err instanceof Error ? err.message : String(err) });
@@ -273,7 +285,7 @@ export function PainelVendasMatriz() {
     return () => {
       vivo = false;
     };
-  }, [mesAno, tentativa, recarga]);
+  }, [codEmpresa, mesAno, tentativa, recarga]);
 
   // Linhas do ano (evolução mês a mês e médias de vendedor) — só quando uma aba precisa.
   const anoSel = sel?.ano ?? null;
@@ -285,7 +297,7 @@ export function PainelVendasMatriz() {
     (async () => {
       try {
         const base = await obterBase(baseRef, tentativa, setBaseCarregadaEm);
-        const linhasAno = await obterLinhasAno(cacheAnoRef.current, base, ano);
+        const linhasAno = await obterLinhasAno(cacheAnoRef.current, base, codEmpresa, ano);
         if (vivo) setResultadoAno({ chave: chaveAtual, estado: { status: "ok", linhasAno } });
       } catch (err) {
         if (vivo) setResultadoAno({ chave: chaveAtual, estado: { status: "erro", mensagem: err instanceof Error ? err.message : String(err) } });
@@ -294,7 +306,7 @@ export function PainelVendasMatriz() {
     return () => {
       vivo = false;
     };
-  }, [precisaAno, anoSel, chaveAno, tentativa]);
+  }, [precisaAno, anoSel, chaveAno, tentativa, codEmpresa]);
 
   // Voltou pra aba depois de >5 min: recarrega (dado velho nunca fica na tela sem aviso).
   useEffect(() => {
@@ -309,7 +321,9 @@ export function PainelVendasMatriz() {
 
   const atualizado = resultado?.chave === chave ? resultado : null;
   const carregando = atualizado == null;
-  const exibido = atualizado && "dados" in atualizado ? atualizado.dados : carregando ? ultimo : null;
+  // Enquanto carrega, mostra o último mês SÓ se for da mesma loja (trocar de loja não exibe a anterior).
+  const ultimoDaLoja = ultimo?.codEmpresa === codEmpresa ? ultimo.dados : null;
+  const exibido = atualizado && "dados" in atualizado ? atualizado.dados : carregando ? ultimoDaLoja : null;
   const painelExibido = exibido?.painel ?? null;
   const vazio = atualizado != null && "dados" in atualizado && atualizado.dados.painel.atual.total.qtd === 0;
   const estadoAno: EstadoAno = useMemo(
@@ -322,18 +336,18 @@ export function PainelVendasMatriz() {
   const exibidoRecorte = useMemo((): DadosMes | null => {
     if (exibido == null || !comRecorte) return exibido;
     const { painel } = exibido;
-    const linhasMes = filtrarRapido(exibido.linhasMes, recorte, COD_EMPRESA_MATRIZ);
-    const linhasMesAnterior = filtrarRapido(exibido.linhasMesAnterior, recorte, COD_EMPRESA_MATRIZ);
+    const linhasMes = filtrarRapido(exibido.linhasMes, recorte, codEmpresa);
+    const linhasMesAnterior = filtrarRapido(exibido.linhasMesAnterior, recorte, codEmpresa);
     return {
       linhasMes,
       linhasMesAnterior,
-      painel: resumirPainelMatriz({ codEmpresa: COD_EMPRESA_MATRIZ, mes: painel.mes, ano: painel.ano, linhasMes, linhasMesAnterior, hoje: hojeLocal() }),
+      painel: resumirPainelMatriz({ codEmpresa, mes: painel.mes, ano: painel.ano, linhasMes, linhasMesAnterior, hoje: hojeLocal() }),
     };
-  }, [exibido, comRecorte, recorte]);
+  }, [exibido, comRecorte, recorte, codEmpresa]);
   const estadoAnoRecorte = useMemo(
     (): EstadoAno =>
-      estadoAno.status === "ok" && comRecorte ? { status: "ok", linhasAno: filtrarRapido(estadoAno.linhasAno, recorte, COD_EMPRESA_MATRIZ) } : estadoAno,
-    [estadoAno, comRecorte, recorte],
+      estadoAno.status === "ok" && comRecorte ? { status: "ok", linhasAno: filtrarRapido(estadoAno.linhasAno, recorte, codEmpresa) } : estadoAno,
+    [estadoAno, comRecorte, recorte, codEmpresa],
   );
   const onRecorte = useCallback((r: RecorteRapido) => navegar({ recorte: r }, "replace"), [navegar]);
 
@@ -361,6 +375,23 @@ export function PainelVendasMatriz() {
     // Voltar à aba Vendas pela tablist não deve rolar/focar a lista (isso é só do cross-filter).
     setFocoVendas(0);
     navegar({ aba: id }, "replace");
+  };
+
+  // Trocar de loja mantém mês e aba; filtros e recorte (vendedor/origem) são da loja anterior e saem.
+  const trocarLoja = (id: string) => {
+    const cod = Number(id);
+    if (cod === codEmpresa) return;
+    setFocoVendas(0);
+    setGavetaAberta(false);
+    navegar(
+      {
+        loja: cod,
+        aba: aba === "playplan" && cod !== COD_EMPRESA_MATRIZ ? "resumo" : aba,
+        filtros: FILTROS_VAZIOS,
+        recorte: { vendedor: null, origem: null },
+      },
+      "replace",
+    );
   };
 
   const onFiltrar: AoFiltrarVendas = useCallback(
@@ -396,7 +427,7 @@ export function PainelVendasMatriz() {
       const base = await obterBase(baseRef, tentativa, setBaseCarregadaEm);
       if (expirada) setRecarga((r) => r + 1);
       const { baixarVendasMatrizWorkbook } = await import("@/lib/export/vendas-matriz/gerar-workbook");
-      await baixarVendasMatrizWorkbook({ codEmpresa: COD_EMPRESA_MATRIZ, mes: sel.mes, ano: sel.ano }, base);
+      await baixarVendasMatrizWorkbook({ codEmpresa, mes: sel.mes, ano: sel.ano, nomeLoja }, base);
       showSuccessToast(`Relatório de ${nomeMesExtenso(sel.mes)}/${sel.ano} gerado.`);
     } catch (err) {
       showErrorToast(`Erro ao gerar relatório: ${err instanceof Error ? err.message : String(err)}`);
@@ -415,7 +446,7 @@ export function PainelVendasMatriz() {
 
   const acoes = (
     <div className="flex flex-wrap items-center gap-2">
-      {carregando && ultimo && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
+      {carregando && ultimoDaLoja && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-[var(--text-muted)]" aria-label="Carregando mês selecionado" />}
       <Botao tamanho="sm" className="w-[34px] px-0" aria-label="Mês anterior" onClick={() => selecionarMes(deslocarMes(mesAno, -1))}>
         <ChevronLeft />
       </Botao>
@@ -449,7 +480,18 @@ export function PainelVendasMatriz() {
     </div>
   );
 
-  const itensAbas: TabItem<AbaPainel>[] = (Object.keys(ROTULOS_ABA) as AbaPainel[]).map((id) => ({
+  // Lojas com venda no ano do mês escolhido, da que mais vende pra que menos vende. A loja da
+  // URL sempre aparece (mesmo sem venda no ano), pra a aba ativa existir.
+  const lojasAno = useMemo((): LojaPainel[] => {
+    if (baseAtual == null || anoSel == null) return [];
+    return lojasComVendaNoAno(baseAtual.todasVendas, anoSel, (cod) => nomeLojaPainel(cod, lojasCadastro, baseAtual.nomePorCodEmpresa));
+  }, [baseAtual, anoSel, lojasCadastro]);
+  const itensLojas: TabItem<string>[] = [
+    ...lojasAno.map((l) => ({ id: String(l.cod), rotulo: l.nome, contador: formatInt(l.qtd) })),
+    ...(lojasAno.some((l) => l.cod === codEmpresa) ? [] : [{ id: String(codEmpresa), rotulo: nomeLoja }]),
+  ];
+
+  const itensAbas: TabItem<AbaPainel>[] = (Object.keys(ROTULOS_ABA) as AbaPainel[]).filter((id) => id !== "playplan" || temPlayPlan).map((id) => ({
     id,
     rotulo: ROTULOS_ABA[id],
     // Contador da aba Vendas = total do mês (não o filtrado).
@@ -477,7 +519,7 @@ export function PainelVendasMatriz() {
         <AbaEvolucao
           linhasMes={linhasMes}
           linhasMesAnterior={linhasMesAnterior}
-          codEmpresa={COD_EMPRESA_MATRIZ}
+          codEmpresa={codEmpresa}
           mes={painel.mes}
           ano={painel.ano}
           corte={painel.corte}
@@ -507,12 +549,12 @@ export function PainelVendasMatriz() {
         />
       );
     }
-    if (aba === "margens") return <AbaMargens linhasMes={linhasMes} codEmpresa={COD_EMPRESA_MATRIZ} mes={painel.mes} ano={painel.ano} onFiltrar={onFiltrar} />;
+    if (aba === "margens") return <AbaMargens linhasMes={linhasMes} codEmpresa={codEmpresa} nomeLoja={nomeLoja} mes={painel.mes} ano={painel.ano} onFiltrar={onFiltrar} />;
     if (aba === "vendas") {
       return (
         <AbaVendas
           linhasMes={linhasMes}
-          codEmpresa={COD_EMPRESA_MATRIZ}
+          codEmpresa={codEmpresa}
           mes={painel.mes}
           ano={painel.ano}
           filtros={filtros}
@@ -538,7 +580,8 @@ export function PainelVendasMatriz() {
   const ctxGaveta: ContextoGaveta | null =
     exibido && exibidoRecorte
       ? {
-          codEmpresa: COD_EMPRESA_MATRIZ,
+          codEmpresa,
+          nomeLoja,
           mes: exibido.painel.mes,
           ano: exibido.painel.ano,
           parcial: exibido.painel.corte.parcial,
@@ -553,13 +596,19 @@ export function PainelVendasMatriz() {
   return (
     <>
       <PageHeader
-        title="Vendas usados matriz"
-        subtitle="Ford Aeroporto · vendas de usados do mês, margens e canais"
+        title="Vendas"
+        subtitle={`${nomeLoja} · vendas de usados do mês, margens e canais`}
         contexto={baseCarregadaEm != null ? `dados carregados às ${format(baseCarregadaEm, "HH:mm", { locale: ptBR })}` : undefined}
         action={acoes}
       />
 
       <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+        {/* Uma loja por vez; rola na horizontal quando não cabem todas. */}
+        <div className="-mx-4 border-b border-line px-4 sm:-mx-6 sm:px-6">
+          <Tabs itens={itensLojas} ativa={String(codEmpresa)} onChange={trocarLoja} ariaLabel="Loja" idBase={ID_TABS_LOJA} />
+        </div>
+
+        <div role="tabpanel" id={`${ID_TABS_LOJA}-painel-${codEmpresa}`} aria-labelledby={`${ID_TABS_LOJA}-tab-${codEmpresa}`} className="space-y-4">
         {/* Barra de contexto */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -594,6 +643,7 @@ export function PainelVendasMatriz() {
             <BarraRecorte linhasMes={exibido.linhasMes} qtdRecorte={exibidoRecorte.linhasMes.length} recorte={recorte} onRecorte={onRecorte} />
           )}
           {conteudoAba()}
+        </div>
         </div>
       </div>
       {/* Só monta depois da 1ª abertura: o HTML do servidor fica igual ao do navegador. */}

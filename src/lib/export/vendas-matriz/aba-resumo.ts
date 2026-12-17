@@ -29,7 +29,7 @@
 
 import type ExcelJS from "exceljs";
 import type { LinhaVendaMatriz } from "./tipos";
-import { isAutoAvaliar, CRITERIO_AUTO_AVALIAR, CRITERIO_NAO_AUTO_AVALIAR } from "./tipos";
+import { isAutoAvaliar, tituloComLoja, CRITERIO_AUTO_AVALIAR, CRITERIO_NAO_AUTO_AVALIAR } from "./tipos";
 import { COL, DATA_START_ROW, FMT_PERCENT, escaparAspasFormula, rangeEntreAbas } from "./colunas";
 import {
   FONT_DADO, FONT_HEADER_COLUNA, FONT_BANNER_N1, ALTURA_BANNER_N1,
@@ -74,10 +74,12 @@ export type AbaResumoOpts = {
   linhasAba1: LinhaVendaMatriz[];
   /** Nome do mês por extenso (ex: "AGOSTO") — pro título do bloco A. */
   nomeMes: string;
+  /** Fora da Matriz: rótulo da loja no lugar de "NAVESA AEROPORTO" (`rotuloLojaExcel`). */
+  rotuloLoja?: string | null;
 };
 
 export function renderAbaResumo(ws: ExcelJS.Worksheet, opts: AbaResumoOpts): void {
-  const { nomeAba1, linhasAba1, nomeMes } = opts;
+  const { nomeAba1, linhasAba1, nomeMes, rotuloLoja = null } = opts;
 
   const configurarColunaDado = (col: number, width: number): void => {
     ws.getColumn(col).width = width;
@@ -214,7 +216,7 @@ export function renderAbaResumo(ws: ExcelJS.Worksheet, opts: AbaResumoOpts): voi
   const rowRefA: RowRef = { r: LINHA_INICIAL };
   const linhaIniA = rowRefA.r;
   {
-    escreverBanner(rowRefA, A_LABEL, A_PCT, `VENDAS EM ${nomeMes} NAVESA AEROPORTO (POR PÁTIO)`);
+    escreverBanner(rowRefA, A_LABEL, A_PCT, tituloComLoja(`VENDAS EM ${nomeMes} NAVESA AEROPORTO (POR PÁTIO)`, rotuloLoja));
     escreverHeader(rowRefA, [
       { col: A_LABEL, label: "Pátio" },
       { col: A_QT, label: "Qtde" },

@@ -11,7 +11,7 @@ export const COR_ORIGEM: Record<OrigemChave, { barra: string; ponto: string }> =
 };
 
 export const ROTULO_ORIGEM: Record<OrigemChave, string> = {
-  proprio: "Estoque próprio (Aeroporto)",
+  proprio: "Estoque próprio",
   outras: "Outras lojas do grupo",
   naoIdentificada: "Origem não identificada",
 };

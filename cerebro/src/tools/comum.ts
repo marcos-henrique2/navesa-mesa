@@ -97,8 +97,8 @@ export function isoDia(d: Date | null | undefined): string | null {
 export type Periodo = { inicio?: string; fim?: string };
 
 /**
- * Filtro de período IDÊNTICO ao da tela Análise de Vendas
- * (`src/components/vendas/useVendasAnalise.ts`): início 00:00:00.000 e fim
+ * Filtro de período IDÊNTICO ao da antiga tela Análise de Vendas (removida em 17/12/2026,
+ * era `src/components/vendas/useVendasAnalise.ts`): início 00:00:00.000 e fim
  * 23:59:59.999 em hora local; com qualquer limite ativo, venda sem data sai.
  */
 export function filtrarPorPeriodo(vendas: VendaParsed[], p: Periodo): VendaParsed[] {

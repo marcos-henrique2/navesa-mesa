@@ -40,6 +40,8 @@ export type VistaGaveta =
 
 export type ContextoGaveta = {
   codEmpresa: number;
+  /** Nome da loja no cadastro (rótulo do contexto da gaveta). */
+  nomeLoja: string;
   mes: number;
   ano: number;
   parcial: boolean;
@@ -107,7 +109,7 @@ export function GavetaVendasMatriz({
         <span className="text-[14px] font-semibold text-[var(--text-muted)] tabular-nums">{formatBRL(d?.valor ?? 0)}</span>
       </>
     );
-    contexto = `Ford Aeroporto · ${nomeMes}${ctx.recorteAtivo ? " · recorte do filtro rápido" : ""}`;
+    contexto = `${ctx.nomeLoja} · ${nomeMes}${ctx.recorteAtivo ? " · recorte do filtro rápido" : ""}`;
     corpo = d ? (
       <ListaDegrau
         linhas={ponte.linhas}
@@ -119,7 +121,7 @@ export function GavetaVendasMatriz({
     ) : null;
   } else {
     titulo = rotuloVendedor(vista.chave);
-    contexto = `Painel do vendedor · Ford Aeroporto · ${nomeMes}`;
+    contexto = `Painel do vendedor · ${ctx.nomeLoja} · ${nomeMes}`;
     corpo = <PainelVendedor chave={vista.chave} ctx={ctx} onAbrirConta={(l) => onEmpilhar({ tipo: "conta", linha: l })} />;
   }
 
@@ -311,7 +313,7 @@ function PainelVendedor({ chave, ctx, onAbrirConta }: { chave: string; ctx: Cont
         Ver as {formatInt(m.qtd)} vendas na aba Vendas <ArrowRight className="size-3.5" aria-hidden="true" />
       </button>
       <p className="text-rotulo text-[var(--text-muted)]">
-        Média da loja = total dos {formatInt(loja.vendedores)} vendedores da Ford Aeroporto no mês ÷ {formatInt(loja.vendedores)} (sem Auto Avaliar). Margem %, ticket e
+        Média da loja = total dos {formatInt(loja.vendedores)} vendedores da {ctx.nomeLoja} no mês ÷ {formatInt(loja.vendedores)} (sem Auto Avaliar). Margem %, ticket e
         dias da loja são os do total, sem consignadas. Em dias em estoque, menos é melhor.
         {m.qtdConsignadas > 0 && ` ${formatInt(m.qtdConsignadas)} consignada${m.qtdConsignadas === 1 ? "" : "s"} dele contam nas vendas, fora da margem.`}
       </p>

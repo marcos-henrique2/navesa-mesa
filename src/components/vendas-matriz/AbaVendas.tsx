@@ -192,7 +192,7 @@ export function AbaVendas({
 
   // ─── Controles (reusados na barra desktop e no bottom sheet) ───
   const controleOrigem = (
-    <Tooltip content="Próprio = carros do estoque da própria Ford Aeroporto, igual à aba 'Só estoque' do Excel." focavel={false}>
+    <Tooltip content="Próprio = carros do estoque da própria loja, igual à aba 'Só estoque' do Excel." focavel={false}>
       <SegmentedToggle<OrigemOpcao>
         opcoes={OPCOES_ORIGEM}
         valor={filtros.origem ?? "todas"}

@@ -56,7 +56,7 @@ export function BlocoOrigem({
           </h2>
           <InfoTooltip
             rotulo="Origem do estoque"
-            texto="De onde veio o carro vendido: do estoque da própria Ford Aeroporto ou repassado de outra loja do Grupo Navesa. Margens sem consignados."
+            texto="De onde veio o carro vendido: do estoque da própria loja ou repassado de outra loja do Grupo Navesa. Margens sem consignados."
           />
         </div>
         <SegmentedToggle opcoes={OPCOES} valor={modo} onChange={setModo} ariaLabel="Medida da origem do estoque" />

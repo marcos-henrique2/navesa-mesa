@@ -43,8 +43,5 @@ export function nomeVendedor(codigo: string | null | undefined, vendedores: Reco
   return v?.nome?.trim() || codigo;
 }
 
-export function nomeOuCodigo(lojas: Record<number, LojaInfo>, cod: number): string {
-  const nome = lojas[cod]?.nome?.trim();
-  return nome ? nome : `Loja ${cod}`;
-}
+export { nomeOuCodigo } from "@/lib/store/lojas-cadastro";
 export type InventoryState = ReturnType<typeof useInventory>;
