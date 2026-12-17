@@ -27,7 +27,7 @@ import {
   mapeamentoDoAnunciante,
   type AnuncianteMapeado,
 } from "@/lib/auto-avaliar/anunciantes";
-import type { EntradaConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
+import type { EntradaConferencia, ResumoConferencia } from "@/lib/conferencia-auto-avaliar/classificar";
 import { hojeLocal } from "@/lib/utils/data-local";
 import { classificarPatio } from "@/lib/inventory/status";
 import { placaOutroFormato } from "@/lib/utils/placa";
@@ -635,9 +635,13 @@ export type VisaoDisponiveisAA = {
    * está Em oferta (essas contam na linha Em oferta): cada placa conta uma vez só no quadro.
    */
   linhasQuadro: LinhaDisponivelAA[];
-  /** Vendido no NBS e ainda cadastrado no portal → excluir (vermelho). */
+  /**
+   * Vendido no NBS e ainda cadastrado no portal → excluir (vermelho). Mesma base dos cards
+   * (`itensUnicosDoQuadro`): sem as placas Em oferta, cada placa uma vez — o contador da lista é
+   * sempre o número "cadastrados" do card Vendidos.
+   */
   vendidosCadastrados: ItemDisponivelAA[];
-  /** Não está no sistema, sem venda, e há placa a 1 caractere no estoque (amarelo). */
+  /** Não está no sistema, sem venda, e há placa a 1 caractere no estoque (amarelo). Mesma base. */
   placasParecidas: ItemDisponivelAA[];
   /** Placas que estão nos Disponíveis E nos anúncios do arquivo (esperado: nenhuma Em oferta). */
   tambemNosAnuncios: string[];
@@ -679,11 +683,12 @@ export function montarVisaoDisponiveis(
   vendas: ReadonlyMap<string, VendaNbsAA>,
 ): VisaoDisponiveisAA {
   const linhas = cruzarDisponiveis(disponiveis.veiculos, estoquePorPlaca, vendas);
-  const nao = linhas.flatMap((l) => l.nao);
   const anuncios = placas ? placas.filter((p) => p.atual.situacao === "em_oferta").length : null;
   const placasAnunciadas = new Set((placas ?? []).map((p) => p.placa_norm));
   const emOferta = new Set((placas ?? []).filter((p) => p.atual.situacao === "em_oferta").map((p) => p.placa_norm));
   const foraDaOferta = (i: ItemDisponivelAA) => !temPlaca(emOferta, i.disponivel.placa_norm);
+  const linhasQuadro = linhas.map((l) => ({ ...l, sim: l.sim.filter(foraDaOferta), nao: l.nao.filter(foraDaOferta) }));
+  const nao = itensUnicosDoQuadro(linhasQuadro).filter((i) => !i.no_sistema);
   return {
     anuncios,
     disponiveis: disponiveis.veiculos.length,
@@ -692,12 +697,76 @@ export function montarVisaoDisponiveis(
     ativos: disponiveis.veiculos.filter((v) => v.status === "ativo").length,
     pendentes: disponiveis.veiculos.filter((v) => v.status === "pendente").length,
     linhas,
-    linhasQuadro: linhas.map((l) => ({ ...l, sim: l.sim.filter(foraDaOferta), nao: l.nao.filter(foraDaOferta) })),
+    linhasQuadro,
     vendidosCadastrados: nao.filter((i) => i.venda !== null),
     placasParecidas: nao.filter((i) => i.venda === null && i.parecidas.length > 0),
     tambemNosAnuncios: [
       ...new Set(disponiveis.veiculos.map((d) => d.placa_norm).filter((p) => temPlaca(placasAnunciadas, p))),
     ].sort(),
+  };
+}
+
+/**
+ * Itens das linhas do quadro com cada placa uma vez (antigo ↔ Mercosul é a mesma placa; fica a
+ * primeira ocorrência). Linha sem placa fica sempre. Base única dos cards e das listas de ação.
+ */
+export function itensUnicosDoQuadro(linhas: ReadonlyArray<LinhaDisponivelAA>): ItemDisponivelAA[] {
+  const vistas = new Set<string>();
+  const out: ItemDisponivelAA[] = [];
+  for (const i of linhas.flatMap((l) => [...l.sim, ...l.nao])) {
+    const placa = i.disponivel.placa_norm;
+    if (temPlaca(vistas, placa)) continue;
+    if (placa !== "") vistas.add(placa);
+    out.push(i);
+  }
+  return out;
+}
+
+/**
+ * Vendido / Em estoque / Não encontrado dos Disponíveis pelas regras que a seção deles já usa
+ * (`cruzarDisponiveis`): no sistema → Em estoque; fora dele com venda válida → Vendido (os mesmos
+ * de `vendidosCadastrados`); senão → Não encontrado. Cada placa conta uma vez (antigo ↔ Mercosul é
+ * a mesma placa); linha sem placa conta sozinha.
+ */
+export function resumoDosCadastrados(linhas: ReadonlyArray<LinhaDisponivelAA>): ResumoConferencia {
+  const r: ResumoConferencia = { total: 0, vendidos: 0, em_estoque: 0, nao_encontrados: 0 };
+  for (const i of itensUnicosDoQuadro(linhas)) {
+    r.total++;
+    if (i.no_sistema) r.em_estoque++;
+    else if (i.venda) r.vendidos++;
+    else r.nao_encontrados++;
+  }
+  return r;
+}
+
+export type ResumoTotalAA = {
+  /** Soma dos dois grupos: é o que os cards mostram. */
+  total: ResumoConferencia;
+  /** Placas Em oferta da Listagem (o `resumo` da conferência de sempre). */
+  anunciados: ResumoConferencia;
+  /** Disponíveis sem anúncio Em oferta (`linhasQuadro`). */
+  cadastrados: ResumoConferencia;
+};
+
+/**
+ * Cards do topo com os Disponíveis (pedido do Marcos, 17/12/2026): soma os anunciados (Em oferta)
+ * com os cadastrados sem anúncio. Os grupos não se cruzam: `linhasQuadro` já tira as placas Em
+ * oferta. Cada grupo mantém a própria regra de classificação.
+ */
+export function somarResumoComDisponiveis(
+  anunciados: ResumoConferencia,
+  linhasQuadro: ReadonlyArray<LinhaDisponivelAA>,
+): ResumoTotalAA {
+  const cadastrados = resumoDosCadastrados(linhasQuadro);
+  return {
+    total: {
+      total: anunciados.total + cadastrados.total,
+      vendidos: anunciados.vendidos + cadastrados.vendidos,
+      em_estoque: anunciados.em_estoque + cadastrados.em_estoque,
+      nao_encontrados: anunciados.nao_encontrados + cadastrados.nao_encontrados,
+    },
+    anunciados,
+    cadastrados,
   };
 }
 
