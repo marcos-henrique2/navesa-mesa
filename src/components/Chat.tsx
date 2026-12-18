@@ -13,6 +13,7 @@ import {
   clearChatMessages,
 } from "@/lib/data/chat";
 import { cn } from "@/lib/utils";
+import { recortarHistorico } from "@/lib/chat/validar-corpo";
 
 /** Backend do /api/chat (GET /api/chat). */
 type ChatBackend = "providers" | "cerebro" | "auto";
@@ -151,7 +152,8 @@ export function Chat() {
     abortRef.current = ac;
 
     // monta payload com snapshot atual (não com state futuro)
-    const payloadMessages = [...messages, userMsg];
+    // recortado aos limites que o /api/chat aceita (conversa longa não vira 400)
+    const payloadMessages = recortarHistorico([...messages, userMsg]);
 
     let acc = ""; // conteúdo acumulado do stream — acessível no catch
     try {
