@@ -11,6 +11,7 @@ import {
   metricasDe,
   resumirCompradoresPainel,
   resumirPeriodo,
+  semConsignadas,
 } from "@/lib/export/vendas-matriz/resumir-painel";
 import { calcularDerivadosLinha, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
 import { linhaVendaMatriz } from "./_mocks";
@@ -101,5 +102,33 @@ describe("agregados de margem do painel inalterados", () => {
     assert.equal(r.pf.metricas.qtd, 3); // recorte antigo (reconciliação de margem) não mudou
     assert.equal(r.pf.metricas.margem, margem([PF1, PF2]));
     assert.equal(r.pj.metricas.margem, margem([PJ1]));
+  });
+});
+
+describe("cards compactos Auto Avaliar / Não informado sem consignadas", () => {
+  const AA = (chassi: string, consignado: boolean) =>
+    linhaVendaMatriz({ chassi, clienteTipo: "PJ", vendedorNome: "MOZAINEL", consignado, dataVenda: dia(7) });
+  const NI = (chassi: string, consignado: boolean) => linhaVendaMatriz({ chassi, clienteTipo: null, consignado, dataVenda: dia(8) });
+  const LINHAS = [...MES, AA("AA1", false), AA("AA2", true), NI("NI1", false), NI("NI2", true)];
+  const r = resumirPeriodo(LINHAS, COD);
+  const ver = (f: ReturnType<typeof filtroCardComprador>) => filtrarVendas(LINHAS, { ...FILTROS_VAZIOS, ...f }, COD);
+
+  it("quantidade = qtd − consignadas; margem igual; filtro do Ver bate com o card", () => {
+    for (const k of ["autoAvaliar", "naoInformado"] as const) {
+      const m = semConsignadas(r[k]);
+      assert.equal(m.qtd, 1, k);
+      assert.equal(m.qtdConsignadas, 0);
+      assert.equal(m.margem, r[k].margem);
+      assert.deepEqual(filtroCardComprador(k), { comprador: [k], consig: "sem" });
+      assert.equal(ver(filtroCardComprador(k)).length, m.qtd, k);
+    }
+  });
+
+  it("linha do total fecha: PF + PJ + Consignado + AA + NI (sem consignadas) = total", () => {
+    const cp = r.compradoresPainel;
+    const soma =
+      cp.pf.metricas.qtd + cp.pj.metricas.qtd + cp.consignado.metricas.qtd + semConsignadas(r.autoAvaliar).qtd + semConsignadas(r.naoInformado).qtd;
+    assert.equal(soma, r.total.qtd);
+    assert.equal(cp.consignado.metricas.qtd, 4);
   });
 });

@@ -184,10 +184,18 @@ export function resumirCompradoresPainel(linhas: LinhaVendaMatriz[], codEmpresa:
   };
 }
 
-/** Filtro dos links "Ver vendas" dos cards de comprador: bate com o número do card. */
-export function filtroCardComprador(card: CardCompradorPainel, origem?: OrigemChave): Partial<FiltrosVendas> {
+/**
+ * Filtro dos links "Ver vendas" dos cards de comprador (e dos compactos Auto Avaliar / Não
+ * informado): bate com o número do card — consignadas só no card Consignado.
+ */
+export function filtroCardComprador(card: CardCompradorPainel | CompradorChave, origem?: OrigemChave): Partial<FiltrosVendas> {
   const base: Partial<FiltrosVendas> = card === "consignado" ? { consig: "so" } : { comprador: [card], consig: "sem" };
   return origem ? { ...base, origem } : base;
+}
+
+/** Métricas do recorte sem as consignadas (que contam no card Consignado). A margem já era sem elas. */
+export function semConsignadas(m: MetricasRecorte): MetricasRecorte {
+  return { ...m, qtd: m.qtd - m.qtdConsignadas, qtdConsignadas: 0 };
 }
 
 export type ResumoPeriodo = {
