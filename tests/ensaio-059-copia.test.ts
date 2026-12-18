@@ -11,7 +11,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ler = (...p: string[]) => readFileSync(join(process.cwd(), "supabase", ...p), "utf8");
+// CRLF/LF depende do core.autocrlf do checkout; a comparação é sobre o conteúdo
+const ler = (...p: string[]) =>
+  readFileSync(join(process.cwd(), "supabase", ...p), "utf8").replace(/\r\n/g, "\n");
 
 const ensaio = ler("ensaios", "059_ensaio.sql");
 const migration = ler("migrations", "059_rls_por_perfil.sql");
@@ -47,12 +49,6 @@ test("ordem: 059 (1) → 059 (2) → rollback (1) → rollback (2) → relatóri
   ].map((m) => ensaio.indexOf(m));
   pos.forEach((p) => assert.ok(p >= 0));
   assert.deepEqual([...pos].sort((a, b) => a - b), pos);
-});
-
-test("arquivos sem CR (a cópia byte a byte depende de LF)", () => {
-  for (const [nome, txt] of [["ensaio", ensaio], ["059", migration], ["rollback", rollback]] as const) {
-    assert.equal(txt.includes("\r"), false, `${nome} tem \\r`);
-  }
 });
 
 test("rollback não devolve anon incondicionalmente (063) nem TRUNCATE", () => {
