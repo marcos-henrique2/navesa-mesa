@@ -100,8 +100,8 @@ export function _zerarLimiteEmMemoria(): void {
 }
 
 /**
- * Aplica o rate limit do chat: Upstash quando configurado; sem Upstash ou com
- * erro nele, cai no contador em memória (nunca libera sem limite).
+ * Aplica o rate limit do chat: Upstash quando configurado; sem Upstash, com
+ * erro ou em timeout nele, cai no contador em memória (nunca libera sem limite).
  */
 export async function aplicarRateLimit(
   chave: string,
@@ -109,7 +109,12 @@ export async function aplicarRateLimit(
 ): Promise<ResultadoLimite> {
   if (!limiter) return limitarEmMemoria(chave);
   try {
-    const { success, limit, remaining, reset } = await limiter.limit(chave);
+    const { success, limit, remaining, reset, reason } = await limiter.limit(chave);
+    // Upstash em timeout responde success:true sem lançar erro — é falha, não liberação.
+    if (reason === "timeout") {
+      console.error("[ratelimit] Upstash em timeout — usando limite em memória");
+      return limitarEmMemoria(chave);
+    }
     return { success, limit, remaining, reset };
   } catch (err) {
     console.error("[ratelimit] Erro consultando Upstash — usando limite em memória:", err);

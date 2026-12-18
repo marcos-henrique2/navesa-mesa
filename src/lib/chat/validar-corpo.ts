@@ -10,7 +10,8 @@ import type { ChatMessage, RequestBody } from "@/lib/chat/providers";
  * nunca chega aqui acima dos limites — só cliente adulterado leva 400.
  */
 export const MAX_MENSAGENS_CHAT = 50;
-export const MAX_CHARS_MENSAGEM = 50_000;
+/** Igual ao contrato do cérebro (cerebro/src/contrato.ts: 16 mil por mensagem). */
+export const MAX_CHARS_MENSAGEM = 16_000;
 export const MAX_CHARS_TOTAL_MENSAGENS = 200_000;
 /** Corpo cru inteiro (mensagens + bundle compacto, que fica na casa de dezenas de KB). */
 export const MAX_BYTES_CORPO = 512 * 1024;
@@ -20,17 +21,40 @@ const mensagemSchema = z.object({
   content: z.string().max(MAX_CHARS_MENSAGEM),
 });
 
-function ehNumero(v: unknown): v is number {
-  return typeof v === "number" && Number.isFinite(v);
+/** NaN/Infinity viram `null` no JSON.stringify do navegador — aceitos e tratados como 0. */
+function ehNumeroOuNulo(v: unknown): boolean {
+  return v === null || (typeof v === "number" && Number.isFinite(v));
 }
+
+const CAMPOS_NUMERICOS_SUMARIO = ["qt", "faturamento", "margem", "margemPct", "ganhosIndiretos", "margemSemBonus"] as const;
 
 /** Confere só o que o servidor lê do bundle (sumario) — o resto vai como JSON pro prompt. */
 function ehBundle(v: unknown): v is InsightsBundle {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const sumario: unknown = Reflect.get(v, "sumario");
   if (typeof sumario !== "object" || sumario === null) return false;
-  const campos = ["qt", "faturamento", "margem", "margemPct", "ganhosIndiretos", "margemSemBonus"];
-  return campos.every((c) => ehNumero(Reflect.get(sumario, c))) && typeof Reflect.get(sumario, "dependeDeBonus") === "boolean";
+  return (
+    CAMPOS_NUMERICOS_SUMARIO.every((c) => ehNumeroOuNulo(Reflect.get(sumario, c))) &&
+    typeof Reflect.get(sumario, "dependeDeBonus") === "boolean"
+  );
+}
+
+/** `null` (era NaN/Infinity no navegador) → 0, para o prompt não quebrar em `toFixed`/formatação. */
+function zerarNaoFinitos(b: InsightsBundle): InsightsBundle {
+  const finito = (n: number) => (Number.isFinite(n) ? n : 0);
+  const s = b.sumario;
+  return {
+    ...b,
+    sumario: {
+      ...s,
+      qt: finito(s.qt),
+      faturamento: finito(s.faturamento),
+      margem: finito(s.margem),
+      margemPct: finito(s.margemPct),
+      ganhosIndiretos: finito(s.ganhosIndiretos),
+      margemSemBonus: finito(s.margemSemBonus),
+    },
+  };
 }
 
 const dataCurta = z.string().max(32).nullable();
@@ -46,28 +70,46 @@ export const corpoChatSchema = z.object({
     .refine((ms) => ms[ms.length - 1]?.role === "user" && ms[ms.length - 1].content.trim().length > 0, {
       message: "última mensagem tem que ser do usuário",
     }),
-  bundle: z.custom<InsightsBundle>(ehBundle, { message: "bundle inválido" }).nullable().optional(),
+  bundle: z
+    .custom<InsightsBundle>(ehBundle, { message: "bundle inválido" })
+    .transform(zerarNaoFinitos)
+    .nullable()
+    .optional(),
   modelo: z.enum(["rapido", "avancado"]).optional(),
   periodo: z.object({ inicio: dataCurta, fim: dataCurta }).nullable().optional(),
 });
 
-export type ResultadoCorpoChat = { ok: true; body: RequestBody } | { ok: false; erro: string };
+/**
+ * `motivo` é só para o log do servidor: caminho + código + mensagem do zod,
+ * nunca o conteúdo das mensagens.
+ */
+export type ResultadoCorpoChat = { ok: true; body: RequestBody } | { ok: false; erro: string; motivo: string };
 
 const ERRO_CORPO = "Requisição inválida para o chat.";
 
 /** Lê e valida o corpo cru. Falha → mensagem genérica (o detalhe não volta pro navegador). */
 export function validarCorpoChat(texto: string): ResultadoCorpoChat {
-  if (new TextEncoder().encode(texto).length > MAX_BYTES_CORPO) {
-    return { ok: false, erro: "Conversa grande demais. Comece uma nova conversa." };
+  const bytes = new TextEncoder().encode(texto).length;
+  if (bytes > MAX_BYTES_CORPO) {
+    return {
+      ok: false,
+      erro: "Conversa grande demais. Comece uma nova conversa.",
+      motivo: `corpo com ${bytes} bytes (máximo ${MAX_BYTES_CORPO})`,
+    };
   }
   let cru: unknown;
   try {
     cru = JSON.parse(texto);
   } catch {
-    return { ok: false, erro: ERRO_CORPO };
+    return { ok: false, erro: ERRO_CORPO, motivo: "JSON inválido" };
   }
   const r = corpoChatSchema.safeParse(cru);
-  if (!r.success) return { ok: false, erro: ERRO_CORPO };
+  if (!r.success) {
+    const motivo = r.error.issues
+      .map((i) => `${i.path.join(".") || "(raiz)"}: ${i.code} — ${i.message}`)
+      .join("; ");
+    return { ok: false, erro: ERRO_CORPO, motivo };
+  }
   return { ok: true, body: r.data };
 }
 

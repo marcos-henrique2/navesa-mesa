@@ -20,6 +20,7 @@ import {
   validarCorpoChat,
 } from "@/lib/chat/validar-corpo";
 import type { ChatMessage } from "@/lib/chat/providers";
+import { compactarBundle, montarBundle } from "@/lib/analytics/insights";
 
 describe("rate limit em memória (fallback)", () => {
   beforeEach(() => _zerarLimiteEmMemoria());
@@ -62,6 +63,22 @@ describe("rate limit em memória (fallback)", () => {
     }
   });
 
+  it("Upstash em timeout (success:true sem erro) NÃO libera: cai no contador em memória", async () => {
+    const lento = {
+      limit: async () => ({ success: true, limit: 10, remaining: 10, reset: 0, pending: Promise.resolve(), reason: "timeout" as const }),
+    };
+    const erroOriginal = console.error;
+    console.error = () => {};
+    try {
+      for (let i = 0; i < LIMITE_MEMORIA; i++) assert.equal((await aplicarRateLimit("u6", lento)).success, true);
+      const r = await aplicarRateLimit("u6", lento);
+      assert.equal(r.success, false);
+      assert.equal(r.limit, LIMITE_MEMORIA);
+    } finally {
+      console.error = erroOriginal;
+    }
+  });
+
   it("Upstash ok: usa a resposta dele", async () => {
     const upstash = { limit: async () => ({ success: false, limit: 10, remaining: 0, reset: 123, pending: Promise.resolve() }) };
     assert.deepEqual(await aplicarRateLimit("u5", upstash), { success: false, limit: 10, remaining: 0, reset: 123 });
@@ -86,6 +103,26 @@ describe("validarCorpoChat", () => {
     assert.ok(r.ok);
     assert.deepEqual(r.body.messages, [{ role: "user", content: "oi" }]);
     assert.equal(r.body.bundle?.sumario.qt, 1);
+  });
+
+  it("aceita sumario com NaN/Infinity (null no JSON) e trata como 0", () => {
+    const bundle = {
+      sumario: { qt: 1, faturamento: 0, margem: Infinity, margemPct: NaN, ganhosIndiretos: 5, margemSemBonus: -Infinity, dependeDeBonus: false },
+    };
+    const r = validarCorpoChat(corpo({ messages: [msg("user", "oi")], bundle }));
+    assert.ok(r.ok);
+    assert.equal(r.body.bundle?.sumario.margemPct, 0);
+    assert.equal(r.body.bundle?.sumario.margem, 0);
+    assert.equal(r.body.bundle?.sumario.margemSemBonus, 0);
+    assert.equal(r.body.bundle?.sumario.ganhosIndiretos, 5);
+  });
+
+  it("400 traz motivo pro log (caminho + código) sem o conteúdo das mensagens", () => {
+    const segredo = "conteudo-sigiloso-" + "x".repeat(MAX_CHARS_MENSAGEM);
+    const r = validarCorpoChat(corpo({ messages: [msg("user", segredo)] }));
+    assert.ok(!r.ok);
+    assert.match(r.motivo, /messages\.0\.content: too_big/);
+    assert.ok(!r.motivo.includes("conteudo-sigiloso"));
   });
 
   const invalidos: [string, string][] = [
@@ -129,10 +166,25 @@ describe("recortarHistorico", () => {
 
   it("corta as mais antigas quando o total de caracteres estoura", () => {
     const grande = "a".repeat(MAX_CHARS_MENSAGEM - 10);
-    const hist = Array.from({ length: 10 }, (_, i) => msg(i % 2 === 0 ? "user" : "assistant", grande)).concat(msg("user", "fim"));
+    const n = Math.ceil(MAX_CHARS_TOTAL_MENSAGENS / grande.length) + 4;
+    const hist = Array.from({ length: n }, (_, i) => msg(i % 2 === 0 ? "user" : "assistant", grande)).concat(msg("user", "fim"));
     const r = recortarHistorico(hist);
+    assert.ok(r.length < hist.length);
     assert.ok(r.reduce((t, m) => t + m.content.length, 0) <= MAX_CHARS_TOTAL_MENSAGENS);
     assert.equal(r[r.length - 1].content, "fim");
     assert.equal(validarCorpoChat(corpo({ messages: r })).ok, true);
+  });
+});
+
+describe("compactarBundle", () => {
+  it("troca NaN/Infinity do sumario por 0 (o servidor aceitaria, mas o prompt não quebra)", () => {
+    const b = montarBundle([], {}, []);
+    const sujo = { ...b, sumario: { ...b.sumario, margemPct: NaN, margem: Infinity, faturamento: 10 } };
+    const c = compactarBundle(sujo);
+    assert.equal(c.sumario.margemPct, 0);
+    assert.equal(c.sumario.margem, 0);
+    assert.equal(c.sumario.faturamento, 10);
+    const r = validarCorpoChat(JSON.stringify({ messages: [{ role: "user", content: "oi" }], bundle: c }));
+    assert.equal(r.ok, true);
   });
 });

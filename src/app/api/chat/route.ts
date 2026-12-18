@@ -81,7 +81,10 @@ export async function POST(req: Request) {
 
     // 3) Corpo validado (zod): nº de mensagens, tamanho de cada uma e do total.
     const corpo = validarCorpoChat(await req.text());
-    if (!corpo.ok) return json(400, { error: corpo.erro });
+    if (!corpo.ok) {
+      console.warn(`[chat] corpo inválido (400) user=${user.id}: ${corpo.motivo}`);
+      return json(400, { error: corpo.erro });
+    }
     const { body } = corpo;
     const backend = lerBackend();
     // `return await` dentro do try: erro dos providers vira o JSON 500 {error} do catch.
