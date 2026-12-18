@@ -15,6 +15,11 @@
  * pela regra `lojista`. Auto Avaliar é categoria própria e sai de PF/PJ (contagem e
  * margem). `clienteTipo = null` (fora Auto Avaliar) → "Não informado". Assim
  * total = PF + PJ + Auto Avaliar + Não informado, sempre.
+ *
+ * Cards de comprador do PAINEL (18/12/2026, pedido do Marcos): `compradoresPainel` separa as
+ * consignadas num 3º card. PF/PJ contam só as NÃO consignadas; "Consignado" conta todas as
+ * consignadas (qualquer comprador) com a margem DELAS, como venda normal — essa margem não entra
+ * em nenhum total. `pf`/`pj` acima seguem como eram (reconciliação de margem, outras visões).
  */
 
 import {
@@ -27,6 +32,7 @@ import {
 } from "./tipos";
 import { somaCampo } from "./aba-margens";
 import { hojeLocal } from "@/lib/utils/data-local";
+import type { FiltrosVendas } from "./filtrar-vendas";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Calendário
@@ -110,7 +116,18 @@ export type MetricasRecorte = {
 };
 
 export function metricasDe(linhas: LinhaVendaMatriz[]): MetricasRecorte {
-  const comMargem = linhas.filter((l) => l.consignado === false);
+  return metricasSobre(linhas, linhas.filter((l) => l.consignado === false));
+}
+
+/**
+ * Métricas das consignadas COMO VENDA NORMAL (card "Consignado" do painel): todas as linhas entram
+ * na margem. Nunca usar em total: a regra de 02/10/2026 (consignada fora da margem) vale lá.
+ */
+export function metricasConsignadasComoVenda(linhas: LinhaVendaMatriz[]): MetricasRecorte {
+  return { ...metricasSobre(linhas, linhas), qtdConsignadas: linhas.filter((l) => l.consignado).length };
+}
+
+function metricasSobre(linhas: LinhaVendaMatriz[], comMargem: LinhaVendaMatriz[]): MetricasRecorte {
   const receita = somaCampo(comMargem, (l) => l.valorVenda);
   const margem = comMargem.length > 0 ? somaCampo(comMargem, (l) => calcularDerivadosLinha(l).margemLiquida) : null;
   return {
@@ -124,13 +141,17 @@ export function metricasDe(linhas: LinhaVendaMatriz[]): MetricasRecorte {
   };
 }
 
-function porOrigem(linhas: LinhaVendaMatriz[], codEmpresa: number): Record<OrigemChave, MetricasRecorte> {
+function porOrigem(
+  linhas: LinhaVendaMatriz[],
+  codEmpresa: number,
+  metricas: (l: LinhaVendaMatriz[]) => MetricasRecorte = metricasDe,
+): Record<OrigemChave, MetricasRecorte> {
   const grupos: Record<OrigemChave, LinhaVendaMatriz[]> = { proprio: [], outras: [], naoIdentificada: [] };
   for (const l of linhas) grupos[classificarOrigem(l, codEmpresa)].push(l);
   return {
-    proprio: metricasDe(grupos.proprio),
-    outras: metricasDe(grupos.outras),
-    naoIdentificada: metricasDe(grupos.naoIdentificada),
+    proprio: metricas(grupos.proprio),
+    outras: metricas(grupos.outras),
+    naoIdentificada: metricas(grupos.naoIdentificada),
   };
 }
 
@@ -138,6 +159,36 @@ export type RecorteComprador = {
   metricas: MetricasRecorte;
   origem: Record<OrigemChave, MetricasRecorte>;
 };
+
+/** Cards de comprador do painel: PF e PJ sem consignadas + Consignado (ver cabeçalho). */
+export type CompradoresPainel = {
+  pf: RecorteComprador;
+  pj: RecorteComprador;
+  consignado: RecorteComprador;
+};
+
+export type CardCompradorPainel = keyof CompradoresPainel;
+
+export function resumirCompradoresPainel(linhas: LinhaVendaMatriz[], codEmpresa: number): CompradoresPainel {
+  const naoConsig = linhas.filter((l) => !l.consignado);
+  const pf = naoConsig.filter((l) => classificarComprador(l) === "pf");
+  const pj = naoConsig.filter((l) => classificarComprador(l) === "pj");
+  const consig = linhas.filter((l) => l.consignado);
+  return {
+    pf: { metricas: metricasDe(pf), origem: porOrigem(pf, codEmpresa) },
+    pj: { metricas: metricasDe(pj), origem: porOrigem(pj, codEmpresa) },
+    consignado: {
+      metricas: metricasConsignadasComoVenda(consig),
+      origem: porOrigem(consig, codEmpresa, metricasConsignadasComoVenda),
+    },
+  };
+}
+
+/** Filtro dos links "Ver vendas" dos cards de comprador: bate com o número do card. */
+export function filtroCardComprador(card: CardCompradorPainel, origem?: OrigemChave): Partial<FiltrosVendas> {
+  const base: Partial<FiltrosVendas> = card === "consignado" ? { consig: "so" } : { comprador: [card], consig: "sem" };
+  return origem ? { ...base, origem } : base;
+}
 
 export type ResumoPeriodo = {
   total: MetricasRecorte;
@@ -147,6 +198,8 @@ export type ResumoPeriodo = {
   /** Auto Avaliar e Não informado também têm margem (sem consignado) — pra a margem total fechar. */
   autoAvaliar: MetricasRecorte;
   naoInformado: MetricasRecorte;
+  /** Cards de comprador do painel (PF/PJ sem consignadas + Consignado). */
+  compradoresPainel: CompradoresPainel;
 };
 
 export function resumirPeriodo(linhas: LinhaVendaMatriz[], codEmpresa: number): ResumoPeriodo {
@@ -159,6 +212,7 @@ export function resumirPeriodo(linhas: LinhaVendaMatriz[], codEmpresa: number): 
     pj: { metricas: metricasDe(pj), origem: porOrigem(pj, codEmpresa) },
     autoAvaliar: metricasDe(linhas.filter((l) => classificarComprador(l) === "autoAvaliar")),
     naoInformado: metricasDe(linhas.filter((l) => classificarComprador(l) === "naoInformado")),
+    compradoresPainel: resumirCompradoresPainel(linhas, codEmpresa),
   };
 }
 

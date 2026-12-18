@@ -59,7 +59,8 @@ function CardCompacto({
 
 /**
  * Bloco 4 — Auto Avaliar + Não informado + nota de reconciliação (sempre visível):
- * Total = PF + PJ + Auto Avaliar + Não informado, em quantidade e em margem.
+ * Total = PF + PJ + Consignado + Auto Avaliar + Não informado em quantidade (como os cards);
+ * em margem, PF + PJ + Auto Avaliar + Não informado (consignada fora da margem).
  */
 export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriodo; onFiltrar?: AoFiltrarVendas }) {
   const total = resumo.total.qtd;
@@ -71,7 +72,16 @@ export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriod
     { m: aa, rotulo: "Auto Avaliar" },
     { m: ni, rotulo: "não informado" },
   ];
-  const parcelasQtd = grupos.filter((g) => g.m.qtd > 0);
+  // Quantidade: mesma divisão dos cards de comprador (PF/PJ sem consignadas + Consignado); Auto
+  // Avaliar e Não informado sem as consignadas deles, que já estão no Consignado.
+  const cp = resumo.compradoresPainel;
+  const parcelasQtd = [
+    { qtd: cp.pf.metricas.qtd, rotulo: "pessoa física" },
+    { qtd: cp.pj.metricas.qtd, rotulo: "pessoa jurídica" },
+    { qtd: cp.consignado.metricas.qtd, rotulo: "consignado" },
+    { qtd: aa.qtd - aa.qtdConsignadas, rotulo: "Auto Avaliar" },
+    { qtd: ni.qtd - ni.qtdConsignadas, rotulo: "não informado" },
+  ].filter((p) => p.qtd > 0);
   // Margem sem consignado; parcelas sem margem (null) ou zeradas somem.
   const parcelasMargem = grupos.filter((g) => g.m.margem != null && Math.round(g.m.margem * 100) !== 0);
 
@@ -107,7 +117,7 @@ export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriod
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <div className="space-y-0.5">
           <p>
-            Total do mês: {formatInt(total)} = {parcelasQtd.map((p) => `${formatInt(p.m.qtd)} ${p.rotulo}`).join(" + ")}
+            Total do mês: {formatInt(total)} = {parcelasQtd.map((p) => `${formatInt(p.qtd)} ${p.rotulo}`).join(" + ")}
           </p>
           {resumo.total.margem != null && parcelasMargem.length > 0 && (
             <p>
