@@ -20,32 +20,39 @@ import {
   type ItemMenu,
 } from "@/lib/navigation/menu";
 
-/** Todas as rotas de página do app (src/app/**\/page.tsx), com params de exemplo. */
-const PAGINAS_ADMIN_ONLY = [
-  "/analise",
-  "/chat",
-  "/chat-ia",
-  "/conferencia-auto-avaliar",
-  "/configuracoes",
-  "/configuracoes/usuarios",
-  "/insights",
-  "/leads",
-  "/leads/123",
-  "/lojas",
-  "/mesa",
-  "/mesa/7",
-  "/mesa/7/conferencia",
-  "/mesa/7/publicar",
-  "/mesa/7/upload",
-  "/precificar",
-  "/repasses",
-  "/repasses/10/interessados",
-  "/repasses/anuncio",
-  "/repasses/importar",
-  "/upload",
-  "/vendas-usados-matriz",
-];
+/** Exemplos para os segmentos dinâmicos de src/app (segmento novo sem exemplo = teste falha). */
+const EXEMPLO_PARAM: Record<string, string> = {
+  "[id]": "123",
+  "[rodada]": "7",
+  "[chassi]": "9BWZZZ377VT004251",
+};
+
+/** Todas as rotas de página do app, geradas de src/app/**\/page.tsx (fora route groups e api). */
+function listarPaginas(dir = "src/app", rota = ""): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isFile() && e.name === "page.tsx") out.push(rota === "" ? "/" : rota);
+    if (!e.isDirectory() || e.name === "api" || e.name.startsWith("_") || e.name.startsWith("@")) continue;
+    let seg = e.name;
+    if (seg.startsWith("(") && seg.endsWith(")")) seg = "";
+    else if (seg.startsWith("[")) {
+      const ex = EXEMPLO_PARAM[seg];
+      if (ex === undefined) throw new Error(`segmento dinâmico sem exemplo em EXEMPLO_PARAM: ${dir}/${seg}`);
+      seg = ex;
+    }
+    out.push(...listarPaginas(`${dir}/${e.name}`, seg === "" ? rota : `${rota}/${seg}`));
+  }
+  return out.sort();
+}
+
+const TODAS_AS_PAGINAS = listarPaginas();
+/** Abertas sem papel (login) ou tela de aviso (sem-acesso): testadas à parte. */
+const PAGINAS_ESPECIAIS = ["/login", "/sem-acesso"];
 const PAGINAS_VENDEDOR = ["/", "/veiculos", "/veiculos/9BWZZZ377VT004251", "/vendas", "/vendas/9BWZZZ377VT004251"];
+/** Tudo o que não é do vendedor nem especial é só admin (página nova nasce fechada). */
+const PAGINAS_ADMIN_ONLY = TODAS_AS_PAGINAS.filter(
+  (r) => !PAGINAS_VENDEDOR.includes(r) && !PAGINAS_ESPECIAIS.includes(r),
+);
 const APIS = ["/api/chat", "/api/cerebro/sso", "/api/cerebro/sso-embed"];
 
 describe("lerPapel", () => {
@@ -65,6 +72,16 @@ describe("lerPapel", () => {
     assert.equal(lerPapel(null), null);
     assert.equal(lerPapel(undefined), null);
     assert.equal(lerPapel(""), null);
+  });
+});
+
+describe("inventário de páginas (src/app)", () => {
+  it("as listas batem com o que existe em src/app", () => {
+    for (const r of [...PAGINAS_VENDEDOR, ...PAGINAS_ESPECIAIS]) assert.ok(TODAS_AS_PAGINAS.includes(r), `não existe: ${r}`);
+    for (const r of ["/relatorios", "/relatorios/123", "/mesa/7/conferencia", "/repasses/123/interessados"]) {
+      assert.ok(PAGINAS_ADMIN_ONLY.includes(r), `faltou no admin-only: ${r}`);
+    }
+    assert.equal(TODAS_AS_PAGINAS.includes("/configuracoes/usuarios"), false);
   });
 });
 

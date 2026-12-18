@@ -166,6 +166,30 @@ grant select, insert on all tables in schema ensaio_059 to authenticated;
 grant usage on all sequences in schema ensaio_059 to authenticated;
 grant execute on all functions in schema ensaio_059 to authenticated;
 
+-- Revenda fictícia (só nesta transação, ANTES das fotos): o vendedor de teste vendeu a placa
+-- ENS9R59 em 10/01/2026; outro vendedor revendeu a MESMA placa em 20/03/2026, e a linha de
+-- custos_detalhados (UNIQUE placa) é a da 2ª venda. Controle: ENS9R58, venda e custo no mesmo
+-- dia, do vendedor de teste. Esperado no T3e: vê o custo de ENS9R58 e NÃO vê o de ENS9R59.
+do $$
+declare
+  v_cod text;
+begin
+  select vendedor_codigo into v_cod
+    from public.vendas where cod_empresa = 71 and vendedor_codigo is not null
+   group by vendedor_codigo order by count(*) desc, vendedor_codigo limit 1;
+  if v_cod is null then
+    raise exception 'ENSAIO 059: nenhuma venda na loja 71 para escolher o vendedor de teste';
+  end if;
+  insert into public.vendas (chassi, placa, vendedor_codigo, cod_empresa, data_venda, valor_venda) values
+    ('ENSAIO059REVENDA1', 'ENS9R59',  v_cod,            71, '2026-01-10 15:00:00-03', 100000),
+    ('ENSAIO059REVENDA2', 'ENS-9R59', 'ENSAIO059OUTRO',  2, '2026-03-20 10:00:00-03', 110000),
+    ('ENSAIO059CONTROLE', 'ENS9R58',  v_cod,            71, '2026-02-05 23:30:00-03',  90000);
+  insert into public.custos_detalhados (placa, data_venda, custo_total, valor_vendido, margem_real) values
+    ('ENS9R59', '2026-03-20 00:00:00-03', 99999, 110000, 10001),
+    ('ENS9R58', '2026-02-05 00:00:00-03', 80000,  90000, 10000);
+end
+$$;
+
 -- Contexto + fotos "antes" (postgres vê tudo: é a visão que o Marcos tem hoje)
 do $$
 declare
@@ -222,10 +246,15 @@ begin
     ('esp_vd',           (select count(*) from public.vendas where vendedor_codigo = v_cod)),
     ('esp_vd_outras',    (select count(*) from public.vendas where vendedor_codigo = v_cod and cod_empresa <> 71)),
     ('esp_vd_recebeu',   (select count(*) from public.vendas where vendedor_recebeu = v_cod and vendedor_codigo <> v_cod)),
+    -- custos: placa + DIA (America/Sao_Paulo) da venda dele (059 §0b)
     ('esp_cd',           (select count(*) from public.custos_detalhados c
-                           where regexp_replace(upper(c.placa), '[^A-Z0-9]', '', 'g') in (
-                             select regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g')
-                               from public.vendas vd where vd.vendedor_codigo = v_cod and vd.placa is not null))),
+                           where regexp_replace(upper(c.placa), '[^A-Z0-9]', '', 'g') || '|'
+                                 || to_char(c.data_venda at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') in (
+                             select regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g') || '|'
+                                    || to_char(vd.data_venda at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')
+                               from public.vendas vd
+                              where vd.vendedor_codigo = v_cod and vd.placa is not null and vd.data_venda is not null
+                                and regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g') <> ''))),
     ('esp_ced_71',       (select count(*) from public.custos_estoque_detalhado where cod_empresa = 71)),
     ('esp_hist_snaps',   (select count(distinct snapshot_id) from public.veiculos where cod_empresa = 71)),
     ('esp_hist_linhas',  (select count(*) from public.veiculos where cod_empresa = 71)),
@@ -334,6 +363,10 @@ $$;
 --      inteira. Nem o app nem o sync usam (o sync é service_role). Hoje o PostgREST não expõe
 --      TRUNCATE e nenhuma função o faz, então é defesa em profundidade. O rollback NÃO
 --      devolve (mesma lógica da 063 com o anon).
+--   6. custos_detalhados: escopo do vendedor = placa + DIA da venda (helper novo
+--      auth_custos_visiveis()), não só placa — revenda por outro vendedor não vaza.
+--   7. admin_salvar_perfil grava vendedor_codigo em MAIÚSCULAS (create or replace, mesma
+--      assinatura e corpo da 058, só a linha do v_codigo).
 --
 -- RELAÇÃO COM A 063 (aplicada em 16/12/2026): a 059 não dá grant a anon em nada. A trava do
 -- fim compara os grants de anon em public (fora convite_*) antes × depois: se subir, aborta.
@@ -439,6 +472,39 @@ $$;
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
+-- 0b. HELPER NOVO: chaves (placa|dia) dos custos visíveis ao vendedor
+-- ═════════════════════════════════════════════════════════════════════════════
+-- custos_detalhados não tem chassi nem vendedor: liga-se à venda por placa + data_venda (dia
+-- em America/Sao_Paulo; 4292 de 4296 linhas casam assim em 18/12/2026, as 4 que não casam são
+-- de uma venda ANTERIOR da mesma placa — exatamente o que o vendedor não pode ver).
+-- auth_placas_visiveis() (058) continua existindo, mas nenhuma policy usa mais.
+-- Mesmas regras dos helpers da 058: DEFINER, search_path '', falha fechada, admin → '{}'.
+-- Placa vazia ('' depois de normalizar) nunca entra.
+
+create or replace function public.auth_custos_visiveis()
+returns text[]
+language sql stable security definer
+set search_path = ''
+as $$
+  select case
+    when (select public.auth_is_admin()) then '{}'::text[]
+    else coalesce((
+      select array_agg(distinct regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g')
+                                || '|' || to_char(vd.data_venda at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
+        from public.vendas vd
+       where vd.vendedor_codigo = (select public.auth_vendedor_codigo())
+         and vd.placa is not null
+         and vd.data_venda is not null
+         and regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g') <> ''
+    ), '{}'::text[])
+  end
+$$;
+
+revoke all on function public.auth_custos_visiveis() from public, anon;
+grant execute on function public.auth_custos_visiveis() to authenticated, service_role;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
 -- 1. POLICIES POR TABELA (doc §4.1)
 -- ═════════════════════════════════════════════════════════════════════════════
 -- Colunas: tabela · policy antiga · escrita admin? (s/n) · escopo do vendedor (SQL; '' = só admin)
@@ -466,7 +532,9 @@ declare
     ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
     -- vendas (D2: sem loja; D3: só vendedor_codigo)
     ['vendas',                        'authenticated_all_access',               's', 'vendedor_codigo = (select public.auth_vendedor_codigo())'],
-    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis())::text[])'],
+    -- placa + DIA da venda (custos_detalhados tem UNIQUE(placa): numa revenda a linha passa a ser
+    -- a da venda nova, de outro vendedor; só placa vazaria o custo/margem do colega)
+    ['custos_detalhados',             'authenticated_all_access',               's', '(regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') || ''|'' || to_char(data_venda at time zone ''America/Sao_Paulo'', ''YYYY-MM-DD'')) = any ((select public.auth_custos_visiveis())::text[])'],
     ['vendedores',                    'authenticated_all_access',               's', 'codigo = (select public.auth_vendedor_codigo())'],
     -- livres para qualquer perfil ativo (metadados / referência)
     ['estoque_snapshots',             'authenticated_all_access',               's', '(select public.auth_papel()) is not null'],
@@ -506,6 +574,10 @@ declare
     ['estoque_estado',                'authenticated_select',                   'n', ''],
     ['estoque_evento',                'authenticated_select',                   'n', ''],
     ['estoque_diff_execucao',         'authenticated_select',                   'n', ''],
+    -- 066 (RENAVAM, só admin): a 066 já cria perfil_select admin-only e nenhuma escrita para
+    -- authenticated. Se a 066 vier antes, isto recria a mesma policy; se depois, a tabela não
+    -- existe aqui e é ignorada. O rollback da 059 NÃO mexe nela.
+    ['veiculo_renavam',               'perfil_select',                          'n', ''],
     -- legado da 001 (não existe no remoto; só num replay limpo)
     ['sugestoes_preco',               'authenticated_all_access',               's', '']
   ];
@@ -792,6 +864,104 @@ BEGIN
   );
 END;
 $function$;
+
+
+-- 3.3 admin_salvar_perfil: vendedor_codigo normalizado em MAIÚSCULAS (vendas.vendedor_codigo é
+-- todo maiúsculo no NBS; 'mateus.ribeiro' e 'MATEUS.RIBEIRO' viravam perfis diferentes e o
+-- minúsculo não via venda nenhuma). Mesma assinatura e corpo da 058, só a linha do v_codigo.
+-- create or replace preserva o ACL (authenticated + service_role).
+create or replace function public.admin_salvar_perfil(
+  p_email            text,
+  p_papel            text,
+  p_nome             text,
+  p_vendedor_codigo  text      default null,
+  p_cod_empresas     integer[] default '{}'
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_user_id     uuid;
+  v_codigo      text := nullif(upper(btrim(coalesce(p_vendedor_codigo, ''))), '');  -- 059: NBS é maiúsculo
+  v_lojas       integer[] := coalesce(p_cod_empresas, '{}'::integer[]);
+  v_atual       public.perfis%rowtype;
+  v_vendas      integer := 0;
+  v_outros_adm  integer;
+  v_linha       public.perfis%rowtype;
+begin
+  perform public.auth_exigir_admin();
+
+  if p_email is null or btrim(p_email) = '' then
+    raise exception 'e-mail é obrigatório';
+  end if;
+  if p_papel is null or p_papel not in ('admin', 'vendedor') then
+    raise exception 'papel inválido (%): use ''admin'' ou ''vendedor''', p_papel;
+  end if;
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'nome é obrigatório';
+  end if;
+
+  select u.id into v_user_id
+    from auth.users u
+   where lower(u.email) = lower(btrim(p_email))
+     and u.deleted_at is null;
+  if v_user_id is null then
+    raise exception 'nenhuma conta com esse e-mail em auth.users (crie no Dashboard: Authentication → Users)';
+  end if;
+
+  if p_papel = 'vendedor' then
+    if v_codigo is null then
+      raise exception 'vendedor precisa de vendedor_codigo (login do NBS, igual a vendas.vendedor_codigo)';
+    end if;
+    if cardinality(v_lojas) < 1 then
+      raise exception 'vendedor precisa de pelo menos 1 loja em cod_empresas';
+    end if;
+    select count(*) into v_vendas from public.vendas where vendedor_codigo = v_codigo;
+    if v_vendas = 0 then
+      raise notice 'aviso: nenhuma venda com vendedor_codigo = % (confira a grafia; vendedor novo é ok)', v_codigo;
+    end if;
+  end if;
+
+  -- Não rebaixar o último admin ativo (D11: dois admins; o último nunca sai).
+  select * into v_atual from public.perfis where user_id = v_user_id;
+  if found and v_atual.papel = 'admin' and v_atual.ativo and p_papel <> 'admin' then
+    select count(*) into v_outros_adm
+      from public.perfis where papel = 'admin' and ativo and user_id <> v_user_id;
+    if v_outros_adm = 0 then
+      raise exception 'não é possível rebaixar o último admin ativo';
+    end if;
+  end if;
+
+  insert into public.perfis as p
+         (user_id, papel, nome, vendedor_codigo, cod_empresas, ativo, criado_por, atualizado_por)
+  values (v_user_id, p_papel, btrim(p_nome), v_codigo, v_lojas, true, auth.uid(), auth.uid())
+  on conflict (user_id) do update
+     set papel           = excluded.papel,
+         nome            = excluded.nome,
+         vendedor_codigo = excluded.vendedor_codigo,
+         cod_empresas    = excluded.cod_empresas,
+         atualizado_por  = auth.uid()
+         -- `ativo` NÃO muda aqui: reativar é admin_definir_ativo (explícito)
+  returning * into v_linha;
+
+  return jsonb_build_object(
+    'user_id',          v_linha.user_id,
+    'papel',            v_linha.papel,
+    'nome',             v_linha.nome,
+    'vendedor_codigo',  v_linha.vendedor_codigo,
+    'cod_empresas',     v_linha.cod_empresas,
+    'ativo',            v_linha.ativo,
+    'vendas_do_codigo', v_vendas
+  );
+end;
+$$;
+
+-- perfis já gravados com código fora do padrão (hoje: nenhum vendedor cadastrado)
+update public.perfis
+   set vendedor_codigo = upper(btrim(vendedor_codigo))
+ where vendedor_codigo is not null
+   and vendedor_codigo is distinct from upper(btrim(vendedor_codigo));
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -986,6 +1156,10 @@ $$;
 --      inteira. Nem o app nem o sync usam (o sync é service_role). Hoje o PostgREST não expõe
 --      TRUNCATE e nenhuma função o faz, então é defesa em profundidade. O rollback NÃO
 --      devolve (mesma lógica da 063 com o anon).
+--   6. custos_detalhados: escopo do vendedor = placa + DIA da venda (helper novo
+--      auth_custos_visiveis()), não só placa — revenda por outro vendedor não vaza.
+--   7. admin_salvar_perfil grava vendedor_codigo em MAIÚSCULAS (create or replace, mesma
+--      assinatura e corpo da 058, só a linha do v_codigo).
 --
 -- RELAÇÃO COM A 063 (aplicada em 16/12/2026): a 059 não dá grant a anon em nada. A trava do
 -- fim compara os grants de anon em public (fora convite_*) antes × depois: se subir, aborta.
@@ -1091,6 +1265,39 @@ $$;
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
+-- 0b. HELPER NOVO: chaves (placa|dia) dos custos visíveis ao vendedor
+-- ═════════════════════════════════════════════════════════════════════════════
+-- custos_detalhados não tem chassi nem vendedor: liga-se à venda por placa + data_venda (dia
+-- em America/Sao_Paulo; 4292 de 4296 linhas casam assim em 18/12/2026, as 4 que não casam são
+-- de uma venda ANTERIOR da mesma placa — exatamente o que o vendedor não pode ver).
+-- auth_placas_visiveis() (058) continua existindo, mas nenhuma policy usa mais.
+-- Mesmas regras dos helpers da 058: DEFINER, search_path '', falha fechada, admin → '{}'.
+-- Placa vazia ('' depois de normalizar) nunca entra.
+
+create or replace function public.auth_custos_visiveis()
+returns text[]
+language sql stable security definer
+set search_path = ''
+as $$
+  select case
+    when (select public.auth_is_admin()) then '{}'::text[]
+    else coalesce((
+      select array_agg(distinct regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g')
+                                || '|' || to_char(vd.data_venda at time zone 'America/Sao_Paulo', 'YYYY-MM-DD'))
+        from public.vendas vd
+       where vd.vendedor_codigo = (select public.auth_vendedor_codigo())
+         and vd.placa is not null
+         and vd.data_venda is not null
+         and regexp_replace(upper(vd.placa), '[^A-Z0-9]', '', 'g') <> ''
+    ), '{}'::text[])
+  end
+$$;
+
+revoke all on function public.auth_custos_visiveis() from public, anon;
+grant execute on function public.auth_custos_visiveis() to authenticated, service_role;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
 -- 1. POLICIES POR TABELA (doc §4.1)
 -- ═════════════════════════════════════════════════════════════════════════════
 -- Colunas: tabela · policy antiga · escrita admin? (s/n) · escopo do vendedor (SQL; '' = só admin)
@@ -1118,7 +1325,9 @@ declare
     ['veiculos_flags',                'authenticated_all_access',               's', 'chassi = any ((select public.auth_chassis_visiveis())::text[])'],
     -- vendas (D2: sem loja; D3: só vendedor_codigo)
     ['vendas',                        'authenticated_all_access',               's', 'vendedor_codigo = (select public.auth_vendedor_codigo())'],
-    ['custos_detalhados',             'authenticated_all_access',               's', 'regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') = any ((select public.auth_placas_visiveis())::text[])'],
+    -- placa + DIA da venda (custos_detalhados tem UNIQUE(placa): numa revenda a linha passa a ser
+    -- a da venda nova, de outro vendedor; só placa vazaria o custo/margem do colega)
+    ['custos_detalhados',             'authenticated_all_access',               's', '(regexp_replace(upper(placa), ''[^A-Z0-9]'', '''', ''g'') || ''|'' || to_char(data_venda at time zone ''America/Sao_Paulo'', ''YYYY-MM-DD'')) = any ((select public.auth_custos_visiveis())::text[])'],
     ['vendedores',                    'authenticated_all_access',               's', 'codigo = (select public.auth_vendedor_codigo())'],
     -- livres para qualquer perfil ativo (metadados / referência)
     ['estoque_snapshots',             'authenticated_all_access',               's', '(select public.auth_papel()) is not null'],
@@ -1158,6 +1367,10 @@ declare
     ['estoque_estado',                'authenticated_select',                   'n', ''],
     ['estoque_evento',                'authenticated_select',                   'n', ''],
     ['estoque_diff_execucao',         'authenticated_select',                   'n', ''],
+    -- 066 (RENAVAM, só admin): a 066 já cria perfil_select admin-only e nenhuma escrita para
+    -- authenticated. Se a 066 vier antes, isto recria a mesma policy; se depois, a tabela não
+    -- existe aqui e é ignorada. O rollback da 059 NÃO mexe nela.
+    ['veiculo_renavam',               'perfil_select',                          'n', ''],
     -- legado da 001 (não existe no remoto; só num replay limpo)
     ['sugestoes_preco',               'authenticated_all_access',               's', '']
   ];
@@ -1444,6 +1657,104 @@ BEGIN
   );
 END;
 $function$;
+
+
+-- 3.3 admin_salvar_perfil: vendedor_codigo normalizado em MAIÚSCULAS (vendas.vendedor_codigo é
+-- todo maiúsculo no NBS; 'mateus.ribeiro' e 'MATEUS.RIBEIRO' viravam perfis diferentes e o
+-- minúsculo não via venda nenhuma). Mesma assinatura e corpo da 058, só a linha do v_codigo.
+-- create or replace preserva o ACL (authenticated + service_role).
+create or replace function public.admin_salvar_perfil(
+  p_email            text,
+  p_papel            text,
+  p_nome             text,
+  p_vendedor_codigo  text      default null,
+  p_cod_empresas     integer[] default '{}'
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_user_id     uuid;
+  v_codigo      text := nullif(upper(btrim(coalesce(p_vendedor_codigo, ''))), '');  -- 059: NBS é maiúsculo
+  v_lojas       integer[] := coalesce(p_cod_empresas, '{}'::integer[]);
+  v_atual       public.perfis%rowtype;
+  v_vendas      integer := 0;
+  v_outros_adm  integer;
+  v_linha       public.perfis%rowtype;
+begin
+  perform public.auth_exigir_admin();
+
+  if p_email is null or btrim(p_email) = '' then
+    raise exception 'e-mail é obrigatório';
+  end if;
+  if p_papel is null or p_papel not in ('admin', 'vendedor') then
+    raise exception 'papel inválido (%): use ''admin'' ou ''vendedor''', p_papel;
+  end if;
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'nome é obrigatório';
+  end if;
+
+  select u.id into v_user_id
+    from auth.users u
+   where lower(u.email) = lower(btrim(p_email))
+     and u.deleted_at is null;
+  if v_user_id is null then
+    raise exception 'nenhuma conta com esse e-mail em auth.users (crie no Dashboard: Authentication → Users)';
+  end if;
+
+  if p_papel = 'vendedor' then
+    if v_codigo is null then
+      raise exception 'vendedor precisa de vendedor_codigo (login do NBS, igual a vendas.vendedor_codigo)';
+    end if;
+    if cardinality(v_lojas) < 1 then
+      raise exception 'vendedor precisa de pelo menos 1 loja em cod_empresas';
+    end if;
+    select count(*) into v_vendas from public.vendas where vendedor_codigo = v_codigo;
+    if v_vendas = 0 then
+      raise notice 'aviso: nenhuma venda com vendedor_codigo = % (confira a grafia; vendedor novo é ok)', v_codigo;
+    end if;
+  end if;
+
+  -- Não rebaixar o último admin ativo (D11: dois admins; o último nunca sai).
+  select * into v_atual from public.perfis where user_id = v_user_id;
+  if found and v_atual.papel = 'admin' and v_atual.ativo and p_papel <> 'admin' then
+    select count(*) into v_outros_adm
+      from public.perfis where papel = 'admin' and ativo and user_id <> v_user_id;
+    if v_outros_adm = 0 then
+      raise exception 'não é possível rebaixar o último admin ativo';
+    end if;
+  end if;
+
+  insert into public.perfis as p
+         (user_id, papel, nome, vendedor_codigo, cod_empresas, ativo, criado_por, atualizado_por)
+  values (v_user_id, p_papel, btrim(p_nome), v_codigo, v_lojas, true, auth.uid(), auth.uid())
+  on conflict (user_id) do update
+     set papel           = excluded.papel,
+         nome            = excluded.nome,
+         vendedor_codigo = excluded.vendedor_codigo,
+         cod_empresas    = excluded.cod_empresas,
+         atualizado_por  = auth.uid()
+         -- `ativo` NÃO muda aqui: reativar é admin_definir_ativo (explícito)
+  returning * into v_linha;
+
+  return jsonb_build_object(
+    'user_id',          v_linha.user_id,
+    'papel',            v_linha.papel,
+    'nome',             v_linha.nome,
+    'vendedor_codigo',  v_linha.vendedor_codigo,
+    'cod_empresas',     v_linha.cod_empresas,
+    'ativo',            v_linha.ativo,
+    'vendas_do_codigo', v_vendas
+  );
+end;
+$$;
+
+-- perfis já gravados com código fora do padrão (hoje: nenhum vendedor cadastrado)
+update public.perfis
+   set vendedor_codigo = upper(btrim(vendedor_codigo))
+ where vendedor_codigo is not null
+   and vendedor_codigo is distinct from upper(btrim(vendedor_codigo));
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -1685,7 +1996,8 @@ begin
      and p.proname not like 'convite\_%'
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and p.proname not in ('auth_papel', 'auth_is_admin', 'auth_lojas', 'auth_vendedor_codigo',
-                           'auth_chassis_visiveis', 'auth_placas_visiveis', 'estoque_snapshot_atual_id',
+                           'auth_chassis_visiveis', 'auth_placas_visiveis', 'auth_custos_visiveis',
+                           'estoque_snapshot_atual_id',
                            'auth_exigir_admin', 'admin_salvar_perfil', 'admin_definir_ativo',
                            'fila_disparo_whatsapp', 'marcar_lead_contatado',
                            'estoque_registrar_diff', 'relatorio_purgar_lixeira');
@@ -1720,6 +2032,24 @@ begin
      and has_function_privilege('authenticated', p.oid, 'EXECUTE');
   perform ensaio_059.ok('S10 manutenção (poda de snapshots, cache de origem) fora do alcance de authenticated',
     v_lista is null, coalesce(v_lista, 'nenhuma executável'));
+end
+$$;
+
+
+-- T17: admin_salvar_perfil normaliza vendedor_codigo (maiúsculas + trim), como no NBS
+do $$
+declare
+  v_cod text := ensaio_059.v('vend_codigo');
+  r     jsonb;
+begin
+  perform set_config('request.jwt.claims', '', true);
+  r := public.admin_salvar_perfil('ensaio-059-vendedor@exemplo.invalid', 'vendedor',
+                                  'Vendedor de teste (ensaio)', '  ' || lower(v_cod) || ' ', array[71]);
+  perform ensaio_059.ok('T17 admin_salvar_perfil grava vendedor_codigo em maiúsculas',
+    (select vendedor_codigo from public.perfis where user_id = ensaio_059.v('vend_id')::uuid) = upper(v_cod)
+    and r ->> 'vendedor_codigo' = upper(v_cod) and (r ->> 'vendas_do_codigo')::int > 0,
+    format('entrada %L → gravado %s; vendas do código %s', '  ' || lower(v_cod) || ' ',
+           r ->> 'vendedor_codigo', r ->> 'vendas_do_codigo'));
 end
 $$;
 
@@ -1987,6 +2317,15 @@ begin
   perform ensaio_059.ok('T3d custos_detalhados = só das vendas dele',
     v_n = ensaio_059.b('esp_cd'), format('%s / esperado %s', v_n, ensaio_059.b('esp_cd')));
 
+  -- T3e: revenda da mesma placa por outro vendedor não vaza custo/margem (Quinn, 18/12)
+  perform ensaio_059.ok('T3e revenda: custo da 2ª venda (outro vendedor) invisível; o da venda dele visível',
+    not exists (select 1 from public.custos_detalhados where placa = 'ENS9R59')
+    and (select count(*) from public.custos_detalhados where placa = 'ENS9R58') = 1
+    and not exists (select 1 from public.vendas where chassi = 'ENSAIO059REVENDA2'),
+    format('ENS9R59 visível=%s (esperado 0), ENS9R58 visível=%s (esperado 1)',
+      (select count(*) from public.custos_detalhados where placa = 'ENS9R59'),
+      (select count(*) from public.custos_detalhados where placa = 'ENS9R58')));
+
   -- T4 (D4): só admin → 0 linhas
   foreach t in array array['kpi_snapshots', 'leads', 'lead_interesses', 'repasses', 'repasse_documentos',
     'repasse_fotos', 'repasse_gastos', 'repasse_interessados', 'repasse_precificacao_sugerida',
@@ -2046,6 +2385,20 @@ begin
       and public.auth_lojas() = array[71] and public.auth_vendedor_codigo() = v_cod,
     format('papel=%s admin=%s lojas=%s codigo=%s', public.auth_papel(), public.auth_is_admin(),
            public.auth_lojas(), public.auth_vendedor_codigo()));
+end
+$$;
+
+-- T4i (066): vendedor lê 0 em veiculo_renavam (RENAVAM é só admin). Só se a 066 existir.
+do $$
+declare
+  v_n bigint;
+begin
+  if to_regclass('public.veiculo_renavam') is null then
+    perform ensaio_059.reg('T4i veiculo_renavam', 'INFO', '066 ainda não aplicada: tabela não existe, teste pulado');
+    return;
+  end if;
+  execute 'select count(*) from public.veiculo_renavam' into v_n;
+  perform ensaio_059.ok('T4i vendedor lê 0 em veiculo_renavam (066, só admin)', v_n = 0, format('%s linha(s)', v_n));
 end
 $$;
 
@@ -2570,6 +2923,7 @@ select set_config('request.jwt.claims', '', true);
 --     authenticated_select (veiculos_origem_cache), as três SELECT TO authenticated
 --   • view veiculos_atual volta ao subselect da 052 (último snapshot com linhas)
 --   • fila_disparo_whatsapp e marcar_lead_contatado voltam ao corpo original (sem guarda)
+--   • admin_salvar_perfil volta ao corpo da 058; auth_custos_visiveis() (helper da 059) sai
 --   • os 3 importadores voltam a ter EXECUTE para PUBLIC e anon — SÓ se a 063 NÃO estiver
 --     aplicada (anon ainda com grant em alguma tabela de public fora de convite_*). Com a 063
 --     no ar (produção desde 16/12/2026) o estado "antes da 059" já era sem anon: só avisa.
@@ -2577,7 +2931,8 @@ select set_config('request.jwt.claims', '', true);
 --     e devolver seria reabrir um buraco. Mesma lógica da 063 com o anon.
 -- NÃO desfaz a 058 (perfis/helpers continuam; são inócuos). Para isso, depois deste
 -- arquivo, rode supabase/rollback/058_rollback.sql.
--- Não toca cerebro_leitor_select nem convite_*.
+-- Não toca cerebro_leitor_select nem convite_*. Não toca veiculo_renavam (066): a policy
+-- perfil_select dela é da 066 e continua; ela NÃO entra no modo "qualquer logado".
 --
 -- IDEMPOTENTE: pode rodar 2x. APLICAÇÃO: SQL Editor, o arquivo inteiro (uma transação).
 
@@ -2894,6 +3249,99 @@ END;
 $function$;
 
 
+-- 3b. admin_salvar_perfil volta ao corpo da 058 (sem o upper() do vendedor_codigo). Os
+-- códigos já gravados em maiúsculas ficam como estão (é o formato certo do NBS).
+create or replace function public.admin_salvar_perfil(
+  p_email            text,
+  p_papel            text,
+  p_nome             text,
+  p_vendedor_codigo  text      default null,
+  p_cod_empresas     integer[] default '{}'
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_user_id     uuid;
+  v_codigo      text := nullif(btrim(coalesce(p_vendedor_codigo, '')), '');
+  v_lojas       integer[] := coalesce(p_cod_empresas, '{}'::integer[]);
+  v_atual       public.perfis%rowtype;
+  v_vendas      integer := 0;
+  v_outros_adm  integer;
+  v_linha       public.perfis%rowtype;
+begin
+  perform public.auth_exigir_admin();
+
+  if p_email is null or btrim(p_email) = '' then
+    raise exception 'e-mail é obrigatório';
+  end if;
+  if p_papel is null or p_papel not in ('admin', 'vendedor') then
+    raise exception 'papel inválido (%): use ''admin'' ou ''vendedor''', p_papel;
+  end if;
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'nome é obrigatório';
+  end if;
+
+  select u.id into v_user_id
+    from auth.users u
+   where lower(u.email) = lower(btrim(p_email))
+     and u.deleted_at is null;
+  if v_user_id is null then
+    raise exception 'nenhuma conta com esse e-mail em auth.users (crie no Dashboard: Authentication → Users)';
+  end if;
+
+  if p_papel = 'vendedor' then
+    if v_codigo is null then
+      raise exception 'vendedor precisa de vendedor_codigo (login do NBS, igual a vendas.vendedor_codigo)';
+    end if;
+    if cardinality(v_lojas) < 1 then
+      raise exception 'vendedor precisa de pelo menos 1 loja em cod_empresas';
+    end if;
+    select count(*) into v_vendas from public.vendas where vendedor_codigo = v_codigo;
+    if v_vendas = 0 then
+      raise notice 'aviso: nenhuma venda com vendedor_codigo = % (confira a grafia; vendedor novo é ok)', v_codigo;
+    end if;
+  end if;
+
+  -- Não rebaixar o último admin ativo (D11: dois admins; o último nunca sai).
+  select * into v_atual from public.perfis where user_id = v_user_id;
+  if found and v_atual.papel = 'admin' and v_atual.ativo and p_papel <> 'admin' then
+    select count(*) into v_outros_adm
+      from public.perfis where papel = 'admin' and ativo and user_id <> v_user_id;
+    if v_outros_adm = 0 then
+      raise exception 'não é possível rebaixar o último admin ativo';
+    end if;
+  end if;
+
+  insert into public.perfis as p
+         (user_id, papel, nome, vendedor_codigo, cod_empresas, ativo, criado_por, atualizado_por)
+  values (v_user_id, p_papel, btrim(p_nome), v_codigo, v_lojas, true, auth.uid(), auth.uid())
+  on conflict (user_id) do update
+     set papel           = excluded.papel,
+         nome            = excluded.nome,
+         vendedor_codigo = excluded.vendedor_codigo,
+         cod_empresas    = excluded.cod_empresas,
+         atualizado_por  = auth.uid()
+         -- `ativo` NÃO muda aqui: reativar é admin_definir_ativo (explícito)
+  returning * into v_linha;
+
+  return jsonb_build_object(
+    'user_id',          v_linha.user_id,
+    'papel',            v_linha.papel,
+    'nome',             v_linha.nome,
+    'vendedor_codigo',  v_linha.vendedor_codigo,
+    'cod_empresas',     v_linha.cod_empresas,
+    'ativo',            v_linha.ativo,
+    'vendas_do_codigo', v_vendas
+  );
+end;
+$$;
+
+-- 3c. helper da 059 sai (as policies que o usavam já foram trocadas na seção 1)
+drop function if exists public.auth_custos_visiveis();
+
+
 -- 4. IMPORTADORES: EXECUTE de volta para PUBLIC e anon SÓ sem a 063 ─────────────
 -- Condicional à 063 (espelha supabase/rollback/063_rollback.sql §3, que faz o inverso):
 -- a 063 tira o anon de toda tabela de public fora de convite_*. Se o anon ainda tem grant
@@ -2938,7 +3386,8 @@ declare
   v_all   integer;
 begin
   select count(*) into v_novas from pg_policies
-   where schemaname = 'public' and policyname like 'perfil\_%' and tablename <> 'perfis';
+   where schemaname = 'public' and policyname like 'perfil\_%'
+     and tablename not in ('perfis', 'veiculo_renavam');  -- da 058 e da 066: não são da 059
   select count(*) into v_all from pg_policies
    where schemaname = 'public' and policyname = 'authenticated_all_access';
   if v_novas > 0 then
@@ -2972,6 +3421,7 @@ $$;
 --     authenticated_select (veiculos_origem_cache), as três SELECT TO authenticated
 --   • view veiculos_atual volta ao subselect da 052 (último snapshot com linhas)
 --   • fila_disparo_whatsapp e marcar_lead_contatado voltam ao corpo original (sem guarda)
+--   • admin_salvar_perfil volta ao corpo da 058; auth_custos_visiveis() (helper da 059) sai
 --   • os 3 importadores voltam a ter EXECUTE para PUBLIC e anon — SÓ se a 063 NÃO estiver
 --     aplicada (anon ainda com grant em alguma tabela de public fora de convite_*). Com a 063
 --     no ar (produção desde 16/12/2026) o estado "antes da 059" já era sem anon: só avisa.
@@ -2979,7 +3429,8 @@ $$;
 --     e devolver seria reabrir um buraco. Mesma lógica da 063 com o anon.
 -- NÃO desfaz a 058 (perfis/helpers continuam; são inócuos). Para isso, depois deste
 -- arquivo, rode supabase/rollback/058_rollback.sql.
--- Não toca cerebro_leitor_select nem convite_*.
+-- Não toca cerebro_leitor_select nem convite_*. Não toca veiculo_renavam (066): a policy
+-- perfil_select dela é da 066 e continua; ela NÃO entra no modo "qualquer logado".
 --
 -- IDEMPOTENTE: pode rodar 2x. APLICAÇÃO: SQL Editor, o arquivo inteiro (uma transação).
 
@@ -3296,6 +3747,99 @@ END;
 $function$;
 
 
+-- 3b. admin_salvar_perfil volta ao corpo da 058 (sem o upper() do vendedor_codigo). Os
+-- códigos já gravados em maiúsculas ficam como estão (é o formato certo do NBS).
+create or replace function public.admin_salvar_perfil(
+  p_email            text,
+  p_papel            text,
+  p_nome             text,
+  p_vendedor_codigo  text      default null,
+  p_cod_empresas     integer[] default '{}'
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_user_id     uuid;
+  v_codigo      text := nullif(btrim(coalesce(p_vendedor_codigo, '')), '');
+  v_lojas       integer[] := coalesce(p_cod_empresas, '{}'::integer[]);
+  v_atual       public.perfis%rowtype;
+  v_vendas      integer := 0;
+  v_outros_adm  integer;
+  v_linha       public.perfis%rowtype;
+begin
+  perform public.auth_exigir_admin();
+
+  if p_email is null or btrim(p_email) = '' then
+    raise exception 'e-mail é obrigatório';
+  end if;
+  if p_papel is null or p_papel not in ('admin', 'vendedor') then
+    raise exception 'papel inválido (%): use ''admin'' ou ''vendedor''', p_papel;
+  end if;
+  if p_nome is null or btrim(p_nome) = '' then
+    raise exception 'nome é obrigatório';
+  end if;
+
+  select u.id into v_user_id
+    from auth.users u
+   where lower(u.email) = lower(btrim(p_email))
+     and u.deleted_at is null;
+  if v_user_id is null then
+    raise exception 'nenhuma conta com esse e-mail em auth.users (crie no Dashboard: Authentication → Users)';
+  end if;
+
+  if p_papel = 'vendedor' then
+    if v_codigo is null then
+      raise exception 'vendedor precisa de vendedor_codigo (login do NBS, igual a vendas.vendedor_codigo)';
+    end if;
+    if cardinality(v_lojas) < 1 then
+      raise exception 'vendedor precisa de pelo menos 1 loja em cod_empresas';
+    end if;
+    select count(*) into v_vendas from public.vendas where vendedor_codigo = v_codigo;
+    if v_vendas = 0 then
+      raise notice 'aviso: nenhuma venda com vendedor_codigo = % (confira a grafia; vendedor novo é ok)', v_codigo;
+    end if;
+  end if;
+
+  -- Não rebaixar o último admin ativo (D11: dois admins; o último nunca sai).
+  select * into v_atual from public.perfis where user_id = v_user_id;
+  if found and v_atual.papel = 'admin' and v_atual.ativo and p_papel <> 'admin' then
+    select count(*) into v_outros_adm
+      from public.perfis where papel = 'admin' and ativo and user_id <> v_user_id;
+    if v_outros_adm = 0 then
+      raise exception 'não é possível rebaixar o último admin ativo';
+    end if;
+  end if;
+
+  insert into public.perfis as p
+         (user_id, papel, nome, vendedor_codigo, cod_empresas, ativo, criado_por, atualizado_por)
+  values (v_user_id, p_papel, btrim(p_nome), v_codigo, v_lojas, true, auth.uid(), auth.uid())
+  on conflict (user_id) do update
+     set papel           = excluded.papel,
+         nome            = excluded.nome,
+         vendedor_codigo = excluded.vendedor_codigo,
+         cod_empresas    = excluded.cod_empresas,
+         atualizado_por  = auth.uid()
+         -- `ativo` NÃO muda aqui: reativar é admin_definir_ativo (explícito)
+  returning * into v_linha;
+
+  return jsonb_build_object(
+    'user_id',          v_linha.user_id,
+    'papel',            v_linha.papel,
+    'nome',             v_linha.nome,
+    'vendedor_codigo',  v_linha.vendedor_codigo,
+    'cod_empresas',     v_linha.cod_empresas,
+    'ativo',            v_linha.ativo,
+    'vendas_do_codigo', v_vendas
+  );
+end;
+$$;
+
+-- 3c. helper da 059 sai (as policies que o usavam já foram trocadas na seção 1)
+drop function if exists public.auth_custos_visiveis();
+
+
 -- 4. IMPORTADORES: EXECUTE de volta para PUBLIC e anon SÓ sem a 063 ─────────────
 -- Condicional à 063 (espelha supabase/rollback/063_rollback.sql §3, que faz o inverso):
 -- a 063 tira o anon de toda tabela de public fora de convite_*. Se o anon ainda tem grant
@@ -3340,7 +3884,8 @@ declare
   v_all   integer;
 begin
   select count(*) into v_novas from pg_policies
-   where schemaname = 'public' and policyname like 'perfil\_%' and tablename <> 'perfis';
+   where schemaname = 'public' and policyname like 'perfil\_%'
+     and tablename not in ('perfis', 'veiculo_renavam');  -- da 058 e da 066: não são da 059
   select count(*) into v_all from pg_policies
    where schemaname = 'public' and policyname = 'authenticated_all_access';
   if v_novas > 0 then
@@ -3375,6 +3920,13 @@ begin
       (select count(*) from pg_policies where schemaname = 'public' and policyname = 'authenticated_all_access'),
       ensaio_059.v('n_aaa'),
       (select count(*) from pg_policies where schemaname = 'public' and policyname like 'perfil\_%' and tablename <> 'perfis')));
+  if to_regclass('public.veiculo_renavam') is not null then
+    perform ensaio_059.ok('R1b veiculo_renavam (066) segue só admin depois do rollback',
+      not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'veiculo_renavam'
+                    and policyname <> 'perfil_select')
+      and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'veiculo_renavam'
+                    and policyname = 'perfil_select' and qual like '%auth_is_admin()%'), '');
+  end if;
   perform ensaio_059.ok('R2 funções de public idênticas (corpo, ACL, search_path)',
     ensaio_059.fp_funcoes() = ensaio_059.v('fn_fp'), 'fila_disparo_whatsapp e marcar_lead_contatado sem a guarda; importadores com o ACL de antes');
   perform ensaio_059.ok('R3 veiculos_atual: colunas, opções, grants e definição de antes',
