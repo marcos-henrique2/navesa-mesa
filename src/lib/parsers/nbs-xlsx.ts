@@ -191,6 +191,7 @@ export async function parseNbsXlsx(
       custo_forplan: 0,
       custo_comissoes: 0,
       custo_despesas_gerais: 0,
+      consignado: false,
     });
 
     const empresa = parseEmpresaCell(row[COL.empresa_nome]);

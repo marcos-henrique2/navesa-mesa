@@ -11,6 +11,7 @@ import type { LojaInfo } from "@/lib/store/inventory";
 import type { FlagsVeiculo } from "@/lib/data/flags-veiculo";
 import { cn, formatBRL, formatInt, formatDecimal } from "@/lib/utils";
 import { calcularDesvioFipe, isFipeConfirmado, type BatchFipeItem } from "@/lib/fipe/batch";
+import { SeloConsignado } from "@/components/ui/SeloConsignado";
 
 /**
  * Card vertical do veículo pra uso em viewport mobile (<md).
@@ -121,6 +122,7 @@ export function VeiculoCardMobile({
               <AlertTriangle className="h-2.5 w-2.5" /> Preparação
             </span>
           )}
+          {veiculo.consignado && <SeloConsignado />}
           {cautelar && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-body)]" title={CAUTELAR_LABEL[cautelar]}>
               {CAUTELAR_ICONE[cautelar]} {CAUTELAR_LABEL[cautelar]}

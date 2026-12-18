@@ -48,6 +48,7 @@ export function descreverFiltros(e: DescricaoFiltrosEntrada): FiltrosRodada {
   push("Flag", f.flag ?? null);
   push("Em repasse", f.repasse ?? null);
   push("Reservado", f.reservado ?? null);
+  push("Consignado", f.consignado === "sim" ? "Só consignados" : f.consignado === "nao" ? "Sem consignados" : null);
   push("Dias parado", faixa(f.diasMin, f.diasMax));
   push("Ano", faixa(f.anoMin, f.anoMax));
   push("KM", faixa(f.kmMin, f.kmMax, (n) => n.toLocaleString("pt-BR")));

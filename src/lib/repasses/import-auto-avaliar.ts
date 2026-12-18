@@ -16,6 +16,7 @@
 
 import { calcularCustoReal } from "@/lib/repasses/margem-repasse";
 import type { Aviso, RegistroAA } from "@/lib/repasses/parse-auto-avaliar";
+import { ehVendaDePassagemAnterior } from "@/lib/vendas/passagem-anterior";
 
 // ─── Tipos do preview ────────────────────────────────────────────────────────
 
@@ -83,6 +84,11 @@ export type PreviewInputs = {
   subidoUniverso: ReadonlyArray<SubidoRef>;
   /** placa_norm → venda (pra reconciliar quem sumiu da lista). */
   vendaPorPlaca: ReadonlyMap<string, VendaRef>;
+  /**
+   * placa_norm → `data_entrada` do carro no estoque atual (veiculos_atual). Venda anterior a essa
+   * entrada é de uma passagem antiga (reentrada) e NÃO marca o repasse como vendido.
+   */
+  entradaEstoquePorPlaca?: ReadonlyMap<string, string | null>;
 };
 
 // ─── Builder puro do preview ──────────────────────────────────────────────────
@@ -97,7 +103,7 @@ export type PreviewInputs = {
  *
  * Reconciliação: todo repasse do universo subido cuja placa SUMIU da lista atual
  * vira reconciliação — 'vendido' se cruza com `vendas` (com data/valor reais),
- * senão 'marcado'.
+ * senão 'marcado'. Venda anterior à entrada atual no estoque não conta (passagem antiga).
  */
 export function montarPreviewPuro(inp: PreviewInputs): ImportPreview {
   const itens: PreviewItem[] = [];
@@ -125,7 +131,11 @@ export function montarPreviewPuro(inp: PreviewInputs): ImportPreview {
   const reconciliacao: ReconItem[] = [];
   for (const s of inp.subidoUniverso) {
     if (placasImportadas.has(s.placa_norm)) continue; // ainda na lista → é 'atualizar', não reconcilia
-    const venda = inp.vendaPorPlaca.get(s.placa_norm);
+    const vendaGravada = inp.vendaPorPlaca.get(s.placa_norm);
+    const venda =
+      vendaGravada && ehVendaDePassagemAnterior(vendaGravada.data_vendido, inp.entradaEstoquePorPlaca?.get(s.placa_norm))
+        ? undefined
+        : vendaGravada;
     if (venda) {
       reconciliacao.push({
         repasse_id: s.id,

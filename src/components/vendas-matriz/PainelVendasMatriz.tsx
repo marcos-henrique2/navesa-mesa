@@ -709,7 +709,13 @@ function ConteudoResumo({
         </>
       )}
       <BlocoOrigem origem={atual.origem} total={atual.total} onFiltrar={onFiltrar} />
-      <BlocoCompradores pf={atual.pf} pj={atual.pj} pfAnterior={anterior.pf} pjAnterior={anterior.pj} totalMes={atual.total.qtd} ctx={ctx} onFiltrar={onFiltrar} />
+      <BlocoCompradores
+        atual={atual.compradoresPainel}
+        anterior={anterior.compradoresPainel}
+        totalMes={atual.total.qtd}
+        ctx={ctx}
+        onFiltrar={onFiltrar}
+      />
       <BlocoReconciliacao resumo={atual} onFiltrar={onFiltrar} />
     </>
   );

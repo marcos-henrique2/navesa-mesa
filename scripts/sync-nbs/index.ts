@@ -28,8 +28,8 @@ import { selectAll } from "@/lib/data/supabase";
 import { purgarLixeiraUmaVezPorDia, registrarDiffEstoque } from "./relatorios-diff";
 import { executarCustosVendidos, lerOpcoesCustos } from "./executar-custos-vendidos";
 import { abrirConexaoOracle, modoThinAtivo } from "./conexao-oracle";
-import { syncVeiculos } from "./sync-veiculos";
-import { syncVendas } from "./sync-vendas";
+import { MAX_CONSIGNADOS_PLAUSIVEL, avisoConsignadosSumiram, syncVeiculos } from "./sync-veiculos";
+import { confirmarVendasNoNbs, syncVendas } from "./sync-vendas";
 import { gravarVeiculosNode, gravarVendasNode, removerVendasFantasma } from "./gravar";
 import {
   processarMarkupOficialEstoque,
@@ -202,6 +202,23 @@ async function executarBlocoMarkupPiloto(
   }
 }
 
+/**
+ * Consignados que o `estoque_estado` (065) ainda tem no estoque. `null` se não deu pra contar
+ * (ex.: 065 ainda não aplicada) — só alimenta um aviso, nunca derruba o sync.
+ */
+async function contarConsignadosNoEstado(sb: ReturnType<typeof criarClienteSupabaseServiceRole>): Promise<number | null> {
+  const { count, error } = await sb
+    .from("estoque_estado")
+    .select("chassi", { count: "exact", head: true })
+    .eq("consignado", true)
+    .eq("no_estoque", true);
+  if (error) {
+    console.warn(`  (aviso) não consegui contar consignados no estoque_estado: ${error.message}`);
+    return null;
+  }
+  return count ?? 0;
+}
+
 async function main() {
   const opcoesCustos = lerOpcoesCustos(process.argv.slice(2));
   console.log("=== Sync NBS (Oracle) -> Supabase ===\n");
@@ -243,13 +260,23 @@ async function main() {
     try {
       const resultadoVeiculos = await syncVeiculos(conn);
 
-      console.log(`Contagem filtro "em estoque" (DATA_VENDA NULL/sentinela): ${resultadoVeiculos.contagemFiltroEstoque}`);
-      console.log(`Filtro plausível (esperado ~900-1.300): ${resultadoVeiculos.filtroPlausivel ? "SIM" : "NÃO"}`);
+      console.log(
+        `Contagem filtro "em estoque" (DATA_VENDA NULL/sentinela): ${resultadoVeiculos.contagemFiltroEstoque} ` +
+          `(${resultadoVeiculos.contagemProprios} próprios + ${resultadoVeiculos.contagemConsignados} consignados)`,
+      );
+      console.log(
+        `Filtro plausível (esperado ~900-1.300 próprios e até ${MAX_CONSIGNADOS_PLAUSIVEL} consignados): ${resultadoVeiculos.filtroPlausivel ? "SIM" : "NÃO"}`,
+      );
       console.log(`Veículos mapeados: ${resultadoVeiculos.veiculos.length}`);
       console.log(`Tempo da query de valoriza/bônus (NBS.VEICULOS_CUSTOS_ESPECIFICOS, sem JOIN): ${resultadoVeiculos.tempoMsMapaValoriza}ms`);
       console.log(`Tempo das 6 queries sequenciais de custos detalhados: ${resultadoVeiculos.tempoMsCustosDetalhados}ms`);
       console.log(`Tabelas candidatas a lookup de cor/combustível: ${resultadoVeiculos.lookupsEncontrados.tabelasCombustivelOuCor.join(", ") || "(nenhuma encontrada)"}`);
       console.log(`NBS.PRODUTOS_MODELOS existe: ${resultadoVeiculos.lookupsEncontrados.produtosModelosExiste ? "SIM" : "NÃO"}`);
+
+      if (resultadoVeiculos.filtroPlausivel && resultadoVeiculos.contagemConsignados === 0 && supabaseDisponivel()) {
+        const aviso = avisoConsignadosSumiram(0, await contarConsignadosNoEstado(criarClienteSupabaseServiceRole()));
+        if (aviso) resultadoVeiculos.warnings.push(aviso);
+      }
 
       if (resultadoVeiculos.warnings.length > 0) {
         console.log(`\n${resultadoVeiculos.warnings.length} warning(s):`);
@@ -342,15 +369,29 @@ async function main() {
       // o sync normal só faz UPSERT em `vendas` (nunca DELETE), então quando
       // uma venda é desfeita no NBS (devolução, financiamento caiu, troca
       // reentra como usado etc) e o chassi volta pro estoque, o registro
-      // antigo em `vendas` fica órfão pra sempre se ninguém remover. Ver
-      // removerVendasFantasma() em gravar.ts.
+      // antigo em `vendas` fica órfão pra sempre se ninguém remover. Desde
+      // os consignados (065), venda de passagem ANTERIOR (dia < entrada atual)
+      // que o NBS reconfirma (linha antiga com DATA_VENDA) é histórico e fica.
+      // Ver removerVendasFantasma() em gravar.ts.
+      let avisoLimpezaFantasma: string | null = null;
       if (supabaseDisponivel() && chassisEmEstoqueAtual.length > 0) {
         const sbEscrita = criarClienteSupabaseServiceRole();
-        const remocao = await removerVendasFantasma(sbEscrita, chassisEmEstoqueAtual);
-        console.log(
-          `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
-            `por estarem em estoque hoje (de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
+        const remocao = await removerVendasFantasma(sbEscrita, veiculosEmEstoqueAtual, (chassis) =>
+          confirmarVendasNoNbs(conn, chassis),
         );
+        if (remocao.falhaNbs) {
+          avisoLimpezaFantasma =
+            `Limpeza de vendas fantasma pulada: falhou a reconfirmação no NBS (${remocao.falhaNbs}). ` +
+            `Nada foi apagado de vendas; a próxima rodada tenta de novo.`;
+          console.warn(`\n(aviso) ${avisoLimpezaFantasma}`);
+        } else {
+          console.log(
+            `\nLimpeza de vendas fantasma: ${remocao.removidos} chassi(s) removido(s) de \`vendas\` ` +
+              `por estarem em estoque hoje ` +
+              `(${remocao.preservadas} venda(s) de passagem anterior reconfirmada(s) no NBS e preservada(s); ` +
+              `de ${chassisEmEstoqueAtual.length} chassi(s) em estoque verificados).`,
+          );
+        }
       }
 
       const fimVendas = new Date();
@@ -360,7 +401,11 @@ async function main() {
         status: "sucesso",
         linhas_lidas: resultadoVendas.contagemJanela,
         linhas_gravadas: linhasGravadasVendas,
-        erro_mensagem: resultadoVendas.filtroPlausivel ? null : "Filtro fora da faixa plausível — ver warnings.",
+        // status segue 'sucesso' (o upsert foi feito); o aviso da limpeza pulada fica registrado aqui.
+        erro_mensagem:
+          [resultadoVendas.filtroPlausivel ? null : "Filtro fora da faixa plausível — ver warnings.", avisoLimpezaFantasma]
+            .filter((m): m is string => m !== null)
+            .join(" ") || null,
       });
     } catch (err) {
       const fimVendas = new Date();

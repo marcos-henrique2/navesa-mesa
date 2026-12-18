@@ -1,5 +1,10 @@
 import { Info } from "lucide-react";
-import type { MetricasRecorte, ResumoPeriodo } from "@/lib/export/vendas-matriz/resumir-painel";
+import {
+  filtroCardComprador,
+  semConsignadas,
+  type MetricasRecorte,
+  type ResumoPeriodo,
+} from "@/lib/export/vendas-matriz/resumir-painel";
 import { formatBRL, formatBRLCents, formatInt, cn } from "@/lib/utils";
 import { InfoTooltip } from "./BlocoKpis";
 import { fmtMargemPct, fmtPct, notaConsignadas } from "./formato";
@@ -59,19 +64,31 @@ function CardCompacto({
 
 /**
  * Bloco 4 — Auto Avaliar + Não informado + nota de reconciliação (sempre visível):
- * Total = PF + PJ + Auto Avaliar + Não informado, em quantidade e em margem.
+ * Total = PF + PJ + Consignado + Auto Avaliar + Não informado em quantidade (como os cards);
+ * em margem, PF + PJ + Auto Avaliar + Não informado (consignada fora da margem).
  */
 export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriodo; onFiltrar?: AoFiltrarVendas }) {
   const total = resumo.total.qtd;
-  const aa = resumo.autoAvaliar;
-  const ni = resumo.naoInformado;
+  // Margem (reconciliação) com os recortes originais; quantidade e cards compactos sem as
+  // consignadas, que já contam no card Consignado.
+  const aa = semConsignadas(resumo.autoAvaliar);
+  const ni = semConsignadas(resumo.naoInformado);
   const grupos = [
     { m: resumo.pf.metricas, rotulo: "pessoa física" },
     { m: resumo.pj.metricas, rotulo: "pessoa jurídica" },
-    { m: aa, rotulo: "Auto Avaliar" },
-    { m: ni, rotulo: "não informado" },
+    { m: resumo.autoAvaliar, rotulo: "Auto Avaliar" },
+    { m: resumo.naoInformado, rotulo: "não informado" },
   ];
-  const parcelasQtd = grupos.filter((g) => g.m.qtd > 0);
+  // Quantidade: mesma divisão dos cards de comprador (PF/PJ sem consignadas + Consignado); Auto
+  // Avaliar e Não informado sem as consignadas deles, que já estão no Consignado.
+  const cp = resumo.compradoresPainel;
+  const parcelasQtd = [
+    { qtd: cp.pf.metricas.qtd, rotulo: "pessoa física" },
+    { qtd: cp.pj.metricas.qtd, rotulo: "pessoa jurídica" },
+    { qtd: cp.consignado.metricas.qtd, rotulo: "consignado" },
+    { qtd: aa.qtd, rotulo: "Auto Avaliar" },
+    { qtd: ni.qtd, rotulo: "não informado" },
+  ].filter((p) => p.qtd > 0);
   // Margem sem consignado; parcelas sem margem (null) ou zeradas somem.
   const parcelasMargem = grupos.filter((g) => g.m.margem != null && Math.round(g.m.margem * 100) !== 0);
 
@@ -82,10 +99,10 @@ export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriod
           {aa.qtd > 0 && (
             <CardCompacto
               titulo="Auto Avaliar (leilão)"
-              tooltip="Carros vendidos por leilão na plataforma Auto Avaliar, sem vendedor da loja. Contados como canal próprio, igual ao relatório Excel (aba Resumo). Margem sem consignados."
+              tooltip="Carros vendidos por leilão na plataforma Auto Avaliar, sem vendedor da loja. Contados como canal próprio, igual ao relatório Excel (aba Resumo). Sem as consignadas (ficam no card Consignado)."
               m={aa}
               total={total}
-              filtro={{ comprador: ["autoAvaliar"] }}
+              filtro={filtroCardComprador("autoAvaliar")}
               descricao="do Auto Avaliar"
               onFiltrar={onFiltrar}
             />
@@ -93,10 +110,10 @@ export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriod
           {ni.qtd > 0 && (
             <CardCompacto
               titulo="Não informado"
-              tooltip="Vendas cujo cliente não tem tipo (CPF ou CNPJ) preenchido nos dados importados do NBS. Aparecem aqui pra que o total (vendas e margem) feche. Margem sem consignados."
+              tooltip="Vendas cujo cliente não tem tipo (CPF ou CNPJ) preenchido nos dados importados do NBS. Aparecem aqui pra que o total (vendas e margem) feche. Sem as consignadas (ficam no card Consignado)."
               m={ni}
               total={total}
-              filtro={{ comprador: ["naoInformado"] }}
+              filtro={filtroCardComprador("naoInformado")}
               descricao="com cliente não informado"
               onFiltrar={onFiltrar}
             />
@@ -107,7 +124,7 @@ export function BlocoReconciliacao({ resumo, onFiltrar }: { resumo: ResumoPeriod
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <div className="space-y-0.5">
           <p>
-            Total do mês: {formatInt(total)} = {parcelasQtd.map((p) => `${formatInt(p.m.qtd)} ${p.rotulo}`).join(" + ")}
+            Total do mês: {formatInt(total)} = {parcelasQtd.map((p) => `${formatInt(p.qtd)} ${p.rotulo}`).join(" + ")}
           </p>
           {resumo.total.margem != null && parcelasMargem.length > 0 && (
             <p>

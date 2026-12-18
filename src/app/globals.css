@@ -79,6 +79,8 @@
   --pos: #1E7A4C;  --posbg: #E3F3EA;
   --neg: #B4372B;  --negbg: #FBEAE8;
   --warn: #9A5B00; --warnbar: #C98A1E; --warnbg: #FBF1DE;
+  /* Consignado (selo, faixa e filtro do Estoque — 065) */
+  --cons: #0B7A6E; --consbg: #E0F4F1; --consline: rgba(11, 122, 110, 0.35);
   --surf2: #F5F7FA;
   --line: #E1E6ED;
   --line2: #CDD4DE;
@@ -161,6 +163,7 @@
   --pos: #4CC38A;  --posbg: rgba(76, 195, 138, 0.13);
   --neg: #F2766A;  --negbg: rgba(242, 118, 106, 0.13);
   --warn: #E8A94A; --warnbar: #D39130; --warnbg: rgba(232, 169, 74, 0.14);
+  --cons: #5FD4C4; --consbg: rgba(95, 212, 196, 0.13); --consline: rgba(95, 212, 196, 0.35);
   --surf2: #162031;
   --line: #1E293A;
   --line2: #2C3A4F;
@@ -205,6 +208,9 @@
   --color-warn: var(--warn);
   --color-warnbar: var(--warnbar);
   --color-warnbg: var(--warnbg);
+  --color-cons: var(--cons);
+  --color-consbg: var(--consbg);
+  --color-consline: var(--consline);
   --color-surf2: var(--surf2);
   --color-line: var(--line);
   --color-line2: var(--line2);

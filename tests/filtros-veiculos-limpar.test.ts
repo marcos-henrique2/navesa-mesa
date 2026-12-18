@@ -37,6 +37,7 @@ function criarSpySetters(): { setters: SettersFiltrosVeiculos; chamadas: Chamada
     setFiltroFlag: make("filtroFlag"),
     setFiltroRepasse: make("filtroRepasse"),
     setFiltroReservado: make("filtroReservado"),
+    setFiltroConsignado: make("filtroConsignado"),
     setAnoMin: make("anoMin"),
     setAnoMax: make("anoMax"),
     setKmMin: make("kmMin"),
@@ -88,6 +89,7 @@ describe("aplicarLimparFiltros", () => {
       "filtroFlag",
       "filtroRepasse",
       "filtroReservado",
+      "filtroConsignado",
     ];
     for (const chave of dropdowns) {
       const c = chamadas.find((c) => c.chave === chave);

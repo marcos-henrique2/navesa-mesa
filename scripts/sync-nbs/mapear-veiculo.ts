@@ -112,6 +112,9 @@ const CANDIDATOS: Record<keyof VeiculoParsed, string[]> = {
   // escreve valor nela: fica de fora de `mapearVeiculo()` de propósito e o
   // Postgres grava/mantém NULL.
   custo_adm: [],
+  // CONSIGNATO ('S'/'N') é lido direto da row em mapearVeiculo() — sempre vem no `v.*` e o
+  // FILTRO_ESTOQUE já garante 'S' só com NOVO_USADO='C' (ver sync-veiculos.ts, 065).
+  consignado: [],
 };
 
 /**
@@ -368,6 +371,7 @@ export function mapearVeiculo(row: Record<string, unknown>, lookups: LookupsVeic
     custo_forplan: asNum(get("custo_forplan")) ?? 0,
     custo_comissoes: buscaCategoria("custo_comissoes"),
     custo_despesas_gerais: buscaCategoria("custo_despesas_gerais"),
+    consignado: asStr(row["CONSIGNATO"]) === "S",
   };
 
   return { veiculo, camposSemFonte };

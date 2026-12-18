@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Gaveta } from "@/components/ui/Gaveta";
 import { Placa } from "@/components/ui/Placa";
-import { StatusChip } from "@/components/ui/StatusChip";
+import { SeloConsignado } from "@/components/ui/SeloConsignado";
 import { Painel } from "@/components/ui/Painel";
 import { Tabela, Td, Th } from "@/components/ui/Tabela";
 import { SkeletonBar } from "@/components/ui/Skeleton";
@@ -29,7 +29,7 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
 import type { EstadoAno } from "./AbaVendedores";
 import { fmtFrac, type AoFiltrarVendas } from "./comum";
 import { mesCurto, nomeMesAnoCapitalizado } from "./formato";
-import { LinhaVendaExpandida, dataCurta } from "./TabelaVendasMatriz";
+import { LinhaVendaExpandida, TITULO_SELO_CONSIG, dataCurta } from "./TabelaVendasMatriz";
 import { TipVenda, idVenda } from "./GraficosResumo";
 import { GraficoOuDados, useVerDados } from "./VerDados";
 
@@ -163,9 +163,9 @@ function ContaDoCarro({ l, codEmpresa }: { l: LinhaVendaMatriz; codEmpresa: numb
         <Quadro rotulo="Venda" valor={formatBRL(l.valorVenda)} />
         <Quadro
           rotulo="Margem gerencial"
-          valor={l.consignado ? <span className="text-[14px]">fora (consignada)</span> : formatBRL(m)}
-          apoio={!l.consignado && pct ? `${pct} da venda` : undefined}
-          negativo={!l.consignado && (m ?? 0) < 0}
+          valor={formatBRL(m)}
+          apoio={[pct && `${pct} da venda`, l.consignado && "consignada: fora dos totais"].filter(Boolean).join(" · ") || undefined}
+          negativo={(m ?? 0) < 0}
         />
         <Quadro rotulo="Dias em estoque" valor={l.diasEstoque != null ? formatInt(l.diasEstoque) : "—"} apoio={`Vendedor ${rotuloVendedor(chaveVendedor(l))}`} />
       </div>
@@ -195,7 +195,7 @@ function ItemVenda({ l, valor, sub, onAbrir }: { l: LinhaVendaMatriz; valor: Rea
           <small className="flex flex-wrap items-center gap-1.5 text-rotulo text-[var(--text-muted)]">
             <Placa placa={l.placa} />
             {dataCurta(l.dataVenda)} · {rotuloVendedor(chaveVendedor(l))}
-            {l.consignado && <StatusChip>Consig.</StatusChip>}
+            {l.consignado && <SeloConsignado titulo={TITULO_SELO_CONSIG} />}
           </small>
         </span>
         <span className="text-right text-corpo font-semibold tabular-nums">

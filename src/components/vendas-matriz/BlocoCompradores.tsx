@@ -1,26 +1,38 @@
-import { calcularDelta, ORDEM_ORIGEM, type RecorteComprador } from "@/lib/export/vendas-matriz/resumir-painel";
+import {
+  calcularDelta,
+  filtroCardComprador,
+  ORDEM_ORIGEM,
+  type CardCompradorPainel,
+  type CompradoresPainel,
+  type RecorteComprador,
+} from "@/lib/export/vendas-matriz/resumir-painel";
 import { formatBRL, formatInt, cn } from "@/lib/utils";
 import { BarraEmpilhada100, PontoOrigem, ROTULO_ORIGEM_CURTO } from "./Barras";
 import { InfoTooltip } from "./BlocoKpis";
-import { DeltaMoM, fmtMargemPct, fmtPct, notaConsignadas, type ContextoComparacao } from "./formato";
+import { DeltaMoM, fmtMargemPct, fmtPct, type ContextoComparacao } from "./formato";
 import { LinkVerVendas, type AoFiltrarVendas } from "./comum";
 
-type Identidade = "pf" | "pj";
-
-const CONFIG: Record<Identidade, { titulo: string; tooltip: string; borda: string; ponto: string }> = {
+const CONFIG: Record<CardCompradorPainel, { titulo: string; tooltip: string; borda: string; ponto: string }> = {
   pf: {
     titulo: "Pessoa física",
     tooltip:
-      "Compradores com CPF, conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar. Margens sem consignados.",
+      "Compradores com CPF, conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar nem as consignadas (essas ficam no card Consignado).",
     borda: "border-t-lj1",
     ponto: "bg-lj1",
   },
   pj: {
     titulo: "Pessoa jurídica",
     tooltip:
-      "Compradores com CNPJ (empresas e lojistas), conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar. Margens sem consignados.",
+      "Compradores com CNPJ (empresas e lojistas), conforme cadastro do cliente no NBS. Não inclui vendas pelo Auto Avaliar nem as consignadas (essas ficam no card Consignado).",
     borda: "border-t-lj3",
     ponto: "bg-lj3",
+  },
+  consignado: {
+    titulo: "Consignado",
+    tooltip:
+      "Carros consignados vendidos no mês, de qualquer tipo de cliente (pessoa física, jurídica ou Auto Avaliar). A margem é a das próprias consignadas, calculada como uma venda normal, e NÃO entra nos totais de margem do painel nem no Excel.",
+    borda: "border-t-cons",
+    ponto: "bg-cons",
   },
 };
 
@@ -32,7 +44,7 @@ function CardComprador({
   ctx,
   onFiltrar,
 }: {
-  tipo: Identidade;
+  tipo: CardCompradorPainel;
   atual: RecorteComprador;
   anterior: RecorteComprador;
   totalMes: number;
@@ -45,7 +57,6 @@ function CardComprador({
   const motivo = ctx.semBaseMes
     ? `Não houve vendas em ${ctx.recorteAnterior}`
     : `Sem margem calculável para ${cfg.titulo.toLowerCase()} em ${ctx.recorteAnterior}`;
-  const nota = notaConsignadas(m.qtdConsignadas);
   const pctTotal = totalMes > 0 ? (m.qtd / totalMes) * 100 : 0;
   const origens = ORDEM_ORIGEM.filter((k) => k !== "naoIdentificada" || atual.origem[k].qtd > 0);
   const idTitulo = `titulo-comprador-${tipo}`;
@@ -69,7 +80,6 @@ function CardComprador({
           venda{m.qtd === 1 ? "" : "s"} · {fmtPct(pctTotal)} do total
         </span>
       </p>
-      {nota && <p className="text-[11px] text-[var(--text-muted)]">{nota}</p>}
 
       {m.qtd === 0 ? (
         <p className="mt-3 text-xs text-[var(--text-muted)]">Nenhuma venda neste mês.</p>
@@ -91,9 +101,6 @@ function CardComprador({
               <DeltaMoM delta={calcularDelta(m.margemPct, ant(anterior.metricas.margemPct), "pontos")} motivoSemBase={motivo} />
             </div>
           </div>
-          {m.qtdComMargem === 0 && (
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">Todas as vendas deste grupo são consignadas — sem margem a calcular</p>
-          )}
 
           <div className="mt-4">
             <p className="text-rotulo font-bold text-[var(--text-muted)]">De onde veio</p>
@@ -118,7 +125,7 @@ function CardComprador({
                     <LinkVerVendas
                       qtd={o.qtd}
                       descricao={`para ${cfg.titulo.toLowerCase()}, origem ${ROTULO_ORIGEM_CURTO[k].toLowerCase()}`}
-                      filtro={{ comprador: [tipo], origem: k }}
+                      filtro={filtroCardComprador(tipo, k)}
                       onFiltrar={onFiltrar}
                       rotulo="Ver"
                       className="ml-auto"
@@ -131,34 +138,42 @@ function CardComprador({
         </>
       )}
       <div className="mt-3 border-t border-line pt-2">
-        <LinkVerVendas qtd={m.qtd} descricao={`para ${cfg.titulo.toLowerCase()}`} filtro={{ comprador: [tipo] }} onFiltrar={onFiltrar} />
+        <LinkVerVendas qtd={m.qtd} descricao={`para ${cfg.titulo.toLowerCase()}`} filtro={filtroCardComprador(tipo)} onFiltrar={onFiltrar} />
       </div>
     </section>
   );
 }
 
-/** Bloco 3 — PF × PJ por `cliente_tipo` (Auto Avaliar e consignado fora das margens). */
+/**
+ * Bloco 3 — compradores: PF × PJ por `cliente_tipo`, só vendas não consignadas (Auto Avaliar fora),
+ * e Consignado com todas as consignadas (margem delas, fora dos totais).
+ */
 export function BlocoCompradores({
-  pf,
-  pj,
-  pfAnterior,
-  pjAnterior,
+  atual,
+  anterior,
   totalMes,
   ctx,
   onFiltrar,
 }: {
-  pf: RecorteComprador;
-  pj: RecorteComprador;
-  pfAnterior: RecorteComprador;
-  pjAnterior: RecorteComprador;
+  atual: CompradoresPainel;
+  anterior: CompradoresPainel;
   totalMes: number;
   ctx: ContextoComparacao;
   onFiltrar?: AoFiltrarVendas;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <CardComprador tipo="pf" atual={pf} anterior={pfAnterior} totalMes={totalMes} ctx={ctx} onFiltrar={onFiltrar} />
-      <CardComprador tipo="pj" atual={pj} anterior={pjAnterior} totalMes={totalMes} ctx={ctx} onFiltrar={onFiltrar} />
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {(["pf", "pj", "consignado"] as const).map((tipo) => (
+        <CardComprador
+          key={tipo}
+          tipo={tipo}
+          atual={atual[tipo]}
+          anterior={anterior[tipo]}
+          totalMes={totalMes}
+          ctx={ctx}
+          onFiltrar={onFiltrar}
+        />
+      ))}
     </div>
   );
 }

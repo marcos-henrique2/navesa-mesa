@@ -134,6 +134,7 @@ function legadoVeiculoFromRow(r: VeiculoRow): VeiculoParsed {
     custo_comissoes: r.custo_comissoes ?? 0,
     custo_despesas_gerais: r.custo_despesas_gerais ?? 0,
     custo_adm: r.custo_adm ?? null,
+    consignado: r.consignado === true,
   };
 }
 

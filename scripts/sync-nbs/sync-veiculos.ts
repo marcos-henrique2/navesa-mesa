@@ -7,16 +7,64 @@ import { carregarMapasCustosDetalhados } from "./custos-estoque-detalhado";
 // Limites de sanidade pra validar o filtro "em estoque hoje". Validado contra
 // export real e completo do estoque de SEMINOVOS (`estoque 2.xlsx`, 1.124
 // veículos, 16 empresas): DATA_VENDA NULL/sentinela + STATUS='E' +
-// CONSIGNATO='N' dá recall 98,7% / precisão 99,9% (1.109 de 1.110
-// candidatos batem). Faixa plausível companywide (17 lojas) é bem mais
-// estreita que antes — algo entre 900 e 1.300. Fora de [MIN_PLAUSIVEL,
-// MAX_PLAUSIVEL] o filtro provavelmente está errado — não seguimos pra
-// query completa, só reportamos.
+// NOVO_USADO='U' + CONSIGNATO='N' dá recall 98,7% / precisão 99,9% (1.109 de
+// 1.110 candidatos batem). Faixa plausível companywide (17 lojas) dos carros
+// PRÓPRIOS é algo entre 900 e 1.300. Fora de [MIN_PLAUSIVEL, MAX_PLAUSIVEL] o
+// filtro provavelmente está errado — não seguimos pra query completa, só
+// reportamos.
 const MIN_PLAUSIVEL = 900;
 const MAX_PLAUSIVEL = 1300;
+// Consignados (NOVO_USADO='C' + CONSIGNATO='S') entram no estoque desde a
+// migration 065 (decisão do Marcos, 17/12/2026). Contados à parte: 36 no
+// Oracle em 17/12/2026 (conferido pela @dara-data-engineer). Mais que isso é
+// sinal de que o ramo do consignado está trazendo lixo — aborta igual.
+export const MAX_CONSIGNADOS_PLAUSIVEL = 150;
+
+export type ContagemEstoque = { proprios: number; consignados: number };
+
+/**
+ * Trava de sanidade do filtro de estoque (pura, testável sem Oracle).
+ * Próprios na faixa [900, 1.300] E consignados em [0, 150]. Devolve o motivo
+ * (texto pro warning) quando reprova.
+ */
+export function avaliarContagemEstoque(c: ContagemEstoque): { plausivel: boolean; motivo: string | null } {
+  if (c.proprios < MIN_PLAUSIVEL || c.proprios > MAX_PLAUSIVEL) {
+    return {
+      plausivel: false,
+      motivo:
+        `Filtro "em estoque" (DATA_VENDA NULL/sentinela + STATUS='E' + próprios NOVO_USADO='U'/CONSIGNATO='N') retornou ` +
+        `${c.proprios} carros próprios — fora da faixa plausível [${MIN_PLAUSIVEL}, ${MAX_PLAUSIVEL}].`,
+    };
+  }
+  if (c.consignados < 0 || c.consignados > MAX_CONSIGNADOS_PLAUSIVEL) {
+    return {
+      plausivel: false,
+      motivo:
+        `Filtro "em estoque" retornou ${c.consignados} consignados (NOVO_USADO='C'/CONSIGNATO='S') — acima do limite ` +
+        `de ${MAX_CONSIGNADOS_PLAUSIVEL}.`,
+    };
+  }
+  return { plausivel: true, motivo: null };
+}
+
+/**
+ * Piso dos consignados (só AVISO, não aborta): o NBS trouxe 0 consignados mas o estado do diff
+ * (`estoque_estado`, 065) ainda tem consignados no estoque. Pode ser o ramo C/S do filtro que
+ * quebrou — nesse caso o diff vai registrar a saída de todos eles.
+ */
+export function avisoConsignadosSumiram(consignadosNbs: number, consignadosNoEstado: number | null): string | null {
+  if (consignadosNbs > 0 || consignadosNoEstado == null || consignadosNoEstado === 0) return null;
+  return (
+    `NBS trouxe 0 consignados, mas o estoque_estado tem ${consignadosNoEstado} consignado(s) no estoque. ` +
+    `Confira o ramo NOVO_USADO='C'/CONSIGNATO='S' do FILTRO_ESTOQUE: se estiver certo, eles saíram mesmo.`
+  );
+}
 
 export type ResultadoSyncVeiculos = {
+  /** Próprios + consignados (o que a query completa deve devolver). */
   contagemFiltroEstoque: number;
+  contagemProprios: number;
+  contagemConsignados: number;
   filtroPlausivel: boolean;
   veiculos: VeiculoParsed[];
   amostra: VeiculoParsed[];
@@ -34,25 +82,24 @@ export type ResultadoSyncVeiculos = {
 /**
  * Query base: veículos "em estoque hoje". O filtro só de DATA_VENDA tem
  * recall ótimo mas precisão péssima (~40%) — traz milhares de "fantasmas"
- * (vendas antigas cujo status nunca foi atualizado). STATUS='E' e
- * CONSIGNATO='N' eliminam quase todos: STATUS captura os fantasmas com
- * STATUS='D'/'T', CONSIGNATO exclui consignados ('S'), que eram a maior
- * parte do resto. Não sabemos por que ~15 veículos reais do ground truth
- * ficam com STATUS='D' em vez de 'E' (perda de ~1,3% de recall) — aceitável
- * por ora, não investigado.
+ * (vendas antigas cujo status nunca foi atualizado). STATUS='E' elimina quase
+ * todos (os fantasmas ficam com STATUS='D'/'T'). Não sabemos por que ~15
+ * veículos reais do ground truth ficam com STATUS='D' em vez de 'E' (perda de
+ * ~1,3% de recall) — aceitável por ora, não investigado.
  *
- * NOVO_USADO='U': NBS.VEICULOS mistura estoque de novos e de seminovos —
- * sem esse filtro, STATUS='E'+CONSIGNATO='N' sozinho traz ~2.075 linhas
- * (947 novos + 1.119 usados), quase o dobro do ground truth. Como este
- * projeto (Mesa de Precificação de Seminovos) só lida com usados, e
- * `estoque 2.xlsx` (1.124 veículos) é estoque de seminovos, adicionar
- * NOVO_USADO='U' é obrigatório — dá 1.119, batendo quase exato com o
- * ground truth.
+ * Dois ramos, separação limpa no NBS (0 sobreposição, conferido em 02/10 e
+ * 17/12/2026):
+ *   - PRÓPRIOS: NOVO_USADO='U' + CONSIGNATO='N'. NBS.VEICULOS mistura novos e
+ *     seminovos — sem NOVO_USADO='U' vinham ~2.075 linhas (947 novos).
+ *   - CONSIGNADOS: NOVO_USADO='C' + CONSIGNATO='S' (carro de terceiro que a
+ *     loja vende). Até a 065 ficavam fora; desde 17/12/2026 entram no estoque
+ *     como os outros (custo, preço, relatórios), marcados em `consignado`.
+ *     Hoje: 1.068 próprios + 36 consignados.
  *
  * Qualificada com `v.` porque a query de leitura completa faz JOIN (ver
  * `SQL_SELECT_VEICULOS` abaixo).
  */
-export const FILTRO_ESTOQUE = `(v.DATA_VENDA IS NULL OR v.DATA_VENDA = TO_DATE('1899-12-30','YYYY-MM-DD')) AND v.STATUS = 'E' AND v.CONSIGNATO = 'N' AND v.NOVO_USADO = 'U'`;
+export const FILTRO_ESTOQUE = `(v.DATA_VENDA IS NULL OR v.DATA_VENDA = TO_DATE('1899-12-30','YYYY-MM-DD')) AND v.STATUS = 'E' AND ((v.NOVO_USADO = 'U' AND v.CONSIGNATO = 'N') OR (v.NOVO_USADO = 'C' AND v.CONSIGNATO = 'S'))`;
 
 /**
  * modelo/marca via chave composta (COD_PRODUTO, COD_MODELO) — mesmo JOIN
@@ -70,11 +117,14 @@ const SQL_SELECT_VEICULOS = `
   WHERE ${FILTRO_ESTOQUE}
 `;
 
-async function contarVeiculosEmEstoque(conn: Connection): Promise<number> {
-  const result = await conn.execute<{ QTD: number }>(
-    `SELECT COUNT(*) AS QTD FROM NBS.VEICULOS v WHERE ${FILTRO_ESTOQUE}`,
+async function contarVeiculosEmEstoque(conn: Connection): Promise<ContagemEstoque> {
+  const result = await conn.execute<{ PROPRIOS: number; CONSIGNADOS: number }>(
+    `SELECT SUM(CASE WHEN v.CONSIGNATO = 'S' THEN 0 ELSE 1 END) AS PROPRIOS,
+            SUM(CASE WHEN v.CONSIGNATO = 'S' THEN 1 ELSE 0 END) AS CONSIGNADOS
+       FROM NBS.VEICULOS v WHERE ${FILTRO_ESTOQUE}`,
   );
-  return Number(result.rows?.[0]?.QTD ?? 0);
+  const r = result.rows?.[0];
+  return { proprios: Number(r?.PROPRIOS ?? 0), consignados: Number(r?.CONSIGNADOS ?? 0) };
 }
 
 /** Best-effort: procura tabelas de domínio pra combustível/cor e confirma existência de PRODUTOS_MODELOS. */
@@ -106,18 +156,23 @@ async function descobrirLookups(conn: Connection): Promise<{ tabelasCombustivelO
 export async function syncVeiculos(conn: Connection): Promise<ResultadoSyncVeiculos> {
   const warnings: string[] = [];
 
-  const contagemFiltroEstoque = await contarVeiculosEmEstoque(conn);
-  const filtroPlausivel = contagemFiltroEstoque >= MIN_PLAUSIVEL && contagemFiltroEstoque <= MAX_PLAUSIVEL;
+  const contagem = await contarVeiculosEmEstoque(conn);
+  const contagemProprios = contagem.proprios;
+  const contagemConsignados = contagem.consignados;
+  const contagemFiltroEstoque = contagemProprios + contagemConsignados;
+  const sanidade = avaliarContagemEstoque(contagem);
+  const filtroPlausivel = sanidade.plausivel;
 
   if (!filtroPlausivel) {
     warnings.push(
-      `Filtro "em estoque" (DATA_VENDA NULL/sentinela + STATUS='E' + CONSIGNATO='N') retornou ${contagemFiltroEstoque} linhas — ` +
-        `fora da faixa plausível [${MIN_PLAUSIVEL}, ${MAX_PLAUSIVEL}]. ` +
+      `${sanidade.motivo} ` +
         `NÃO segui pra query completa nem gravação — reporte pro Marcos antes de inventar outro filtro.`,
     );
     const lookupsEncontrados = { tabelasCombustivelOuCor: [], produtosModelosExiste: false };
     return {
       contagemFiltroEstoque,
+      contagemProprios,
+      contagemConsignados,
       filtroPlausivel,
       veiculos: [],
       amostra: [],
@@ -171,6 +226,8 @@ export async function syncVeiculos(conn: Connection): Promise<ResultadoSyncVeicu
 
   return {
     contagemFiltroEstoque,
+    contagemProprios,
+    contagemConsignados,
     filtroPlausivel,
     veiculos,
     amostra: veiculos.slice(0, 5),
