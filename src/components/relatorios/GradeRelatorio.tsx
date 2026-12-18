@@ -30,6 +30,7 @@ import { useFipeBatch } from "@/lib/fipe/useFipeBatch";
 import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import { getColuna, type VeiculoExportavel } from "@/lib/export/colunas-estoque";
+import { COLUNA_RENAVAM, TEXTO_RENAVAM_INVALIDO, buscarRenavams, consultarRenavamSupabase, type RenavamInfo } from "@/lib/relatorios/renavam";
 import { calcularCustoAA } from "@/lib/aa/custo-aa";
 import { filtrarEstoque } from "@/lib/inventory/filtrar-estoque";
 import { estadoFipe, mapaEstadoFipe, mapaFipeAntiga, mapaFipeConfirmada, montarLinha, type ApoioLinhas } from "@/lib/relatorios/linhas";
@@ -136,9 +137,34 @@ export function GradeRelatorio({ id }: { id: string }) {
   const filtroLeitura = d.leitura?.ok ? d.leitura.filtro : null;
   const filtro = filtroLeitura?.ok ? filtroLeitura.filtro : null;
 
+  // RENAVAM (066, só admin no RLS): buscado em lote só quando a coluna está no relatório.
+  // Não admin / 066 ausente / erro = mapa vazio e a coluna sai "—".
+  const temRenavam = !!def?.colunas.some((c) => c.tipo === "catalogo" && c.key === COLUNA_RENAVAM);
+  const chavesChassis = useMemo(
+    () => (temRenavam && isHydrated ? [...new Set(veiculos.map((v) => v.chassi))].sort().join("|") : ""),
+    [temRenavam, isHydrated, veiculos],
+  );
+  const [renavams, setRenavams] = useState<ReadonlyMap<string, RenavamInfo>>(() => new Map());
+  useEffect(() => {
+    if (!chavesChassis) return;
+    let vivo = true;
+    void buscarRenavams(chavesChassis.split("|"), consultarRenavamSupabase).then((m) => {
+      if (vivo) setRenavams(m);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [chavesChassis]);
+
   const apoio: ApoioLinhas = useMemo(
-    () => ({ nomeLoja, fipe: mapaFipeAntiga(fipeBatch), fipeConfirmada: mapaFipeConfirmada(fipeBatch), aaPorPlaca: d.aa.porPlaca }),
-    [nomeLoja, fipeBatch, d.aa.porPlaca],
+    () => ({
+      nomeLoja,
+      fipe: mapaFipeAntiga(fipeBatch),
+      fipeConfirmada: mapaFipeConfirmada(fipeBatch),
+      aaPorPlaca: d.aa.porPlaca,
+      renavam: temRenavam ? renavams : undefined,
+    }),
+    [nomeLoja, fipeBatch, d.aa.porPlaca, temRenavam, renavams],
   );
 
   const estadosFipe = useMemo(() => mapaEstadoFipe(fipeBatch), [fipeBatch]);
@@ -629,6 +655,11 @@ export function GradeRelatorio({ id }: { id: string }) {
                         return (
                           <td key={c.key} className={cn("whitespace-nowrap border-b border-[var(--border-soft)] px-2 py-1", numerico(c) && "text-right tabular-nums")}>
                             {textoCatalogo(c, l.linha)}
+                            {c.key === COLUNA_RENAVAM && l.linha.renavam && l.linha.renavam_valido === false && (
+                              <span className="ml-1 cursor-help text-amber-600 dark:text-amber-400" title={TEXTO_RENAVAM_INVALIDO} aria-label={TEXTO_RENAVAM_INVALIDO} role="img">
+                                ⚠
+                              </span>
+                            )}
                           </td>
                         );
                       }

@@ -40,11 +40,12 @@ import {
   X,
 } from "lucide-react";
 import {
-  COLUNAS_ESTOQUE,
   GRUPOS_ESTOQUE,
   GRUPO_LABEL,
   colunaCorrespondeABusca,
+  colunasOferecidas,
   gruposAbertosPorDefault,
+  semColunasRestritas,
   type ColunaEstoque,
   type ColunaKey,
   type GrupoColuna,
@@ -74,6 +75,8 @@ import {
 } from "@/lib/export/ordem-colunas-estoque";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import { usePersistedState } from "@/lib/hooks/usePersistedState";
+import { useEhAdmin } from "@/lib/hooks/useEhAdmin";
+import { COLUNA_RENAVAM, anexarRenavam, buscarRenavams, consultarRenavamSupabase } from "@/lib/relatorios/renavam";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import type { FiltroSalvo } from "@/lib/relatorios/filtro-salvo";
@@ -176,6 +179,9 @@ export function ConfigurarRelatorioEstoqueModal({
     [],
   );
   const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
+  // RENAVAM (066) só é oferecido/exportado para admin; quem não é admin nem vê a coluna.
+  const ehAdmin = useEhAdmin();
+  const colunasPermitidas = semColunasRestritas(colunasSel, ehAdmin);
   const temColunaAA = colunasSel.some((k) => COLUNAS_AA.includes(k));
   const esperandoAA = carregandoAA && temColunaAA;
 
@@ -318,7 +324,7 @@ export function ConfigurarRelatorioEstoqueModal({
   if (!open) return null;
 
   const selecionadas = new Set(colunasSel);
-  const nenhumaColuna = selecionadas.size === 0 && nenhumaColunaBrancoComNome(colunasBranco);
+  const nenhumaColuna = colunasPermitidas.length === 0 && nenhumaColunaBrancoComNome(colunasBranco);
 
   function toggleColuna(key: ColunaKey) {
     setColunasSel((prev) =>
@@ -370,7 +376,7 @@ export function ConfigurarRelatorioEstoqueModal({
 
   // Colunas visíveis por grupo (filtradas pela busca, quando ativa).
   const colunasPorGrupo = GRUPOS_ESTOQUE.map((grupo) => {
-    const todas = COLUNAS_ESTOQUE.filter((c) => c.grupo === grupo);
+    const todas = colunasOferecidas(ehAdmin).filter((c) => c.grupo === grupo);
     const visiveis = buscando ? todas.filter((c) => colunaCorrespondeABusca(c, busca)) : todas;
     return { grupo, todas, visiveis };
   });
@@ -395,13 +401,18 @@ export function ConfigurarRelatorioEstoqueModal({
     try {
       const { baixarRelatorioEstoque, construirDefEstoque } = await import("@/lib/export/relatorio/estoque");
       const def = construirDefEstoque({
-        colunas: colunasSel,
+        colunas: colunasPermitidas,
+        permitirSomenteAdmin: ehAdmin,
         colunasBranco: colunasBrancoParaExportar(colunasBranco),
         ordem: resolverOrdemParaExportacao(ordemReconciliada, colunasBranco),
         filtroLoja,
         filtrosExtras: periodoEntrada ? [{ rotulo: "Entrada", valor: periodoEntrada }] : undefined,
       });
-      await baixarRelatorioEstoque(def, veiculos);
+      // RENAVAM só é buscado com a coluna marcada, em lote; falha = coluna "—".
+      const linhas = colunasPermitidas.includes(COLUNA_RENAVAM)
+        ? anexarRenavam(veiculos, await buscarRenavams(veiculos.map((v) => v.chassi), consultarRenavamSupabase))
+        : veiculos;
+      await baixarRelatorioEstoque(def, linhas);
       showSuccessToast(`relatorio-estoque-customizado-${todayISOLocal()}.xlsx baixado`);
       onClose();
     } catch (err) {
@@ -447,7 +458,7 @@ export function ConfigurarRelatorioEstoqueModal({
 
         {passo === "salvar" && filtroSalvo ? (
           <SalvarComoRelatorio
-            colunasCatalogo={colunasSel}
+            colunasCatalogo={colunasPermitidas}
             ordem={resolverOrdemParaExportacao(ordemReconciliada, colunasBranco)}
             colunasBranco={colunasBranco}
             filtroInicial={filtroSalvo.filtro}

@@ -7,6 +7,7 @@ import { normalizarIdentificador, normalizarPlaca } from "@/lib/utils/placa";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import type { VeiculoExportavel } from "@/lib/export/colunas-estoque";
 import type { AvaliacaoAA } from "@/lib/aa/custo-aa";
+import type { RenavamInfo } from "@/lib/relatorios/renavam";
 
 /** chassi normalizado → preço FIPE, só itens `isFipeConfirmado`. */
 export function mapaFipeConfirmada(batch: BatchResult | null | undefined): Map<string, number> {
@@ -32,6 +33,8 @@ export type ApoioLinhas = {
   fipeConfirmada: ReadonlyMap<string, number>;
   /** placa normalizada → avaliação vigente (view aa_avaliacao_vigente). */
   aaPorPlaca: ReadonlyMap<string, AvaliacaoAA>;
+  /** chassi (exato) → RENAVAM; só vem com a coluna Renavam no relatório e para admin (066). */
+  renavam?: ReadonlyMap<string, RenavamInfo>;
 };
 
 export function montarLinha(v: VeiculoParsed, a: ApoioLinhas): VeiculoExportavel {
@@ -42,6 +45,8 @@ export function montarLinha(v: VeiculoParsed, a: ApoioLinhas): VeiculoExportavel
     fipe: a.fipe.get(ch) ?? null,
     fipe_confirmada: a.fipeConfirmada.get(ch) ?? null,
     aa: a.aaPorPlaca.get(normalizarPlaca(v.placa)) ?? null,
+    renavam: a.renavam?.get(v.chassi)?.renavam ?? null,
+    renavam_valido: a.renavam?.get(v.chassi)?.valido ?? null,
   };
 }
 

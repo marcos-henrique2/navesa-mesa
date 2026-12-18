@@ -104,8 +104,8 @@ describe("colunas-estoque (catálogo)", () => {
     assert.equal(getColuna("observacoes" as ColunaKey), undefined);
   });
 
-  it("tem exatamente 33 colunas (25 + custo_real/fipe/custo_detalhado_total + 5 dos relatórios salvos)", () => {
-    assert.equal(COLUNAS_ESTOQUE.length, 33);
+  it("tem exatamente 34 colunas (25 + custo_real/fipe/custo_detalhado_total + 5 dos relatórios salvos + Renavam)", () => {
+    assert.equal(COLUNAS_ESTOQUE.length, 34);
   });
 
   it("ordem canônica: valoriza/custo_real ficam entre valor_aquisicao e custo_total; fipe antes de preco_venda", () => {
@@ -219,6 +219,7 @@ describe("colunas-estoque (catálogo)", () => {
     const esperado: Record<ColunaKey, GrupoColuna> = {
       placa: "identificacao",
       chassi: "identificacao",
+      renavam: "identificacao",
       marca: "identificacao",
       modelo: "identificacao",
       ano: "identificacao",
