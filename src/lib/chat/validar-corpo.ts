@@ -116,10 +116,18 @@ export function validarCorpoChat(texto: string): ResultadoCorpoChat {
 /**
  * Histórico que o Chat.tsx manda: as últimas `MAX_MENSAGENS_CHAT` mensagens e,
  * se ainda passar do total de caracteres, corta as mais antigas (mantém a última).
+ * Resposta do assistente acima de `MAX_CHARS_MENSAGEM` é truncada com " […]".
  * Também não começa por resposta do assistente.
  */
 export function recortarHistorico(messages: ChatMessage[]): ChatMessage[] {
-  let out = messages.slice(-MAX_MENSAGENS_CHAT).map((m) => ({ role: m.role, content: m.content }));
+  let out = messages.slice(-MAX_MENSAGENS_CHAT).map((m) => ({
+    role: m.role,
+    // Respostas antigas do assistente podem passar do limite; as do usuário já são barradas no Chat.tsx.
+    content:
+      m.role === "assistant" && m.content.length > MAX_CHARS_MENSAGEM
+        ? m.content.slice(0, MAX_CHARS_MENSAGEM - 20) + " […]"
+        : m.content,
+  }));
   const total = (ms: ChatMessage[]) => ms.reduce((t, m) => t + m.content.length, 0);
   while (out.length > 1 && total(out) > MAX_CHARS_TOTAL_MENSAGENS) out = out.slice(1);
   // Alguns providers exigem que a conversa comece pelo usuário.

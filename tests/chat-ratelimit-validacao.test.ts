@@ -164,6 +164,15 @@ describe("recortarHistorico", () => {
     assert.equal(validarCorpoChat(corpo({ messages: r })).ok, true);
   });
 
+  it("trunca resposta antiga do assistente acima do limite (não vira 400)", () => {
+    const hist = [msg("user", "a"), msg("assistant", "b".repeat(20_000)), msg("user", "c")];
+    const r = recortarHistorico(hist);
+    assert.ok(r[1].content.length <= MAX_CHARS_MENSAGEM);
+    assert.ok(r[1].content.endsWith(" […]"));
+    assert.equal(r[2].content, "c");
+    assert.equal(validarCorpoChat(corpo({ messages: r })).ok, true);
+  });
+
   it("corta as mais antigas quando o total de caracteres estoura", () => {
     const grande = "a".repeat(MAX_CHARS_MENSAGEM - 10);
     const n = Math.ceil(MAX_CHARS_TOTAL_MENSAGENS / grande.length) + 4;
