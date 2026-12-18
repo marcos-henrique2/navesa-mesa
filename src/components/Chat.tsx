@@ -496,7 +496,12 @@ function parseBlocks(text: string): Block[] {
 
 function inline(text: string): string {
   // escape HTML primeiro
-  let s = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let s = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
   // **bold**
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   // *italic*
