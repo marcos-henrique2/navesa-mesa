@@ -90,7 +90,8 @@ export function FipeSecao({
   /** Tabela FIPE de origem do preço (`"julho/2026"`), ou `null` no legado. */
   fipeReferencia: string | null;
   modeloNbs: string;
-  onAbrirDrawer: () => void;
+  /** Ausente = somente leitura (vendedor): sem o botão de revisar o match (grava fipe_batch). */
+  onAbrirDrawer?: () => void;
 }) {
   const refCurta = formatReferenciaCurta(fipeReferencia);
   return (
@@ -115,14 +116,16 @@ export function FipeSecao({
               )}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onAbrirDrawer}
-            className="inline-flex items-center gap-1.5 rounded-md border border-current/30 bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]"
-            aria-label="Abrir revisão de match FIPE"
-          >
-            <Sparkles className="h-3 w-3" aria-hidden="true" /> Revisar match FIPE
-          </button>
+          {onAbrirDrawer && (
+            <button
+              type="button"
+              onClick={onAbrirDrawer}
+              className="inline-flex items-center gap-1.5 rounded-md border border-current/30 bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-muted)]"
+              aria-label="Abrir revisão de match FIPE"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" /> Revisar match FIPE
+            </button>
+          )}
         </div>
       </div>
     </section>

@@ -31,6 +31,7 @@ import {
   type StatusCautelar,
 } from "@/lib/inventory/cautelar";
 import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
+import { usePodeEditar } from "@/lib/auth/papel-contexto";
 
 export function VeiculoDetalhe({ chassi }: { chassi: string }) {
   const { veiculos, lojas, vendas, custosPorPlaca, isHydrated } = useInventory();
@@ -50,6 +51,8 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
   const cautelares = useCautelares();
   const cautelarAtual = veiculo ? cautelares[veiculo.chassi] ?? null : null;
   const [modalRepasseAberto, setModalRepasseAberto] = useState(false);
+  // Vendedor: somente leitura (acesso-por-perfil D4/D5). Sem repasse, cautelar nem flags.
+  const podeEditar = usePodeEditar();
 
   const classificacao = useMemo(() => {
     if (!veiculo) return null;
@@ -94,13 +97,15 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
           <Link href="/veiculos" className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text-strong)]">
             <ArrowLeft className="h-3 w-3" /> voltar ao estoque
           </Link>
-          <button
-            type="button"
-            onClick={() => setModalRepasseAberto(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)]"
-          >
-            <Repeat className="h-3.5 w-3.5" /> Marcar pra subir
-          </button>
+          {podeEditar && (
+            <button
+              type="button"
+              onClick={() => setModalRepasseAberto(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--brand-800)]"
+            >
+              <Repeat className="h-3.5 w-3.5" /> Marcar pra subir
+            </button>
+          )}
         </div>
         <div className="mt-3 flex flex-wrap items-baseline gap-3">
           <h1 className="text-2xl font-bold">{veiculo.marca} {veiculo.modelo}</h1>
@@ -181,24 +186,26 @@ export function VeiculoDetalhe({ chassi }: { chassi: string }) {
         <ClassificacaoBox
           classif={classificacao}
           cautelar={cautelarAtual}
-          onCautelarChange={(s) => setCautelar(veiculo.chassi, s)}
+          onCautelarChange={podeEditar ? (s) => setCautelar(veiculo.chassi, s) : undefined}
         />
       )}
 
       <EstatisticasModelo veiculo={veiculo} />
 
-      <FlagsVeiculo chassi={veiculo.chassi} />
+      <FlagsVeiculo chassi={veiculo.chassi} somenteLeitura={!podeEditar} />
 
-      <MarcarRepasseModal
-        veiculo={veiculo}
-        open={modalRepasseAberto}
-        onClose={() => setModalRepasseAberto(false)}
-        onSuccess={() => {
-          // Não redireciona — Marcos fica na tela do carro pra continuar
-          // analisando. Pra ver a lista de repasses ele usa o menu.
-          setModalRepasseAberto(false);
-        }}
-      />
+      {podeEditar && (
+        <MarcarRepasseModal
+          veiculo={veiculo}
+          open={modalRepasseAberto}
+          onClose={() => setModalRepasseAberto(false)}
+          onSuccess={() => {
+            // Não redireciona — Marcos fica na tela do carro pra continuar
+            // analisando. Pra ver a lista de repasses ele usa o menu.
+            setModalRepasseAberto(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -240,7 +247,8 @@ function ClassificacaoBox({
 }: {
   classif: ReturnType<typeof classificarVeiculo>;
   cautelar: StatusCautelar | null;
-  onCautelarChange: (s: StatusCautelar | null) => void;
+  /** Ausente = somente leitura (vendedor): mostra o laudo sem botões de edição. */
+  onCautelarChange?: (s: StatusCautelar | null) => void;
 }) {
   const cor = CLASSE_COR[classif.classe];
   return (
@@ -271,39 +279,53 @@ function ClassificacaoBox({
       {/* Seletor de Cautelar */}
       <div className="mt-4 rounded-lg bg-[var(--bg-surface)]/70 dark:bg-[var(--bg-surface)]/40 p-3">
         <p className="mb-2 text-xs font-semibold text-[var(--text-body)]">Laudo cautelar</p>
-        <div className="flex flex-wrap gap-2">
-          {(["aprovado", "com_restricao", "reprovado"] as StatusCautelar[]).map((s) => {
-            const ativo = cautelar === s;
-            const ccor = CAUTELAR_COR[s];
-            return (
-              <button
-                key={s}
-                onClick={() => onCautelarChange(ativo ? null : s)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 text-xs font-medium transition",
-                  ativo
-                    ? `${ccor.bg} ${ccor.text} ${ccor.border}`
-                    : "border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-body)] hover:border-[var(--border-base)] hover:bg-[var(--bg-muted)]",
-                )}
-              >
-                <span>{CAUTELAR_ICONE[s]}</span> {CAUTELAR_LABEL[s]}
-              </button>
-            );
-          })}
-          {cautelar && (
-            <button
-              onClick={() => onCautelarChange(null)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
-              title="Limpar cautelar"
-            >
-              ✕ limpar
-            </button>
-          )}
-        </div>
-        {!cautelar && (
-          <p className="mt-2 text-[11px] text-amber-700">
-            ⚠️ Sem cautelar informada — preencha pra classificação ficar correta (reprovado força Classe E, restrição desce 1 classe).
+        {!onCautelarChange ? (
+          <p className="text-xs text-[var(--text-body)]">
+            {cautelar ? (
+              <span className={cn("inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 font-medium", CAUTELAR_COR[cautelar].bg, CAUTELAR_COR[cautelar].text, CAUTELAR_COR[cautelar].border)}>
+                <span>{CAUTELAR_ICONE[cautelar]}</span> {CAUTELAR_LABEL[cautelar]}
+              </span>
+            ) : (
+              "Sem cautelar informada."
+            )}
           </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {(["aprovado", "com_restricao", "reprovado"] as StatusCautelar[]).map((s) => {
+                const ativo = cautelar === s;
+                const ccor = CAUTELAR_COR[s];
+                return (
+                  <button
+                    key={s}
+                    onClick={() => onCautelarChange(ativo ? null : s)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 text-xs font-medium transition",
+                      ativo
+                        ? `${ccor.bg} ${ccor.text} ${ccor.border}`
+                        : "border-[var(--border-soft)] bg-[var(--bg-surface)] text-[var(--text-body)] hover:border-[var(--border-base)] hover:bg-[var(--bg-muted)]",
+                    )}
+                  >
+                    <span>{CAUTELAR_ICONE[s]}</span> {CAUTELAR_LABEL[s]}
+                  </button>
+                );
+              })}
+              {cautelar && (
+                <button
+                  onClick={() => onCautelarChange(null)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-body)]"
+                  title="Limpar cautelar"
+                >
+                  ✕ limpar
+                </button>
+              )}
+            </div>
+            {!cautelar && (
+              <p className="mt-2 text-[11px] text-amber-700">
+                ⚠️ Sem cautelar informada — preencha pra classificação ficar correta (reprovado força Classe E, restrição desce 1 classe).
+              </p>
+            )}
+          </>
         )}
       </div>
 

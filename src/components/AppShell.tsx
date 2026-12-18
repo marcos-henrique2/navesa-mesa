@@ -23,10 +23,12 @@ import { ICONE_MENU } from "./icones-menu";
 import { createClient } from "@/lib/supabase/client";
 import { useInventoryStore } from "@/lib/store/inventoryStore";
 import { useIndicadorDeslizante } from "@/lib/hooks/useIndicadorDeslizante";
+import { usePapel } from "@/lib/auth/papel-contexto";
+import { ROTA_SEM_ACESSO, type Papel } from "@/lib/auth/rotas";
 import {
-  MENU_PRINCIPAL,
   grupoAtivo,
   linkAtivo,
+  menuPrincipal,
   menuSecundario,
   type GrupoMenu,
   type LinkMenu,
@@ -48,6 +50,7 @@ const TRACO_ICONE = 1.8;
 
 export function AppShell({ children, chatHabilitado }: { children: React.ReactNode; chatHabilitado: boolean }) {
   const pathname = usePathname();
+  const papel = usePapel();
   const [open, setOpen] = useState(false);
   // Sempre começa false (igual SSR) pra evitar hydration mismatch.
   // O valor real do localStorage é aplicado após mount via useEffect.
@@ -83,9 +86,9 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
     try { localStorage.setItem(COLLAPSED_KEY, String(collapsed)); } catch {}
   }, [collapsed, hidratado]);
 
-  // /login não tem shell — renderiza children direto (sem sidebar, sem DataGate).
+  // /login e /sem-acesso não têm shell — renderiza children direto (sem sidebar, sem DataGate).
   // Mantido após os hooks acima pra respeitar rules-of-hooks.
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === ROTA_SEM_ACESSO) {
     return (
       <>
         {children}
@@ -108,7 +111,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
           collapsed ? "w-[68px]" : "w-64",
         )}
       >
-        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} indicadorSync={indicadorSync} />
+        <SidebarContent pathname={pathname} collapsed={collapsed} onToggle={toggle} chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} indicadorSync={indicadorSync} papel={papel} />
       </aside>
 
       {/* Sidebar mobile (drawer) — sempre full no mobile, sem toggle */}
@@ -127,6 +130,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
               chatHabilitado={chatHabilitado}
               chatLan={CHAT_LAN}
               indicadorSync={indicadorSync}
+              papel={papel}
             />
           </aside>
         </div>
@@ -158,7 +162,7 @@ export function AppShell({ children, chatHabilitado }: { children: React.ReactNo
       {/* Toasts globais — montado 1x no shell, fora do <main> pra não afetar layout/scroll */}
       <ToastContainer />
       {/* Command palette global — Ctrl+K em qualquer página, montado fora do DataGate */}
-      <CommandPalette chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} />
+      <CommandPalette chatHabilitado={chatHabilitado} chatLan={CHAT_LAN} papel={papel} />
     </div>
   );
 }
@@ -224,6 +228,7 @@ function SidebarContent({
   chatHabilitado,
   chatLan,
   indicadorSync,
+  papel,
 }: {
   pathname: string;
   collapsed: boolean;
@@ -234,10 +239,12 @@ function SidebarContent({
   chatHabilitado: boolean;
   chatLan: boolean;
   indicadorSync: IndicadorSync;
+  papel: Papel | null;
 }) {
   // Grupo aberto: escolha manual do usuário; sem escolha, abre se um filho está ativo.
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
-  const secundario = menuSecundario(chatHabilitado, chatLan);
+  const principal = menuPrincipal(papel);
+  const secundario = menuSecundario(chatHabilitado, chatLan, papel);
   // Pílula do item ativo: uma só para as duas listas, desliza entre as rotas. Ctrl+K e
   // recolher o menu reposicionam sem animar.
   const { grupoRef, indicadorRef } = useIndicadorDeslizante<HTMLDivElement>({
@@ -391,11 +398,13 @@ function SidebarContent({
         <div ref={grupoRef} className="relative">
           <span ref={indicadorRef} aria-hidden="true" className="indicador-deslizante rounded-controle bg-accfill opacity-0" />
           <ul className="flex flex-col gap-0.5">
-            {MENU_PRINCIPAL.map((item) => (item.tipo === "grupo" ? renderGrupo(item) : renderLink(item)))}
+            {principal.map((item) => (item.tipo === "grupo" ? renderGrupo(item) : renderLink(item)))}
           </ul>
-          <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-3">
-            {secundario.map((item) => renderLink(item))}
-          </ul>
+          {secundario.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-0.5 border-t border-line pt-3">
+              {secundario.map((item) => renderLink(item))}
+            </ul>
+          )}
         </div>
       </nav>
 

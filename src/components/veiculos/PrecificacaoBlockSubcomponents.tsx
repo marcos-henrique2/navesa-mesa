@@ -125,7 +125,8 @@ export function PrecoAlvoIndicador({
   salvando,
 }: {
   row: PrecoAlvoRow;
-  onRevogar: () => void;
+  /** Ausente = somente leitura (vendedor): sem o botão Revogar. */
+  onRevogar?: () => void;
   salvando: boolean;
 }) {
   const quando = new Date(row.criado_em).toLocaleDateString("pt-BR");
@@ -135,15 +136,17 @@ export function PrecoAlvoIndicador({
         ✓ Preço-alvo: <span className="tabular-nums">{formatBRL(row.preco_alvo)}</span>{" "}
         <span className="opacity-70">(definido em {quando})</span>
       </span>
-      <button
-        type="button"
-        onClick={onRevogar}
-        disabled={salvando}
-        className="text-current underline hover:opacity-80 disabled:opacity-50"
-        aria-label={`Revogar preço-alvo de ${formatBRL(row.preco_alvo)}`}
-      >
-        Revogar
-      </button>
+      {onRevogar && (
+        <button
+          type="button"
+          onClick={onRevogar}
+          disabled={salvando}
+          className="text-current underline hover:opacity-80 disabled:opacity-50"
+          aria-label={`Revogar preço-alvo de ${formatBRL(row.preco_alvo)}`}
+        >
+          Revogar
+        </button>
+      )}
     </div>
   );
 }

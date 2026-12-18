@@ -6,6 +6,7 @@ import type { VendaParsed } from "@/lib/parsers/nbs-vendas-xlsx";
 import { agregarMargem } from "@/lib/analytics/margem";
 import { useInventory } from "@/lib/store/inventory";
 import { formatBRL, cn, formatDecimal } from "@/lib/utils";
+import { usePodeEditar } from "@/lib/auth/papel-contexto";
 
 type LineItem = {
   label: string;
@@ -18,6 +19,7 @@ type LineItem = {
 
 export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
   const { custosPorPlaca } = useInventory();
+  const podeEditar = usePodeEditar();
 
   const agg = useMemo(() => agregarMargem(vendas, custosPorPlaca), [vendas, custosPorPlaca]);
 
@@ -64,7 +66,11 @@ export function ComposicaoCustos({ vendas }: { vendas: VendaParsed[] }) {
             A margem mostrada usa o campo <code className="rounded bg-[var(--bg-muted)] px-1.5 py-0.5 text-xs">custo_total_final</code> do relatório de vendas como aproximação.
           </p>
           <p className="text-sm text-[var(--text-body)]">
-            Pra ter os 9 componentes detalhados e a Margem NBS centavo a centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.
+            {podeEditar ? (
+              <>Pra ter os 9 componentes detalhados e a Margem NBS centavo a centavo, faça upload do <strong>Relatório de Custos</strong> em <a href="/upload" className="text-[var(--brand-700)] underline">/upload</a>.</>
+            ) : (
+              <>Os 9 componentes detalhados e a margem oficial NBS aparecem quando o relatório de custos estiver carregado.</>
+            )}
           </p>
           <div className="mt-4 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-muted)] p-4">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Margem estimada</p>

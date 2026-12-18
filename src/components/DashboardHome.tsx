@@ -24,9 +24,11 @@ import { HeatmapLojas } from "./HeatmapLojas";
 import { ParticipacaoLojas } from "./ParticipacaoLojas";
 import { UltimosDiasCard } from "./UltimosDiasCard";
 import { RepassesWidget } from "./dashboard/RepassesWidget";
+import { usePodeEditar } from "@/lib/auth/papel-contexto";
 
 export function DashboardHome() {
   const { meta, veiculos, vendasMeta, vendas, custosPorPlaca, isHydrated } = useInventory();
+  const podeEditar = usePodeEditar();
 
   // Classifica todo veículo em uma de 5 categorias (preparação alinhada com NBS = 354)
   // valor = CUSTO DE FÁBRICA (capital travado, igual NBS "Custo fábrica sem FP")
@@ -59,6 +61,9 @@ export function DashboardHome() {
   const vendasTemOficial = aggVendas.qtComCustoOficial > 0;
 
   const semDados = isHydrated && veiculos.length === 0 && vendas.length === 0;
+  // `estoque_snapshots.total_lojas` é do grupo inteiro (metadado sem RLS). Para quem vê só a
+  // própria loja (vendedor), conta as lojas dos carros que ele enxerga.
+  const totalLojas = podeEditar ? (meta?.total_lojas ?? 0) : new Set(veiculos.map((v) => v.cod_empresa)).size;
 
   // Repaginada: entrada, números contando e gráficos crescendo só na 1ª visita da sessão.
   const animar = usePrimeiraVisita("visao");
@@ -79,7 +84,7 @@ export function DashboardHome() {
           dataNbs ? (
             <p className="flex items-center gap-[7px] text-apoio text-[var(--text-muted)]">
               <span className="size-[7px] shrink-0 rounded-full bg-pos" aria-hidden="true" />
-              Todas as lojas, dados do NBS de{" "}
+              {podeEditar ? "Todas as lojas" : "Sua loja"}, dados do NBS de{" "}
               {dataNbs.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
             </p>
           ) : undefined
@@ -88,7 +93,7 @@ export function DashboardHome() {
 
       <div className="mx-auto max-w-7xl px-6 py-8 max-md:px-4">
         {semDados ? (
-          <EmptyState />
+          <EmptyState podeEditar={podeEditar} />
         ) : (
           <div className="flex flex-col gap-4">
             {/* Alertas operacionais — no topo, sempre que houver algo */}
@@ -101,10 +106,13 @@ export function DashboardHome() {
               <UltimosDiasCard dias={7} contarDoZero={animar} />
             </Bloco>
 
-            {/* Top 5 carros pra repasse — porta de entrada principal do fluxo */}
-            <Bloco animar={animar} atraso={60}>
-              <RepassesWidget />
-            </Bloco>
+            {/* Top 5 carros pra repasse — porta de entrada principal do fluxo.
+                Só admin: "Subir agora" grava em repasses (D4: vendedor sem repasse). */}
+            {podeEditar && (
+              <Bloco animar={animar} atraso={60}>
+                <RepassesWidget />
+              </Bloco>
+            )}
 
             {/* Estoque: 4 números + composição + dias em estoque */}
             {isHydrated && veiculos.length > 0 && (
@@ -133,7 +141,7 @@ export function DashboardHome() {
                     tom="acc"
                     rotulo="Total (custo travado)"
                     valor={rolar(totalRs)}
-                    apoio={`${formatInt(totalQt)} carros em ${formatInt(meta?.total_lojas ?? 0)} lojas`}
+                    apoio={`${formatInt(totalQt)} carros em ${formatInt(totalLojas)} lojas`}
                   />
                 </div>
                 {outrosQt > 0 && (
@@ -244,7 +252,11 @@ export function DashboardHome() {
               <SectionHeader id="h-atalhos" title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car aria-hidden="true" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas-usados-matriz" icon={<TrendingUp aria-hidden="true" />} title="Vendas" desc="Painel por loja: margens, vendedores e evolução do mês" />
+                {podeEditar ? (
+                  <QuickCard href="/vendas-usados-matriz" icon={<TrendingUp aria-hidden="true" />} title="Vendas" desc="Painel por loja: margens, vendedores e evolução do mês" />
+                ) : (
+                  <QuickCard href="/vendas" icon={<TrendingUp aria-hidden="true" />} title="Minhas vendas" desc="As vendas em que você é o vendedor" />
+                )}
               </div>
             </Bloco>
           </div>
@@ -326,20 +338,28 @@ function QuickCard({ href, icon, title, desc }: { href: string; icon: ReactNode;
   );
 }
 
-function EmptyState() {
+function EmptyState({ podeEditar }: { podeEditar: boolean }) {
   return (
     <div className="mx-auto max-w-2xl rounded-superficie border border-dashed border-line2 bg-[var(--bg-surface)] p-12 text-center">
       <div className="mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-superficie bg-accbg text-acc">
         <RefreshCw className="h-6 w-6" aria-hidden="true" />
       </div>
       <h2 className="text-xl font-bold text-[var(--text-strong)]">Ainda sem dados do NBS</h2>
-      <p className="mt-2 text-sm text-[var(--text-muted)]">
-        Estoque e vendas chegam sozinhos pelo sync com o NBS, a cada 2h. Se nada aparecer depois disso,
-        confira o status do sync em Configurações.
-      </p>
-      <Link href="/configuracoes" className={cn(botaoClasses({ variante: "primario" }), "mt-6")}>
-        Abrir Configurações
-      </Link>
+      {podeEditar ? (
+        <>
+          <p className="mt-2 text-sm text-[var(--text-muted)]">
+            Estoque e vendas chegam sozinhos pelo sync com o NBS, a cada 2h. Se nada aparecer depois disso,
+            confira o status do sync em Configurações.
+          </p>
+          <Link href="/configuracoes" className={cn(botaoClasses({ variante: "primario" }), "mt-6")}>
+            Abrir Configurações
+          </Link>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-[var(--text-muted)]">
+          Nenhum veículo da sua loja nem venda sua por aqui ainda. Os dados chegam pelo sync com o NBS, a cada 2h.
+        </p>
+      )}
     </div>
   );
 }

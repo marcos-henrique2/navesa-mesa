@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { lerPapel, type Papel } from "@/lib/auth/rotas";
 
 /**
  * Helper de auth pro proxy (Next 16) / middleware do Supabase.
@@ -8,12 +9,19 @@ import { NextResponse, type NextRequest } from "next/server";
  * um refresh do token (via getClaims) e devolve a NextResponse com os cookies
  * atualizados sincronizados.
  *
+ * `papel` vem da claim `app_metadata.papel` do JWT (espelho da tabela `perfis`, trigger da
+ * 058). Vem do token validado pelo `getClaims()`: mudança de papel só chega aqui no próximo
+ * refresh do access token (até 1h). Aceito porque esta checagem é otimista; a barreira de
+ * verdade é o RLS (059) e o `exigirPapel` (consulta o banco) nas APIs. Sem papel válido =
+ * null (o proxy trata como sem acesso).
+ *
  * Padrão oficial Supabase para Next.js App Router:
  *   https://supabase.com/docs/guides/auth/server-side/nextjs
  */
 export async function updateSession(request: NextRequest): Promise<{
   response: NextResponse;
   user: { id: string; email: string | null } | null;
+  papel: Papel | null;
 }> {
   let response = NextResponse.next({ request });
 
@@ -51,5 +59,6 @@ export async function updateSession(request: NextRequest): Promise<{
   return {
     response,
     user: claims?.sub ? { id: claims.sub, email: typeof claims.email === "string" ? claims.email : null } : null,
+    papel: claims?.sub ? lerPapel(claims.app_metadata) : null,
   };
 }

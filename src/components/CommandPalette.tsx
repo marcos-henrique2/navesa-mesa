@@ -9,6 +9,7 @@ import { normalizarPlaca, placaCasa } from "@/lib/utils/placa";
 import { atalhosPalette } from "@/lib/navigation/menu";
 import { marcarNavegacaoSeca } from "@/lib/ui/indicador";
 import { ICONE_MENU } from "./icones-menu";
+import type { Papel } from "@/lib/auth/rotas";
 
 type ResultItem =
   | { tipo: "veiculo"; chassi: string; placa: string; modelo: string; marca: string; loja: string }
@@ -16,7 +17,7 @@ type ResultItem =
   | { tipo: "atalho"; rota: string; label: string; icone: ReactNode; externo?: boolean };
 
 
-export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabilitado: boolean; chatLan?: boolean }) {
+export function CommandPalette({ chatHabilitado, chatLan = false, papel }: { chatHabilitado: boolean; chatLan?: boolean; papel: Papel | null }) {
   const router = useRouter();
   const { veiculos, vendas } = useInventory();
   const [open, setOpen] = useState(false);
@@ -27,11 +28,11 @@ export function CommandPalette({ chatHabilitado, chatLan = false }: { chatHabili
   // da barra lateral). "Chat IA" só com o cérebro ligado — ver `atalhosPalette`.
   const atalhos = useMemo<ResultItem[]>(
     () =>
-      atalhosPalette(chatHabilitado, chatLan).map((a) => {
+      atalhosPalette(chatHabilitado, chatLan, papel).map((a) => {
         const Icone = ICONE_MENU[a.icone];
         return { tipo: "atalho", rota: a.rota, label: a.label, icone: <Icone className="h-4 w-4" />, externo: a.externo };
       }),
-    [chatHabilitado, chatLan],
+    [chatHabilitado, chatLan, papel],
   );
 
   // Abre com Ctrl+K / Cmd+K + escuta CustomEvent disparado pelo botão do header

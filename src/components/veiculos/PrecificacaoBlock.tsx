@@ -47,6 +47,7 @@ import { ConfidenceChip, type ConfidenceChipType } from "./ConfidenceChip";
 import { StrategySelector, type EstrategiaId, type EstrategiaItem } from "./StrategySelector";
 import { DetailsAccordion } from "./DetailsAccordion";
 import { FipeReviewDrawer } from "./FipeReviewDrawer";
+import { usePodeEditar } from "@/lib/auth/papel-contexto";
 import { BreakdownAjustes, FipeSecao, ComparaveisSecao } from "./PrecificacaoDetails";
 import {
   Numero,
@@ -106,6 +107,9 @@ function PrecificacaoView({
 }) {
   const aparencia = APARENCIA[diagnostico.status];
   const { Icon } = aparencia;
+  // Vendedor: somente leitura (acesso-por-perfil D5/D6). Vê diagnóstico, sugestão e o
+  // preço-alvo vigente, mas sem definir/revogar alvo, marcar reprecificação nem revisar FIPE.
+  const podeEditar = usePodeEditar();
 
   // ─ Estratégias derivadas da sugestão ─
   const estrategias = useMemo<EstrategiaItem[]>(() => {
@@ -460,54 +464,56 @@ function PrecificacaoView({
             />
           )}
 
-          {/* CTAs */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            {diagnostico.status !== "sem_dados" && (
-              <button
-                type="button"
-                onClick={handleDefinirPrecoAlvo}
-                disabled={salvandoAlvo}
-                aria-label={`Definir ${formatBRL(estrategiaSelecionada.valor)} como preço-alvo e copiar pra área de transferência`}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition",
-                  aparencia.ctaBg,
-                  aparencia.ctaText,
-                  aparencia.ctaHover,
-                  "focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-current/40",
-                  "disabled:cursor-not-allowed disabled:opacity-60",
-                )}
-              >
-                {copiado ? (
-                  <>
-                    <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
-                    Preço-alvo definido + copiado!
-                  </>
-                ) : (
-                  <>
-                    <Target className="h-4 w-4" aria-hidden="true" />
-                    {salvandoAlvo
-                      ? "Salvando…"
-                      : `Definir preço-alvo ${formatBRL(estrategiaSelecionada.valor)}`}
-                  </>
-                )}
-              </button>
-            )}
-            <MarcarButton
-              pendente={pendente}
-              carregando={carregandoMarca}
-              salvando={salvando}
-              desabilitado={diagnostico.status === "sem_dados" || diagnostico.precoEsperado <= 0}
-              onMarcar={handleMarcar}
-              onDesmarcar={handleDesmarcar}
-              veiculoLabel={`${veiculo.marca ?? ""} ${veiculo.modelo}`.trim()}
-            />
-          </div>
+          {/* CTAs (gravam preco_alvo / reprecificacao_sugerida: só admin) */}
+          {podeEditar && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {diagnostico.status !== "sem_dados" && (
+                <button
+                  type="button"
+                  onClick={handleDefinirPrecoAlvo}
+                  disabled={salvandoAlvo}
+                  aria-label={`Definir ${formatBRL(estrategiaSelecionada.valor)} como preço-alvo e copiar pra área de transferência`}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition",
+                    aparencia.ctaBg,
+                    aparencia.ctaText,
+                    aparencia.ctaHover,
+                    "focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-current/40",
+                    "disabled:cursor-not-allowed disabled:opacity-60",
+                  )}
+                >
+                  {copiado ? (
+                    <>
+                      <ClipboardCopy className="h-4 w-4" aria-hidden="true" />
+                      Preço-alvo definido + copiado!
+                    </>
+                  ) : (
+                    <>
+                      <Target className="h-4 w-4" aria-hidden="true" />
+                      {salvandoAlvo
+                        ? "Salvando…"
+                        : `Definir preço-alvo ${formatBRL(estrategiaSelecionada.valor)}`}
+                    </>
+                  )}
+                </button>
+              )}
+              <MarcarButton
+                pendente={pendente}
+                carregando={carregandoMarca}
+                salvando={salvando}
+                desabilitado={diagnostico.status === "sem_dados" || diagnostico.precoEsperado <= 0}
+                onMarcar={handleMarcar}
+                onDesmarcar={handleDesmarcar}
+                veiculoLabel={`${veiculo.marca ?? ""} ${veiculo.modelo}`.trim()}
+              />
+            </div>
+          )}
 
           {/* Indicador de preço-alvo ativo */}
           {!carregandoAlvo && precoAlvoAtivo && (
             <PrecoAlvoIndicador
               row={precoAlvoAtivo}
-              onRevogar={handleRevogarPrecoAlvo}
+              onRevogar={podeEditar ? handleRevogarPrecoAlvo : undefined}
               salvando={salvandoAlvo}
             />
           )}
@@ -576,7 +582,7 @@ function PrecificacaoView({
               fipeBatchPreco={fipeBatchPreco}
               fipeReferencia={fipeReferencia}
               modeloNbs={veiculo.modelo}
-              onAbrirDrawer={() => setDrawerOpen(true)}
+              onAbrirDrawer={podeEditar ? () => setDrawerOpen(true) : undefined}
             />
 
             {/* Comparáveis */}
@@ -587,11 +593,13 @@ function PrecificacaoView({
         </div>
       </section>
 
-      <FipeReviewDrawer
-        veiculo={veiculo}
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-      />
+      {podeEditar && (
+        <FipeReviewDrawer
+          veiculo={veiculo}
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+        />
+      )}
     </>
   );
 }

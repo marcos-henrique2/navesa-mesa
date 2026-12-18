@@ -12,6 +12,9 @@
  * só ajuda o comercial saber rapidamente quais carros têm condição especial.
  *
  * Persistência: tabela `veiculos_flags` (Supabase), chave por chassi.
+ *
+ * `somenteLeitura` (vendedor, acesso-por-perfil D5): mostra as marcações sem poder mudar
+ * nem salvar (o RLS barraria a gravação de qualquer jeito).
  */
 
 import { useEffect, useState } from "react";
@@ -20,7 +23,7 @@ import { getFlagsVeiculo, setFlagsVeiculo } from "@/lib/data/flags-veiculo";
 import { cn } from "@/lib/utils";
 import { showErrorToast, showSuccessToast } from "@/components/ui/Toast";
 
-export function FlagsVeiculo({ chassi }: { chassi: string }) {
+export function FlagsVeiculo({ chassi, somenteLeitura = false }: { chassi: string; somenteLeitura?: boolean }) {
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [emPromocao, setEmPromocao] = useState(false);
@@ -104,7 +107,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         <Tag className="h-4 w-4 text-[var(--text-muted)]" />
         <h3 className="text-sm font-semibold text-[var(--text-strong)]">Marcações comerciais</h3>
         <span className="text-xs text-[var(--text-muted)]">— sinalizações sem impacto no cálculo</span>
-        {dirty && (
+        {dirty && !somenteLeitura && (
           <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             alterações não salvas
           </span>
@@ -115,7 +118,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         {/* Em promoção */}
         <ToggleLinha
           ativo={emPromocao}
-          onChange={alternarPromocao}
+          onChange={somenteLeitura ? undefined : alternarPromocao}
           icone={<Tag className="h-4 w-4" />}
           titulo="Em promoção"
           descricao="Sinaliza que o veículo tem condição especial neste momento. Aparece como badge na listagem e no detalhe."
@@ -125,7 +128,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
         {/* Brinde em acessórios */}
         <ToggleLinha
           ativo={brinde}
-          onChange={alternarBrinde}
+          onChange={somenteLeitura ? undefined : alternarBrinde}
           icone={<Gift className="h-4 w-4" />}
           titulo="Brinde em acessórios"
           descricao="Indica que a venda inclui acessórios cortesia. O custo dos brindes deve ser computado em Acessórios no markup."
@@ -142,6 +145,7 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
               type="text"
               value={observacaoBrinde}
               onChange={onObservacaoChange}
+              readOnly={somenteLeitura}
               placeholder="ex: película + tapete + 1 revisão"
               maxLength={200}
               className="mt-1 w-full rounded-md border border-[var(--border-base)] bg-[var(--bg-surface)] px-3 py-1.5 text-sm focus:border-[var(--brand-500)] focus:outline-none"
@@ -149,15 +153,17 @@ export function FlagsVeiculo({ chassi }: { chassi: string }) {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={salvar}
-          disabled={!dirty || salvando}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--brand-800)] disabled:opacity-40"
-        >
-          {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
-          {salvando ? "Salvando…" : dirty ? "Salvar marcações" : "Tudo salvo"}
-        </button>
+        {!somenteLeitura && (
+          <button
+            type="button"
+            onClick={salvar}
+            disabled={!dirty || salvando}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--brand-700)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--brand-800)] disabled:opacity-40"
+          >
+            {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : dirty ? <Save className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+            {salvando ? "Salvando…" : dirty ? "Salvar marcações" : "Tudo salvo"}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -172,7 +178,8 @@ function ToggleLinha({
   corAtivo,
 }: {
   ativo: boolean;
-  onChange: () => void;
+  /** Ausente = somente leitura: o switch só mostra o estado. */
+  onChange?: () => void;
   icone: React.ReactNode;
   titulo: string;
   descricao: string;
@@ -195,8 +202,9 @@ function ToggleLinha({
         aria-checked={ativo}
         aria-label={titulo}
         onClick={onChange}
+        disabled={!onChange}
         className={cn(
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+          "relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-default",
           ativo ? "bg-[var(--brand-600)]" : "bg-[var(--bg-muted)]",
         )}
       >
