@@ -83,6 +83,8 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Não anunciar o framework no header X-Powered-By (reconhecimento).
+  poweredByHeader: false,
   async headers() {
     return [
       {
