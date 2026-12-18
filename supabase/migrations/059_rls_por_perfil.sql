@@ -22,6 +22,24 @@
 --      primeira coisa = auth_exigir_admin() (42501 para quem não é admin). Corpo idêntico.
 --   4. importar_interessados_repasse / importar_interesses_repasse /
 --      importar_repasse_auto_avaliar: revoke EXECUTE de PUBLIC e anon (tinham `=X` e anon=X).
+--      Com a 063 no ar (16/12/2026) isso já está feito; aqui é no-op.
+--   5. TRUNCATE sai de authenticated em toda tabela de public (menos convite_*), e do default
+--      ACL do postgres em public. TRUNCATE IGNORA RLS: com ele um vendedor apagaria `vendas`
+--      inteira. Nem o app nem o sync usam (o sync é service_role). Hoje o PostgREST não expõe
+--      TRUNCATE e nenhuma função o faz, então é defesa em profundidade. O rollback NÃO
+--      devolve (mesma lógica da 063 com o anon).
+--
+-- RELAÇÃO COM A 063 (aplicada em 16/12/2026): a 059 não dá grant a anon em nada. A trava do
+-- fim compara os grants de anon em public (fora convite_*) antes × depois: se subir, aborta.
+--
+-- FUNÇÕES DEFINER/RPC (inventário de 18/12/2026, ver doc §4.3): para o vendedor,
+--   • DEFINER com guarda de admin: admin_*, fila_disparo_whatsapp, marcar_lead_contatado
+--     (esta migration), estoque_registrar_diff e relatorio_purgar_lixeira (060, via
+--     relatorio_exigir_admin → auth_exigir_admin). Os auth_* só leem a própria linha.
+--   • INVOKER (aa_importar_avaliacoes, importar_*, mesa_*, relatorio_*, sincronizar_*):
+--     rodam com o RLS de quem chama; as policies abaixo barram leitura e escrita fora do escopo.
+--   • Triggers (fipe_batch_protege_manual etc.): não são chamáveis direto e só disparam em
+--     escrita que o RLS já deixou passar.
 --
 -- ESCOPO DO VENDEDOR (decisões do Marcos)
 --   D1  estoque = cod_empresa ∈ auth_lojas() (uso real: 1 loja)
@@ -35,18 +53,22 @@
 --   D10 exporta custo/valoriza/margem do estoque da loja: as colunas de custo estão em
 --      `veiculos`/`custos_estoque_detalhado`, liberadas por loja (decisão consciente)
 --
--- NÃO MEXE: cerebro_leitor_select (17 policies, USING true, TO cerebro_leitor) · grants do
--- cerebro_leitor · convite_confirmacoes/convite_* · service_role (BYPASSRLS: sync NBS e
--- backup continuam iguais) · grants de tabela.
+-- NÃO MEXE: cerebro_leitor_select (29 policies em 18/12/2026, USING true, TO cerebro_leitor) ·
+-- grants do cerebro_leitor · convite_confirmacoes/convite_* · service_role (BYPASSRLS: sync NBS
+-- e backup continuam iguais) · grants de tabela (fora o TRUNCATE do item 5).
 --
 -- TRAVAS
 --   • Topo: aborta se não houver admin ativo em perfis ou se faltar algum helper da 058.
---   • Fim: aborta se sobrar policy antiga, se o número de cerebro_leitor_select mudar, ou se
---     o admin (impersonado) não enxergar as mesmas contagens que o postgres.
+--   • Fim: aborta se sobrar policy antiga, se o número de cerebro_leitor_select mudar, se o
+--     admin (impersonado) não enxergar as mesmas contagens que o postgres, se o ACL de
+--     veiculos_atual mudar, se o anon ganhar qualquer grant, ou se sobrar TRUNCATE para
+--     authenticated.
 --   Tudo numa transação (SQL Editor): qualquer trava desfaz a migration inteira.
 --
--- IDEMPOTENTE: drop policy if exists + create; create or replace; revoke/grant repetíveis.
--- ROLLBACK: supabase/rollback/059_rollback.sql (restaura exatamente o estado de 10/12/2026).
+-- IDEMPOTENTE: drop policy if exists + create; create or replace; revoke/grant/alter default
+-- privileges repetíveis. O ensaio aplica 2x.
+-- ROLLBACK: supabase/rollback/059_rollback.sql (policies, view e funções voltam ao estado de
+-- 18/12/2026; NÃO devolve TRUNCATE a authenticated nem EXECUTE a anon se a 063 estiver no ar).
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
@@ -88,6 +110,24 @@ begin
 
   select count(*) into v_cer from pg_policies where policyname = 'cerebro_leitor_select';
   perform set_config('navesa.m059_cerebro_pol', v_cer::text, true);
+
+  -- fotos para as travas do fim: ACL de veiculos_atual (o cérebro e o app dependem dele) e
+  -- quantos grants o anon tem em public fora de convite_* (0 com a 063 no ar)
+  perform set_config('navesa.m059_va_acl',
+    (select coalesce(c.relacl::text, '') from pg_class c where c.oid = 'public.veiculos_atual'::regclass), true);
+  perform set_config('navesa.m059_anon',
+    ((select count(*)
+        from pg_class c
+        join pg_namespace ns on ns.oid = c.relnamespace
+        cross join lateral aclexplode(c.relacl) a
+       where ns.nspname = 'public' and c.relname not like 'convite\_%' and a.grantee = 'anon'::regrole)
+     + (select count(*)
+          from pg_proc p
+          cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+         where p.pronamespace = 'public'::regnamespace and p.proname not like 'convite\_%'
+           and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass
+                            and d.objid = p.oid and d.deptype = 'e')
+           and a.grantee in (0, 'anon'::regrole)))::text, true);
 end
 $$;
 
@@ -463,6 +503,41 @@ grant execute on function public.importar_repasse_auto_avaliar(jsonb)         to
 
 
 -- ═════════════════════════════════════════════════════════════════════════════
+-- 4b. TRUNCATE fora de authenticated (TRUNCATE ignora RLS)
+-- ═════════════════════════════════════════════════════════════════════════════
+-- Só tabelas (r/p) de public, menos convite_* e objetos de extensão. Views não têm TRUNCATE
+-- efetivo e o ACL de veiculos_atual fica intocado. service_role e postgres mantêm.
+
+do $$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in
+    select c.relname
+      from pg_class c
+      join pg_namespace ns on ns.oid = c.relnamespace
+     where ns.nspname = 'public'
+       and c.relkind in ('r', 'p')
+       and c.relname not like 'convite\_%'
+       and not exists (select 1 from pg_depend d
+                        where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+       and exists (select 1 from aclexplode(c.relacl) a
+                    where a.grantee = 'authenticated'::regrole and a.privilege_type = 'TRUNCATE')
+     order by c.relname
+  loop
+    execute format('revoke truncate on table public.%I from authenticated', r.relname);
+    n := n + 1;
+  end loop;
+  raise notice '059: TRUNCATE removido de authenticated em % tabela(s)', n;
+end
+$$;
+
+-- tabelas FUTURAS criadas pelo postgres em public também nascem sem TRUNCATE para authenticated
+alter default privileges for role postgres in schema public revoke truncate on tables from authenticated;
+
+
+-- ═════════════════════════════════════════════════════════════════════════════
 -- 5. VERIFICAÇÃO FINAL (aborta tudo se falhar)
 -- ═════════════════════════════════════════════════════════════════════════════
 
@@ -524,6 +599,44 @@ begin
   if (v_ad_va, v_ad_vd, v_ad_ld) is distinct from (v_pg_va, v_pg_vd, v_pg_ld) then
     raise exception '059: admin não enxerga tudo (veiculos_atual %/%, vendas %/%, leads %/%)',
       v_ad_va, v_pg_va, v_ad_vd, v_pg_vd, v_ad_ld, v_pg_ld;
+  end if;
+
+  -- 5.4 ACL de veiculos_atual igual ao de antes (app, service_role e cerebro_leitor)
+  if (select coalesce(c.relacl::text, '') from pg_class c where c.oid = 'public.veiculos_atual'::regclass)
+     is distinct from current_setting('navesa.m059_va_acl', true) then
+    raise exception '059: ACL de veiculos_atual mudou (antes %)', current_setting('navesa.m059_va_acl', true);
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'cerebro_leitor')
+     and not (has_table_privilege('cerebro_leitor', 'public.veiculos_atual', 'SELECT')
+              and has_function_privilege('cerebro_leitor', 'public.estoque_snapshot_atual_id()', 'EXECUTE')) then
+    raise exception '059: cerebro_leitor perdeu leitura de veiculos_atual ou EXECUTE em estoque_snapshot_atual_id()';
+  end if;
+
+  -- 5.5 anon não ganhou nada (063): grants de anon/PUBLIC em public fora de convite_* não sobem
+  if ((select count(*)
+         from pg_class c
+         join pg_namespace ns on ns.oid = c.relnamespace
+         cross join lateral aclexplode(c.relacl) a
+        where ns.nspname = 'public' and c.relname not like 'convite\_%' and a.grantee = 'anon'::regrole)
+      + (select count(*)
+           from pg_proc p
+           cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+          where p.pronamespace = 'public'::regnamespace and p.proname not like 'convite\_%'
+            and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass
+                             and d.objid = p.oid and d.deptype = 'e')
+            and a.grantee in (0, 'anon'::regrole)))
+     > coalesce(nullif(current_setting('navesa.m059_anon', true), '')::bigint, 0) then
+    raise exception '059: anon/PUBLIC ganhou grant em public (antes %)', current_setting('navesa.m059_anon', true);
+  end if;
+
+  -- 5.6 nenhum TRUNCATE para authenticated em tabela de public (fora convite_*)
+  select string_agg(c.relname, ', ') into v_sobra
+    from pg_class c
+    join pg_namespace ns on ns.oid = c.relnamespace
+   where ns.nspname = 'public' and c.relkind in ('r', 'p') and c.relname not like 'convite\_%'
+     and has_table_privilege('authenticated', c.oid, 'TRUNCATE');
+  if v_sobra is not null then
+    raise exception '059: authenticated ainda tem TRUNCATE em: %', v_sobra;
   end if;
 
   raise notice '059 OK: policies por perfil ativas; cérebro intacto (% policies); admin vê veiculos_atual=% vendas=% leads=%',

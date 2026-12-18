@@ -1,7 +1,7 @@
 -- Navesa Mesa — ROLLBACK da 059 (acesso por perfil, fase 3)
 --
--- Restaura EXATAMENTE o estado de 10/12/2026 (levantado em pg_policies / pg_proc /
--- pg_get_viewdef no remoto, só leitura), que é o estado da 054/057:
+-- Restaura o estado de 18/12/2026 (levantado em pg_policies / pg_proc / pg_get_viewdef no
+-- remoto, só leitura; 054/057 + 060–065):
 --   • remove perfil_select / perfil_admin_insert / perfil_admin_update / perfil_admin_delete
 --   • recria authenticated_all_access (ALL, USING/WITH CHECK (select auth.uid()) is not null)
 --     TO authenticated nas tabelas de sempre e TO public nas mesa_* (como a 057 deixou);
@@ -9,7 +9,11 @@
 --     authenticated_select (veiculos_origem_cache), as três SELECT TO authenticated
 --   • view veiculos_atual volta ao subselect da 052 (último snapshot com linhas)
 --   • fila_disparo_whatsapp e marcar_lead_contatado voltam ao corpo original (sem guarda)
---   • os 3 importadores voltam a ter EXECUTE para PUBLIC e anon
+--   • os 3 importadores voltam a ter EXECUTE para PUBLIC e anon — SÓ se a 063 NÃO estiver
+--     aplicada (anon ainda com grant em alguma tabela de public fora de convite_*). Com a 063
+--     no ar (produção desde 16/12/2026) o estado "antes da 059" já era sem anon: só avisa.
+--   • NÃO devolve TRUNCATE a authenticated (item 5 da 059): TRUNCATE ignora RLS, ninguém usa,
+--     e devolver seria reabrir um buraco. Mesma lógica da 063 com o anon.
 -- NÃO desfaz a 058 (perfis/helpers continuam; são inócuos). Para isso, depois deste
 -- arquivo, rode supabase/rollback/058_rollback.sql.
 -- Não toca cerebro_leitor_select nem convite_*.
@@ -329,11 +333,40 @@ END;
 $function$;
 
 
--- 4. IMPORTADORES: EXECUTE de volta para PUBLIC e anon (ACL original) ─────────────
+-- 4. IMPORTADORES: EXECUTE de volta para PUBLIC e anon SÓ sem a 063 ─────────────
+-- Condicional à 063 (espelha supabase/rollback/063_rollback.sql §3, que faz o inverso):
+-- a 063 tira o anon de toda tabela de public fora de convite_*. Se o anon ainda tem grant
+-- em alguma dessas tabelas, a 063 NÃO está aplicada e o ACL original volta. Se não tem, a
+-- 063 está no ar e devolver EXECUTE a PUBLIC/anon reabriria o que ela fechou.
 
-grant execute on function public.importar_interessados_repasse(bigint, jsonb) to public, anon;
-grant execute on function public.importar_interesses_repasse(bigint, jsonb)   to public, anon;
-grant execute on function public.importar_repasse_auto_avaliar(jsonb)         to public, anon;
+do $$
+declare
+  f text;
+  v_063 boolean := not exists (
+    select 1
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and c.relname not like 'convite\_%'
+       and exists (select 1 from aclexplode(c.relacl) a where a.grantee = 'anon'::regrole)
+  );
+begin
+  if v_063 then
+    raise notice '059_rollback: 063 está aplicada (anon sem grant em tabelas de public fora de convite_*) — importadores ficam SEM PUBLIC/anon (estado da 063)';
+  else
+    foreach f in array array[
+      'public.importar_interessados_repasse(bigint,jsonb)',
+      'public.importar_interesses_repasse(bigint,jsonb)',
+      'public.importar_repasse_auto_avaliar(jsonb)'
+    ] loop
+      if to_regprocedure(f) is not null then
+        execute format('grant execute on function %s to public, anon', f);
+      end if;
+    end loop;
+  end if;
+end
+$$;
 
 
 -- 5. VERIFICAÇÃO ───────────────────────────────────────────────────────────────
@@ -350,6 +383,17 @@ begin
   if v_novas > 0 then
     raise exception '059_rollback: ainda há % policies perfil_*', v_novas;
   end if;
-  raise notice '059_rollback OK: % authenticated_all_access (esperado 29 no remoto: 23 TO authenticated + 6 mesa_* TO public)', v_all;
+  -- com a 063 no ar, o rollback não pode ter reaberto nada para anon
+  if not exists (select 1
+                   from pg_class c
+                   join pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname = 'public' and c.relname not like 'convite\_%'
+                    and exists (select 1 from aclexplode(c.relacl) a where a.grantee = 'anon'::regrole))
+     and (has_function_privilege('anon', 'public.importar_interessados_repasse(bigint,jsonb)', 'EXECUTE')
+          or has_function_privilege('anon', 'public.importar_interesses_repasse(bigint,jsonb)', 'EXECUTE')
+          or has_function_privilege('anon', 'public.importar_repasse_auto_avaliar(jsonb)', 'EXECUTE')) then
+    raise exception '059_rollback: a 063 está no ar e um importador ficou executável por anon';
+  end if;
+  raise notice '059_rollback OK: % authenticated_all_access (esperado 35 no remoto em 18/12/2026: 29 TO authenticated + 6 mesa_* TO public)', v_all;
 end
 $$;

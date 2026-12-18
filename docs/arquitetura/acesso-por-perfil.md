@@ -183,6 +183,26 @@ Regra para views novas: **sempre `security_invoker = on`** (já é convenção d
 | `cerebro_leitor` | Nenhum: tem policy própria `USING true` e GRANTs próprios; as policies novas são `TO authenticated` | Não dropar nem alterar `cerebro_leitor_select`. Teste T7 em §8 |
 | `anon` | Continua sem nada (exceto `convite_*`) | |
 
+### 4.5 Inventário real de 18/12/2026 (Dara, só SELECT no remoto) e o que a 059 faz
+
+Estado do banco: 058, 060–065 aplicadas (063 registrada em `schema_migrations` 20261216124354);
+46 tabelas em `public`, todas com RLS ligado; 35 `authenticated_all_access` (29 TO authenticated
++ 6 `mesa_*` TO public); 29 `cerebro_leitor_select`; 2 admins ativos em `perfis`; anon sem nenhum
+grant em `public` fora de `convite_*` (tabelas, sequences e funções).
+
+| Objeto | Achado | O que a 059 faz |
+|---|---|---|
+| 46 tabelas de `public` | todas cobertas pelo `cfg` da 059 (fora `perfis`, da 058, e `convite_confirmacoes`, outro app) | `perfil_select` + `perfil_admin_*`; ensaio S5 prova que nenhuma ficou de fora |
+| `aa_avaliacao_vigente`, `mesa_decisao_vigente`, `mesa_rodada_resumo`, `veiculos_origem`, `veiculos_atual` | todas `security_invoker` | herdam o RLS das tabelas; `veiculos_atual` recriada com as 31 colunas e o ACL de hoje |
+| `relatorio_privado` / `relatorio_visita_propria_*` | RESTRICTIVE | intocadas (a 059 só mexe nas PERMISSIVE) |
+| `estoque_registrar_diff`, `relatorio_purgar_lixeira` | DEFINER, EXECUTE para authenticated | já têm guarda: `relatorio_exigir_admin()` → `auth_exigir_admin()` (42501). Ensaio T6k/T6l |
+| `relatorio_*` (RPCs), `aa_importar_avaliacoes`, `importar_*`, `sincronizar_*`, `mesa_*` | INVOKER | RLS de quem chama; ensaio T6j chama todas como vendedor e o T16 prova 0 linhas gravadas |
+| `fipe_batch_protege_manual` e demais funções de trigger | sem EXECUTE para authenticated/anon (063) | nada (ensaio S9) |
+| `podar_snapshots_veiculos`, `veiculos_origem_cache_*` | só postgres/service_role | nada (ensaio S10/T6m) |
+| **TRUNCATE para authenticated em 25 tabelas** | TRUNCATE ignora RLS | **revogado** (+ default ACL do postgres em public). O rollback NÃO devolve |
+| importadores sem anon | 063 já revogou | revoke da 059 vira no-op; o rollback só devolve anon se a 063 NÃO estiver no ar |
+| `convite_excluir/painel/vagas` | DEFINER, anon+authenticated | fora do escopo (outro app) |
+
 ---
 
 ## 5. Proteção de rotas no Next 16
