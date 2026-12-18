@@ -180,7 +180,7 @@ export function ConfigurarRelatorioEstoqueModal({
   );
   const [passo, setPasso] = useState<"colunas" | "salvar">("colunas");
   // RENAVAM (066) só é oferecido/exportado para admin; quem não é admin nem vê a coluna.
-  const ehAdmin = useEhAdmin();
+  const { ehAdmin, carregando: carregandoPapel } = useEhAdmin();
   const colunasPermitidas = semColunasRestritas(colunasSel, ehAdmin);
   const temColunaAA = colunasSel.some((k) => COLUNAS_AA.includes(k));
   const esperandoAA = carregandoAA && temColunaAA;
@@ -396,7 +396,7 @@ export function ConfigurarRelatorioEstoqueModal({
       : `${totalColunasVisiveis} coluna${totalColunasVisiveis === 1 ? "" : "s"} em ${totalGruposVisiveis} grupo${totalGruposVisiveis === 1 ? "" : "s"} encontrada${totalColunasVisiveis === 1 ? "" : "s"} para "${busca.trim()}".`;
 
   async function exportar() {
-    if (exportando || nenhumaColuna || esperandoAA) return;
+    if (exportando || nenhumaColuna || esperandoAA || carregandoPapel) return;
     setExportando(true);
     try {
       const { baixarRelatorioEstoque, construirDefEstoque } = await import("@/lib/export/relatorio/estoque");
@@ -738,7 +738,7 @@ export function ConfigurarRelatorioEstoqueModal({
             <button
               type="button"
               onClick={() => setPasso("salvar")}
-              disabled={nenhumaColuna}
+              disabled={nenhumaColuna || carregandoPapel}
               className="rounded-md border border-[var(--brand-700)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--brand-700)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
             >
               Salvar como relatório…
@@ -747,11 +747,11 @@ export function ConfigurarRelatorioEstoqueModal({
           <button
             type="button"
             onClick={exportar}
-            disabled={exportando || nenhumaColuna || esperandoAA}
+            disabled={exportando || nenhumaColuna || esperandoAA || carregandoPapel}
             className="inline-flex items-center gap-2 rounded-md bg-[var(--brand-700)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--brand-800)] disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            {exportando ? "Gerando…" : esperandoAA ? "Carregando Auto Avaliar…" : "Exportar"}
+            {exportando ? "Gerando…" : carregandoPapel ? "Carregando…" : esperandoAA ? "Carregando Auto Avaliar…" : "Exportar"}
           </button>
         </div>
         </>

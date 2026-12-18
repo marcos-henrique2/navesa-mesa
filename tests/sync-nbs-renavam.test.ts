@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { montarPayloadRenavam, paresRenavam } from "../scripts/sync-nbs/renavam";
+import { chassiDaLinha, mapearVeiculos } from "../scripts/sync-nbs/mapear-veiculo";
 
 const AGORA = new Date("2026-12-18T12:00:00.000Z");
 const VISTO = AGORA.toISOString();
@@ -62,16 +63,28 @@ describe("montarPayloadRenavam", () => {
 });
 
 describe("paresRenavam", () => {
-  it("usa o chassi do VeiculoParsed da mesma linha (não o cru do Oracle)", () => {
-    const rows = [
-      { CHASSI: " ABC ", RENAVAM: "111" },
-      { CHASSI: "DEF", RENAVAM: null },
+  it("tira o chassi da própria linha, igual ao chassi que o mapeador grava em veiculos", () => {
+    const rows: Record<string, unknown>[] = [
+      { CHASSI: " ABC ", RENAVAM: "111", COD_EMPRESA: 2 },
+      { CHASSI: null, CHASSI_COMPLETO: "DEF", RENAVAM: " 222 ", COD_EMPRESA: 2 },
+      { NUM_CHASSI: "GHI", RENAVAM: null, COD_EMPRESA: 2 },
     ];
-    const pares = paresRenavam(rows, ["ABC", "DEF"]);
-    assert.deepEqual(pares, [
-      { chassi: "ABC", renavam: "111" },
-      { chassi: "DEF", renavam: null },
+    const pares = paresRenavam(rows);
+    assert.deepEqual(pares.map((p) => p.chassi), ["ABC", "DEF", "GHI"]);
+    assert.deepEqual(
+      pares.map((p) => p.chassi),
+      mapearVeiculos(rows).veiculos.map((v) => v.chassi),
+    );
+    assert.deepEqual(montarPayloadRenavam(pares, AGORA), [
+      { chassi: "ABC", renavam: "111", visto_em: VISTO },
+      { chassi: "DEF", renavam: "222", visto_em: VISTO },
     ]);
-    assert.deepEqual(montarPayloadRenavam(pares, AGORA), [{ chassi: "ABC", renavam: "111", visto_em: VISTO }]);
+  });
+
+  it("não depende da ordem/tamanho de outra lista (sem junção por índice)", () => {
+    const rows = [{ CHASSI: "B", RENAVAM: "2" }, { CHASSI: "A", RENAVAM: "1" }];
+    assert.deepEqual(paresRenavam([...rows].reverse()).map((p) => p.chassi), ["A", "B"]);
+    assert.equal(chassiDaLinha({ RENAVAM: "1" }), "");
+    assert.deepEqual(montarPayloadRenavam(paresRenavam([{ RENAVAM: "1" }]), AGORA), []);
   });
 });

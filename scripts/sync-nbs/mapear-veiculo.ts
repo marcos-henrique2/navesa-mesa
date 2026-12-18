@@ -218,6 +218,14 @@ function asStr(v: unknown): string | null {
   return s === "" ? null : s;
 }
 
+/**
+ * Chassi de uma linha crua de NBS.VEICULOS, EXATAMENTE como vai para `veiculos.chassi`
+ * (mesmos candidatos + trim). Reusado pelo passo do RENAVAM (renavam.ts) para gravar a mesma chave.
+ */
+export function chassiDaLinha(row: Record<string, unknown>): string {
+  return asStr(achaColuna(row, CANDIDATOS.chassi)?.valor) ?? "";
+}
+
 function asNum(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = typeof v === "number" ? v : Number(v);

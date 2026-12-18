@@ -5,6 +5,11 @@
 -- atual; os de carros que já saíram só voltam se o sync fizer carga histórica.
 -- Antes: tirar a coluna RENAVAM do front e o passo do sync (ou deixar o passo NÃO fatal).
 --
+-- FRONT REVERTIDO: relatório salvo que tenha a coluna "renavam" deixa de ABRIR num front sem ela
+-- (lerDefinicao, src/lib/relatorios/definicao.ts: coluna de catálogo desconhecida = erro "não existe
+-- mais no catálogo"). Antes de reverter o front, tirar a coluna Renavam desses relatórios (Editar
+-- colunas) ou limpar a definição no banco; reverter só o banco (este rollback) não tem esse efeito.
+--
 -- IDEMPOTENTE. APLICAÇÃO: SQL Editor, o arquivo inteiro.
 
 set local lock_timeout = '5s';

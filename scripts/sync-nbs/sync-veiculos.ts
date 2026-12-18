@@ -69,7 +69,7 @@ export type ResultadoSyncVeiculos = {
   filtroPlausivel: boolean;
   veiculos: VeiculoParsed[];
   /**
-   * (chassi do veículo, NBS.VEICULOS.RENAVAM cru) por linha — vai SÓ para `veiculo_renavam` (066),
+   * (chassi da linha, mesma regra de `veiculos.chassi`; NBS.VEICULOS.RENAVAM cru) por linha — vai SÓ para `veiculo_renavam` (066),
    * nunca para `veiculos`/`VeiculoParsed` (ver renavam.ts).
    */
   renavams: ParRenavam[];
@@ -237,7 +237,7 @@ export async function syncVeiculos(conn: Connection): Promise<ResultadoSyncVeicu
     contagemConsignados,
     filtroPlausivel,
     veiculos,
-    renavams: paresRenavam(rows, veiculos.map((v) => v.chassi)),
+    renavams: paresRenavam(rows),
     amostra: veiculos.slice(0, 5),
     lookupsEncontrados,
     tempoMsMapaValoriza,

@@ -15,6 +15,7 @@
  * O passo NÃO é fatal (index.ts): erro (ex.: 066 não aplicada) vira aviso e o snapshot segue.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { chassiDaLinha } from "./mapear-veiculo";
 
 export type LinhaRenavam = { chassi: string; renavam: string; visto_em: string };
 
@@ -29,11 +30,11 @@ function texto(v: unknown): string | null {
 }
 
 /**
- * Pares (chassi do VeiculoParsed, RENAVAM cru) na mesma ordem: `mapearVeiculos` devolve 1 veículo
- * por linha, na ordem das linhas.
+ * Pares (chassi, RENAVAM cru) tirados da PRÓPRIA linha: o chassi sai de `chassiDaLinha`, a mesma
+ * regra (candidatos + trim) que o mapeador usa para `veiculos.chassi` — sem juntar por índice.
  */
-export function paresRenavam(rows: readonly Record<string, unknown>[], chassis: readonly string[]): ParRenavam[] {
-  return rows.map((row, i) => ({ chassi: chassis[i], renavam: row["RENAVAM"] }));
+export function paresRenavam(rows: readonly Record<string, unknown>[]): ParRenavam[] {
+  return rows.map((row) => ({ chassi: chassiDaLinha(row), renavam: row["RENAVAM"] }));
 }
 
 /** Payload do upsert (PURO): trim, linha vazia fora, dedupe por chassi (última vence). */

@@ -56,7 +56,7 @@ export function EditarColunasDialog({
   const [mostrarUltima, setMostrarUltima] = useState(def.mostrarUltimaAlteracao !== false);
   const [novaCat, setNovaCat] = useState<string>("");
   const [salvando, setSalvando] = useState(false);
-  const ehAdmin = useEhAdmin();
+  const { ehAdmin } = useEhAdmin();
 
   const depois: DefinicaoRelatorio = useMemo(
     () => ({ ...def, colunas: ordenarColunasFixas(cols), mostrarUltimaAlteracao: mostrarUltima }),

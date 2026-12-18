@@ -60,7 +60,8 @@ language sql as $$
   insert into ensaio_066.resultado (teste, status, detalhe) values (p_teste, p_status, p_detalhe)
 $$;
 
--- Lê veiculo_renavam como um papel/usuário. Devolve a contagem ou o SQLSTATE do erro.
+-- Lê veiculo_renavam como um papel/usuário. Devolve a contagem, 'ERRO <sqlstate>' do SELECT ou
+-- 'ERRO SETROLE <sqlstate>' quando nem o SET ROLE passou.
 -- p_sub NULL = sem JWT. Roda no contexto de quem chama (postgres), que é membro dos papéis.
 create function ensaio_066.ler_como(p_role text, p_sub uuid, p_filtro text default null)
 returns text
@@ -72,8 +73,14 @@ begin
   perform set_config('request.jwt.claims',
     case when p_sub is null then json_build_object('role', p_role)::text
          else json_build_object('sub', p_sub, 'role', p_role)::text end, true);
+  -- SET ROLE à parte: falhar aqui (postgres sem SET no papel) NÃO é "sem acesso à tabela".
   begin
     execute format('set local role %I', p_role);
+  exception when others then
+    perform set_config('request.jwt.claims', '', true);
+    return 'ERRO SETROLE ' || sqlstate;
+  end;
+  begin
     execute 'select count(*) from public.veiculo_renavam'
             || case when p_filtro is null then '' else ' where ' || p_filtro end
       into v_n;
@@ -87,6 +94,19 @@ begin
 end
 $$;
 
+-- Confere o resultado de ler_como/gravar_como. Se nem deu para virar o papel ('ERRO SETROLE …'),
+-- o teste não prova nada: registra ATENÇÃO (nunca PASSOU por engano).
+create function ensaio_066.ok_como(p_teste text, p_r text, p_esperado text) returns void
+language plpgsql as $$
+begin
+  if p_r like 'ERRO SETROLE%' then
+    perform ensaio_066.reg(p_teste, 'ATENÇÃO', 'não deu para virar o papel (' || p_r || '): teste não executado');
+  else
+    perform ensaio_066.ok(p_teste, p_r = p_esperado, p_r);
+  end if;
+end
+$$;
+
 -- Tenta gravar como um papel/usuário. Devolve 'gravou' ou o SQLSTATE.
 create function ensaio_066.gravar_como(p_role text, p_sub uuid)
 returns text
@@ -97,8 +117,14 @@ begin
   perform set_config('request.jwt.claims',
     case when p_sub is null then json_build_object('role', p_role)::text
          else json_build_object('sub', p_sub, 'role', p_role)::text end, true);
+  -- SET ROLE à parte (ver ler_como).
   begin
     execute format('set local role %I', p_role);
+  exception when others then
+    perform set_config('request.jwt.claims', '', true);
+    return 'ERRO SETROLE ' || sqlstate;
+  end;
+  begin
     execute $q$insert into public.veiculo_renavam (chassi, renavam) values ('ENSAIO066INTRUSO', '12345678900')$q$;
     v_r := 'gravou';
   exception when others then
@@ -603,15 +629,24 @@ begin
   update public.veiculo_renavam set renavam = '12345678900', visto_em = now() where chassi = 'ENSAIO066A0000001';
   select atualizado_em into v_atu2 from public.veiculo_renavam where chassi = 'ENSAIO066A0000001';
   perform ensaio_066.ok('D3 mesmo renavam + visto_em: atualizado_em igual', v_atu2 = v_atu, '');
+  -- D4 precisa partir de um atualizado_em ANTIGO (senão "= now()" já era verdade antes do update):
+  -- desliga o trigger só para envelhecer o valor, religa e então muda o RENAVAM.
+  alter table public.veiculo_renavam disable trigger veiculo_renavam_atualizado;
+  update public.veiculo_renavam set atualizado_em = now() - interval '1 day' where chassi = 'ENSAIO066A0000001';
+  alter table public.veiculo_renavam enable trigger veiculo_renavam_atualizado;
+  select atualizado_em into v_atu from public.veiculo_renavam where chassi = 'ENSAIO066A0000001';
+  perform ensaio_066.ok('D4a atualizado_em envelhecido antes do teste', v_atu = now() - interval '1 day', v_atu::text);
   update public.veiculo_renavam set renavam = '123456789' where chassi = 'ENSAIO066A0000001';
-  perform ensaio_066.ok('D4 renavam mudou: continua válido e atualizado_em = now()',
-    (select renavam_valido and atualizado_em = now() from public.veiculo_renavam where chassi = 'ENSAIO066A0000001'), '');
+  select atualizado_em into v_atu2 from public.veiculo_renavam where chassi = 'ENSAIO066A0000001';
+  perform ensaio_066.ok('D4 renavam mudou: trigger levou atualizado_em de now()-1 dia para now()',
+    v_atu2 = now() and v_atu2 > v_atu
+    and (select renavam_valido from public.veiculo_renavam where chassi = 'ENSAIO066A0000001'), v_atu2::text);
 
   -- authenticated SEM perfil (uuid aleatório): 0 linhas e não grava
   v_r := ensaio_066.ler_como('authenticated', gen_random_uuid());
-  perform ensaio_066.ok('D5 authenticated sem perfil lê 0 linhas', v_r = '0', v_r);
+  perform ensaio_066.ok_como('D5 authenticated sem perfil lê 0 linhas', v_r, '0');
   v_r := ensaio_066.gravar_como('authenticated', gen_random_uuid());
-  perform ensaio_066.ok('D6 authenticated sem perfil não grava', v_r = 'ERRO 42501', v_r);
+  perform ensaio_066.ok_como('D6 authenticated sem perfil não grava', v_r, 'ERRO 42501');
 
   -- vendedor real (perfil ativo não admin)
   select user_id into v_vend from public.perfis where ativo and papel <> 'admin' limit 1;
@@ -619,7 +654,7 @@ begin
     perform ensaio_066.reg('D7 vendedor real lê 0 linhas', 'INFO', 'nenhum perfil ativo não admin cadastrado; D5 cobre o caso');
   else
     v_r := ensaio_066.ler_como('authenticated', v_vend);
-    perform ensaio_066.ok('D7 vendedor real lê 0 linhas', v_r = '0', v_r);
+    perform ensaio_066.ok_como('D7 vendedor real lê 0 linhas', v_r, '0');
   end if;
 
   -- admin real
@@ -628,32 +663,33 @@ begin
     perform ensaio_066.reg('D8 admin lê', 'ATENÇÃO', 'nenhum perfil admin ativo: ninguém leria a tabela');
   else
     v_r := ensaio_066.ler_como('authenticated', v_admin, $f$chassi like 'ENSAIO066%'$f$);
-    perform ensaio_066.ok('D8 admin lê os 2 carros de ensaio', v_r = '2', v_r);
+    perform ensaio_066.ok_como('D8 admin lê os 2 carros de ensaio', v_r, '2');
     v_r := ensaio_066.ler_como('authenticated', v_admin);
-    perform ensaio_066.ok('D9 admin vê tudo (= postgres)',
-      v_r = (select count(*) from public.veiculo_renavam)::text, v_r);
+    perform ensaio_066.ok_como('D9 admin vê tudo (= postgres)',
+      v_r, (select count(*) from public.veiculo_renavam)::text);
     v_r := ensaio_066.gravar_como('authenticated', v_admin);
-    perform ensaio_066.ok('D10 nem o admin grava pelo app (só o sync/service_role)', v_r = 'ERRO 42501', v_r);
+    perform ensaio_066.ok_como('D10 nem o admin grava pelo app (só o sync/service_role)', v_r, 'ERRO 42501');
   end if;
 
   -- anon
   v_r := ensaio_066.ler_como('anon', null);
-  perform ensaio_066.ok('D11 anon sem acesso', v_r = 'ERRO 42501', v_r);
+  perform ensaio_066.ok_como('D11 anon sem acesso', v_r, 'ERRO 42501');
 
   -- cerebro_leitor
   if exists (select 1 from pg_roles where rolname = 'cerebro_leitor') then
-    if pg_has_role(current_user, 'cerebro_leitor', 'MEMBER') then
+    -- SET (não MEMBER): o postgres pode ser MEMBER sem poder fazer SET ROLE (PG16+).
+    if pg_has_role(current_user, 'cerebro_leitor', 'SET') then
       v_r := ensaio_066.ler_como('cerebro_leitor', null);
-      perform ensaio_066.ok('D12 cerebro_leitor sem acesso', v_r = 'ERRO 42501', v_r);
+      perform ensaio_066.ok_como('D12 cerebro_leitor sem acesso', v_r, 'ERRO 42501');
     else
       perform ensaio_066.reg('D12 cerebro_leitor', 'INFO',
-        'postgres não é membro de cerebro_leitor; coberto por C8/C9');
+        'postgres não pode fazer SET ROLE cerebro_leitor; coberto por C8/C9');
     end if;
   end if;
 
   -- service_role grava (como o sync)
   v_r := ensaio_066.gravar_como('service_role', null);
-  perform ensaio_066.ok('D13 service_role grava', v_r = 'gravou', v_r);
+  perform ensaio_066.ok_como('D13 service_role grava', v_r, 'gravou');
 end
 $$;
 
@@ -692,6 +728,11 @@ $$;
 -- atual; os de carros que já saíram só voltam se o sync fizer carga histórica.
 -- Antes: tirar a coluna RENAVAM do front e o passo do sync (ou deixar o passo NÃO fatal).
 --
+-- FRONT REVERTIDO: relatório salvo que tenha a coluna "renavam" deixa de ABRIR num front sem ela
+-- (lerDefinicao, src/lib/relatorios/definicao.ts: coluna de catálogo desconhecida = erro "não existe
+-- mais no catálogo"). Antes de reverter o front, tirar a coluna Renavam desses relatórios (Editar
+-- colunas) ou limpar a definição no banco; reverter só o banco (este rollback) não tem esse efeito.
+--
 -- IDEMPOTENTE. APLICAÇÃO: SQL Editor, o arquivo inteiro.
 
 set local lock_timeout = '5s';
@@ -720,6 +761,11 @@ $$;
 -- PERDE os RENAVAMs gravados: o próximo sync (depois de reaplicar a 066) regrava os do estoque
 -- atual; os de carros que já saíram só voltam se o sync fizer carga histórica.
 -- Antes: tirar a coluna RENAVAM do front e o passo do sync (ou deixar o passo NÃO fatal).
+--
+-- FRONT REVERTIDO: relatório salvo que tenha a coluna "renavam" deixa de ABRIR num front sem ela
+-- (lerDefinicao, src/lib/relatorios/definicao.ts: coluna de catálogo desconhecida = erro "não existe
+-- mais no catálogo"). Antes de reverter o front, tirar a coluna Renavam desses relatórios (Editar
+-- colunas) ou limpar a definição no banco; reverter só o banco (este rollback) não tem esse efeito.
 --
 -- IDEMPOTENTE. APLICAÇÃO: SQL Editor, o arquivo inteiro.
 
