@@ -28,7 +28,7 @@ const CANDIDATOS: Record<CampoOracle, string[]> = {
   ano_fabricacao: ["ANO_FABRICACAO", "ANO_FAB"],
   ano_modelo: ["ANO_MODELO", "ANO_MOD"],
   cor_externa: ["COR_EXTERNA"],
-  renavam: ["RENAVAM"], // não existe em NBS.VEICULOS — fica null (confirmado)
+  renavam: ["RENAVAM"], // NBS.VEICULOS.RENAVAM (VARCHAR2(15)); o sync de vendas grava em vendas.renavam
   km: ["KM", "KM_ATUAL", "QUILOMETRAGEM", "KM_USADO"],
 
   cod_empresa: ["COD_EMPRESA_VENDEDORA", "COD_EMPRESA"],

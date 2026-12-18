@@ -3,6 +3,7 @@ import type { VeiculoParsed } from "../../src/lib/parsers/nbs-xlsx";
 import { mapearVeiculos, type LookupsVeiculo } from "./mapear-veiculo";
 import { carregarMapaValoriza } from "./valoriza";
 import { carregarMapasCustosDetalhados } from "./custos-estoque-detalhado";
+import { paresRenavam, type ParRenavam } from "./renavam";
 
 // Limites de sanidade pra validar o filtro "em estoque hoje". Validado contra
 // export real e completo do estoque de SEMINOVOS (`estoque 2.xlsx`, 1.124
@@ -67,6 +68,11 @@ export type ResultadoSyncVeiculos = {
   contagemConsignados: number;
   filtroPlausivel: boolean;
   veiculos: VeiculoParsed[];
+  /**
+   * (chassi da linha, mesma regra de `veiculos.chassi`; NBS.VEICULOS.RENAVAM cru) por linha — vai SÓ para `veiculo_renavam` (066),
+   * nunca para `veiculos`/`VeiculoParsed` (ver renavam.ts).
+   */
+  renavams: ParRenavam[];
   amostra: VeiculoParsed[];
   lookupsEncontrados: {
     tabelasCombustivelOuCor: string[];
@@ -175,6 +181,7 @@ export async function syncVeiculos(conn: Connection): Promise<ResultadoSyncVeicu
       contagemConsignados,
       filtroPlausivel,
       veiculos: [],
+      renavams: [],
       amostra: [],
       lookupsEncontrados,
       tempoMsMapaValoriza: 0,
@@ -230,6 +237,7 @@ export async function syncVeiculos(conn: Connection): Promise<ResultadoSyncVeicu
     contagemConsignados,
     filtroPlausivel,
     veiculos,
+    renavams: paresRenavam(rows),
     amostra: veiculos.slice(0, 5),
     lookupsEncontrados,
     tempoMsMapaValoriza,

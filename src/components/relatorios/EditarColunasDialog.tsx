@@ -8,7 +8,8 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Archive, Plus, RotateCcw, X } from "lucide-react";
-import { COLUNAS_ESTOQUE, type ColunaKey } from "@/lib/export/colunas-estoque";
+import { COLUNAS_ESTOQUE, colunasOferecidas, type ColunaKey } from "@/lib/export/colunas-estoque";
+import { useEhAdmin } from "@/lib/hooks/useEhAdmin";
 import {
   LIMITE_LABEL,
   LIMITE_PREENCHIVEIS,
@@ -55,6 +56,7 @@ export function EditarColunasDialog({
   const [mostrarUltima, setMostrarUltima] = useState(def.mostrarUltimaAlteracao !== false);
   const [novaCat, setNovaCat] = useState<string>("");
   const [salvando, setSalvando] = useState(false);
+  const { ehAdmin } = useEhAdmin();
 
   const depois: DefinicaoRelatorio = useMemo(
     () => ({ ...def, colunas: ordenarColunasFixas(cols), mostrarUltimaAlteracao: mostrarUltima }),
@@ -66,7 +68,8 @@ export function EditarColunasDialog({
   const visiveis = cols.filter((c) => c.tipo === "catalogo" || !c.arquivada);
   const qtdInicio = visiveis.filter(ehInicio).length;
   const keysUsadas = new Set(cols.filter((c) => c.tipo === "catalogo").map((c) => (c as { key: string }).key));
-  const catalogoLivre = COLUNAS_ESTOQUE.filter((c) => !keysUsadas.has(c.key));
+  // Colunas só de admin (RENAVAM, 066) só são oferecidas a admin.
+  const catalogoLivre = colunasOferecidas(ehAdmin).filter((c) => !keysUsadas.has(c.key));
 
   // Referências possíveis para avisos: colunas de moeda (do estoque ou preenchíveis).
   const refsMoeda: { ref: RefAviso; label: string }[] = [

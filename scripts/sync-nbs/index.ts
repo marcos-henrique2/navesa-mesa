@@ -37,6 +37,7 @@ import {
   construirRegistroDebug,
 } from "./calcular-markup-estoque";
 import { deveRodarPoda, podarSnapshotsVeiculos } from "./podar-snapshots";
+import { gravarRenavams, montarPayloadRenavam } from "./renavam";
 
 /**
  * Orquestrador da sincronização NBS (Oracle) → Supabase.
@@ -306,6 +307,16 @@ async function main() {
         linhasGravadasVeiculos = gravacao.inseridos;
         snapshotIdAtual = gravacao.snapshotId;
         console.log(`\nGravação real: snapshot ${gravacao.snapshotId} criado, ${gravacao.inseridos} veículo(s) inserido(s).`);
+
+        // RENAVAM → veiculo_renavam (066, só admin). NÃO fatal: erro (ex.: 066 não aplicada) é aviso
+        // e o snapshot acima continua valendo.
+        try {
+          const linhasRenavam = montarPayloadRenavam(resultadoVeiculos.renavams, new Date());
+          const gravadosRenavam = await gravarRenavams(sbEscrita, linhasRenavam);
+          console.log(`RENAVAM: ${gravadosRenavam} carro(s) gravado(s) em veiculo_renavam.`);
+        } catch (errRenavam) {
+          console.warn(`  (aviso) RENAVAM não gravado (snapshot segue): ${errRenavam instanceof Error ? errRenavam.message : String(errRenavam)}`);
+        }
       }
 
       const fimVeiculos = new Date();

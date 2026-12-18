@@ -3,7 +3,7 @@
  *
  * Gera o MESMO XLSX do botão "Relatório customizado" da tela Estoque, chamando o gerador do site
  * (`construirDefEstoque` + `gerarRelatorioEstoque`, src/lib/export/relatorio/estoque.ts) com o
- * catálogo de colunas do site (`COLUNAS_ESTOQUE`). Título, linha de meta, headers, formatos R$/km,
+ * catálogo de colunas do site (`COLUNAS_ESTOQUE_PUBLICAS`: sem as colunas só de admin, como o RENAVAM). Título, linha de meta, headers, formatos R$/km,
  * TOTAIS/MÉDIA, autofiltro e colunas em branco amarelas saem idênticos; os valores vêm dos
  * mesmos getters (Custo Real = calcularCustoReal(entrada, valoriza), Valoriza = veiculos.valoriza).
  *
@@ -28,7 +28,7 @@ import { z } from "zod";
 import type { VeiculoParsed } from "@/lib/parsers/tipos-nbs";
 import {
   CATALOGO_ESTOQUE,
-  COLUNAS_ESTOQUE,
+  COLUNAS_ESTOQUE_PUBLICAS,
   type ColunaKey,
   type VeiculoExportavel,
 } from "@/lib/export/colunas-estoque";
@@ -61,7 +61,9 @@ import {
 } from "@cerebro/tools/comum";
 import { slugArquivo } from "@cerebro/tools/exportar";
 
-const IDS_COLUNAS = COLUNAS_ESTOQUE.map((c) => c.key) as [ColunaKey, ...ColunaKey[]];
+// Só as colunas PÚBLICAS: as só de admin (RENAVAM, 066) não podem ser pedidas pelo cérebro (e o
+// gerador também as descarta, sem `permitirSomenteAdmin`).
+export const IDS_COLUNAS = COLUNAS_ESTOQUE_PUBLICAS.map((c) => c.key) as [ColunaKey, ...ColunaKey[]];
 
 /** Seletor "Tudo / Só estoque real / Só preparação" da tela (padrão da tela: Tudo). */
 export const STATUS_RELATORIO = ["todos", "estoque_real", "preparacao"] as const;
@@ -504,7 +506,7 @@ export function montarRelatorioEstoque(
     filtrosExtras: [
       ...extras,
       ...(args.ordenar_por
-        ? [{ rotulo: "Ordem", valor: `${COLUNAS_ESTOQUE.find((c) => c.key === args.ordenar_por)?.label ?? args.ordenar_por} (${ordem === "desc" ? "decrescente" : "crescente"})` }]
+        ? [{ rotulo: "Ordem", valor: `${COLUNAS_ESTOQUE_PUBLICAS.find((c) => c.key === args.ordenar_por)?.label ?? args.ordenar_por} (${ordem === "desc" ? "decrescente" : "crescente"})` }]
         : []),
       ...(args.limite != null ? [{ rotulo: "Limite", valor: `${args.limite} primeiros de ${enriquecidos.length}` }] : []),
     ],
@@ -581,7 +583,7 @@ export const relatorioEstoque = definirTool({
     "Gera a planilha XLSX de ESTOQUE no modelo do \"Relatório customizado\" do site (título NAVESA, linha Data | " +
     "Loja/Pátio | Total, headers amigáveis, R$ e km formatados, TOTAIS/MÉDIA, autofiltro e colunas em branco " +
     "editáveis em amarelo). Use para QUALQUER planilha de estoque. Colunas por id do catálogo: " +
-    COLUNAS_ESTOQUE.map((c) => `${c.key}="${c.label}"`).join(", ") +
+    COLUNAS_ESTOQUE_PUBLICAS.map((c) => `${c.key}="${c.label}"`).join(", ") +
     ". Custo de entrada sem Valoriza = custo_real; Valoriza = valoriza; dias parado = dias_patio; ano/modelo = ano. " +
     "Filtros = os MESMOS da tela de Estoque: `patio` (campo pátio) e `loja` (cod_empresa) separados; `marca`, " +
     "`situacao`, `cor`, `combustivel` (por palavra, sem caixa/acento, dentro do recorte loja/pátio: \"Ford\" → " +

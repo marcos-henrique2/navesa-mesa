@@ -606,3 +606,11 @@ test("relatorio_estoque: data_entrada_de depois de data_entrada_ate é recusada 
     /é depois de data_entrada_ate/,
   );
 });
+
+test("RENAVAM (066, só admin): o cérebro não pede, não descreve e o gerador descarta", () => {
+  assert.equal(ARGS.safeParse({ colunas: ["placa", "renavam"] }).success, false);
+  assert.equal(ARGS.safeParse({ ordenar_por: "renavam" }).success, false);
+  assert.ok(!/renavam/i.test(TOOLS.relatorio_estoque.descricao), "descrição do tool cita RENAVAM");
+  const def = construirDefEstoque({ colunas: ["placa", "renavam"], ordem: ["col:placa", "col:renavam"] });
+  assert.deepEqual(def.colunas.map((c) => (c.tipo === "catalogo" ? c.key : c.tipo)), ["placa"]);
+});

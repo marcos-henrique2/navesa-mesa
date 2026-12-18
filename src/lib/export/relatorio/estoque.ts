@@ -11,6 +11,7 @@ import {
   CATALOGO_ESTOQUE,
   COLUNAS_ESTOQUE,
   getColuna,
+  semColunasRestritas,
   type ColunaKey,
   type VeiculoExportavel,
 } from "@/lib/export/colunas-estoque";
@@ -58,6 +59,11 @@ export type ConstruirDefEstoqueOpcoes = {
    * Loja/Pátio. Opcional e aditivo: o site não passa; sem ele a meta sai idêntica à de sempre.
    */
   filtrosExtras?: readonly FiltroExtraRelatorio[];
+  /**
+   * Libera as colunas só de admin (`somenteAdmin`, ex.: RENAVAM). Default false: sem ele a coluna
+   * restrita é descartada aqui mesmo — o cérebro, que usa este gerador, nunca passa.
+   */
+  permitirSomenteAdmin?: boolean;
   /** Default true — linhas de agregação no rodapé. */
   incluirTotais?: boolean;
   incluirMedia?: boolean;
@@ -79,7 +85,7 @@ const PREFIXO_BRANCO_ORDEM = "branco:";
  * modal, e tem que bater célula a célula com o XLSX gerado.
  */
 export function construirDefEstoque(opcoes: ConstruirDefEstoqueOpcoes): RelatorioDef {
-  const escolhidas = new Set(opcoes.colunas);
+  const escolhidas = new Set(semColunasRestritas(opcoes.colunas, opcoes.permitirSomenteAdmin === true));
   const labelsBranco = opcoes.colunasBranco ?? [];
 
   const colunasSaida: ColunaSaida[] =

@@ -41,6 +41,13 @@ export type VeiculoExportavel = VeiculoParsed & {
   fipe_confirmada?: number | null;
   /** Avaliação vigente do Auto Avaliar por placa (view `aa_avaliacao_vigente`), se houver. */
   aa?: AvaliacaoAA | null;
+  /**
+   * RENAVAM (tabela `veiculo_renavam`, 066, SÓ ADMIN no RLS). Só vem preenchido quando quem monta
+   * a lista buscou (admin, coluna marcada). O cérebro nunca preenche.
+   */
+  renavam?: string | null;
+  /** `veiculo_renavam.renavam_valido`: false = formato/dígito verificador errado no NBS. */
+  renavam_valido?: boolean | null;
 };
 
 /**
@@ -54,6 +61,7 @@ export type ColunaKey =
   | "loja"
   | "placa"
   | "chassi"
+  | "renavam"
   | "marca"
   | "modelo"
   | "ano_fabricacao"
@@ -154,6 +162,11 @@ export type ColunaEstoque = {
    *    no tipo por ser histórico/pode voltar a ser necessário.
    */
   confianca?: "baixa" | "nao_apurado" | "parcial" | "diverge_relatorio";
+  /**
+   * Coluna só para admin (ex.: RENAVAM, 066). Não é oferecida a quem não é admin nem ao cérebro
+   * (`COLUNAS_ESTOQUE_PUBLICAS`); o valor é buscado à parte, só quando a coluna está marcada.
+   */
+  somenteAdmin?: true;
 };
 
 /** "2021/2022", ou "2022" quando fabricação = modelo (reuso: Mesa de precificação). */
@@ -172,6 +185,9 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
   { key: "loja", label: "Loja", formato: "texto", agregacao: "nenhuma", grupo: "localizacao_status", getValor: (v) => v.empresa_nome ?? null },
   { key: "placa", label: "Placa", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", getValor: (v) => v.placa },
   { key: "chassi", label: "Chassi", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", getValor: (v) => v.chassi },
+  // RENAVAM: só admin (066). O valor vem de `veiculo_renavam` (buscado à parte, em lote, só com a
+  // coluna marcada — ver src/lib/relatorios/renavam.ts); sem ele, "—". No Excel vai só o valor.
+  { key: "renavam", label: "Renavam", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", somenteAdmin: true, getValor: (v) => v.renavam ?? null },
   { key: "marca", label: "Marca", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", getValor: (v) => v.marca },
   { key: "modelo", label: "Modelo", formato: "texto", agregacao: "nenhuma", grupo: "identificacao", getValor: (v) => v.modelo },
   // Ano é UMA opção só, no formato que a concessionária usa: "2021/2022" (fabricação/modelo),
@@ -289,6 +305,19 @@ export const COLUNAS_ESTOQUE: readonly ColunaEstoque[] = [
       (v.custo_despesas_gerais ?? 0),
   },
 ];
+
+/** Catálogo sem as colunas só de admin: o que o cérebro (e quem não é admin) pode pedir. */
+export const COLUNAS_ESTOQUE_PUBLICAS: readonly ColunaEstoque[] = COLUNAS_ESTOQUE.filter((c) => !c.somenteAdmin);
+
+/** Colunas do catálogo que a pessoa pode escolher: admin vê todas; os demais, só as públicas. */
+export function colunasOferecidas(ehAdmin: boolean): readonly ColunaEstoque[] {
+  return ehAdmin ? COLUNAS_ESTOQUE : COLUNAS_ESTOQUE_PUBLICAS;
+}
+
+/** Tira de uma seleção as colunas só de admin quando a pessoa não é admin (ordem preservada). */
+export function semColunasRestritas<K extends ColunaKey>(keys: readonly K[], ehAdmin: boolean): K[] {
+  return ehAdmin ? [...keys] : keys.filter((k) => !getColuna(k)?.somenteAdmin);
+}
 
 /**
  * Catálogo no formato do MOTOR GENÉRICO (key → ColunaDef<VeiculoExportavel>).
