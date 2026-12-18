@@ -9,13 +9,15 @@ import { calcMargemVenda } from "@/lib/analytics/margem";
 import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
 import { comLojaNaUrl } from "@/lib/export/vendas-matriz/lojas-painel";
 import { usePodeEditar } from "@/lib/auth/papel-contexto";
+import { vendaMaisRecenteDoChassi } from "@/lib/vendas/venda-mais-recente";
 
 export function VendaDetalhe({ chassi }: { chassi: string }) {
   const { vendas, lojas, custosPorPlaca, isHydrated } = useInventory();
   // Vendedor não abre o painel por loja: volta para "Minhas vendas" (/vendas).
   const ehAdmin = usePodeEditar();
 
-  const venda = useMemo(() => vendas.find((v) => v.chassi === chassi), [vendas, chassi]);
+  // Carro vendido mais de uma vez: abre a venda mais recente (a mesma que a faixa do Estoque mostra).
+  const venda = useMemo(() => vendaMaisRecenteDoChassi(vendas, chassi), [vendas, chassi]);
   const clienteAgg = useMemo(() => {
     if (!venda) return null;
     const idx = indexarClientes(vendas);

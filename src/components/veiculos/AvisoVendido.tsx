@@ -33,7 +33,6 @@ export function AvisoVendido({ aviso }: { aviso: Aviso }) {
 
   return (
     <div
-      role="status"
       className={cn(
         "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-superficie border border-l-4 border-line px-[18px] py-3 text-[13px]",
         info ? "border-l-acc bg-accbg" : "border-l-warnbar bg-warnbg",
@@ -49,6 +48,7 @@ export function AvisoVendido({ aviso }: { aviso: Aviso }) {
           </>
         )}
       </div>
+      {aviso.venda.chassi.trim() !== "" && (
       <Link
         href={`/vendas/${encodeURIComponent(aviso.venda.chassi)}`}
         className={cn(
@@ -58,6 +58,7 @@ export function AvisoVendido({ aviso }: { aviso: Aviso }) {
       >
         Ver venda →
       </Link>
+      )}
     </div>
   );
 }

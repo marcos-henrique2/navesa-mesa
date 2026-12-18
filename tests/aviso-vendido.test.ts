@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { avaliarAvisoVendido, identificarBusca } from "@/lib/veiculos/aviso-vendido";
+import { vendaMaisRecenteDoChassi } from "@/lib/vendas/venda-mais-recente";
 import { veiculo, venda } from "./_mocks";
 
 const CHASSI = "9BWZZZ377VT004251";
@@ -115,5 +116,48 @@ describe("avaliarAvisoVendido", () => {
   it("no estoque sem data de entrada: pede conferência no NBS", () => {
     const noEstoque = veiculo({ chassi: CHASSI, placa: "QAE-2606", data_entrada: null });
     assert.equal(avaliarAvisoVendido(CHASSI, [vendaQae], [noEstoque])?.situacao, "vendido_no_estoque");
+  });
+
+  it("reentrada: estoque em placa Mercosul, venda gravada na placa antiga", () => {
+    const noEstoque = veiculo({ chassi: CHASSI, placa: "QAE2G06", data_entrada: d("2026-12-01") });
+    for (const b of ["QAE2G06", "QAE-2606"]) {
+      const a = avaliarAvisoVendido(b, [vendaQae], [noEstoque]);
+      assert.equal(a?.situacao, "reentrada", b);
+      assert.equal(a?.dataEntrada, "01/12/2026");
+    }
+  });
+
+  it("duas vendas: antiga antes da entrada e recente depois → vendido_no_estoque", () => {
+    const antiga = { ...vendaQae, data_venda: d("2025-01-15") };
+    const recente = { ...vendaQae, data_venda: d("2026-12-05") };
+    const noEstoque = veiculo({ chassi: CHASSI, placa: "QAE-2606", data_entrada: d("2026-12-01") });
+    const a = avaliarAvisoVendido("QAE2606", [recente, antiga], [noEstoque]);
+    assert.equal(a?.situacao, "vendido_no_estoque");
+    assert.equal(a?.dataVenda, "05/12/2026");
+    assert.equal(a?.qtVendas, 2);
+  });
+
+  it("venda sem data junto com venda datada: a datada vale", () => {
+    const semData = { ...vendaQae, data_venda: null, vendedor_nome: "SEM DATA" };
+    const a = avaliarAvisoVendido("QAE2606", [semData, vendaQae], []);
+    assert.equal(a?.qtVendas, 2);
+    assert.equal(a?.dataVenda, "10/11/2026");
+    assert.equal(a?.vendedor, "JOÃO SILVA");
+  });
+});
+
+describe("vendaMaisRecenteDoChassi (detalhe da venda)", () => {
+  it("lista em data ascendente: abre a mais recente, não a primeira", () => {
+    const antiga = { ...vendaQae, data_venda: d("2024-03-05"), vendedor_nome: "ANA" };
+    const outra = { ...vendaQae, chassi: "OUTRO", data_venda: d("2027-01-01") };
+    assert.equal(vendaMaisRecenteDoChassi([antiga, vendaQae, outra], CHASSI), vendaQae);
+  });
+
+  it("sem data perde para datada; só sem data devolve a primeira; nenhuma → undefined", () => {
+    const semData = { ...vendaQae, data_venda: null };
+    assert.equal(vendaMaisRecenteDoChassi([vendaQae, semData], CHASSI), vendaQae);
+    assert.equal(vendaMaisRecenteDoChassi([semData, vendaQae], CHASSI), vendaQae);
+    assert.equal(vendaMaisRecenteDoChassi([semData], CHASSI), semData);
+    assert.equal(vendaMaisRecenteDoChassi([vendaQae], "NADA"), undefined);
   });
 });

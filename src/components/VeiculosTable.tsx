@@ -510,7 +510,10 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         filtrosAtivos={filtrosAtivos} onLimparFiltros={handleLimparFiltros}
       />
 
-      {avisoVendido && <AvisoVendido aviso={avisoVendido} />}
+      {/* Região viva sempre montada (leitor de tela anuncia quando a faixa aparece); vazia não ocupa espaço. */}
+      <div role="status" className="empty:hidden">
+        {avisoVendido && <AvisoVendido aviso={avisoVendido} />}
+      </div>
 
       {!novo && barraSelecao}
 
