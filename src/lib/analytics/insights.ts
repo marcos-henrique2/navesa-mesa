@@ -1855,8 +1855,24 @@ export function montarBundle(
  * O `montarBundle` original continua intacto pra outros usos (dashboard, etc).
  */
 export function compactarBundle(bundle: InsightsBundle): InsightsBundle {
+  // NaN/Infinity (ex.: margem% com faturamento 0) viram null no JSON e o /api/chat
+  // recusaria o bundle — vão como 0.
+  const finito = (n: number) => (Number.isFinite(n) ? n : 0);
+  const s = bundle.sumario;
   return {
     ...bundle,
+
+    sumario: {
+      ...s,
+      qt: finito(s.qt),
+      faturamento: finito(s.faturamento),
+      custo: finito(s.custo),
+      margem: finito(s.margem),
+      margemPct: finito(s.margemPct),
+      ganhosIndiretos: finito(s.ganhosIndiretos),
+      margemSemBonus: finito(s.margemSemBonus),
+      cobertura: finito(s.cobertura),
+    },
 
     // Rankings — top-3 cada (era 10-15, depois 5, agora 3 pra caber em Groq 6k/min)
     modelosPiores: bundle.modelosPiores.slice(0, 3),

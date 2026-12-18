@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
-import { getRateLimiter } from "@/lib/ratelimit";
+import { aplicarRateLimit } from "@/lib/ratelimit";
 import { exigirPapel } from "@/lib/auth/papel";
-import { MSG_CHAT_SEM_CONFIG, responderComProviders, type RequestBody } from "@/lib/chat/providers";
+import { MSG_CHAT_SEM_CONFIG, responderComProviders } from "@/lib/chat/providers";
+import { validarCorpoChat } from "@/lib/chat/validar-corpo";
 import {
   abrirStreamCerebro,
   lerBackend,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/chat/cerebro-client";
 
 /**
- * Chat IA. Ordem: auth Supabase + papel admin → rate limit → backend (docs/arquitetura/cerebro-claude.md §3.4).
+ * Chat IA. Ordem: auth Supabase + papel admin → rate limit → corpo validado → backend (docs/arquitetura/cerebro-claude.md §3.4).
  *
  * Só ADMIN (docs/arquitetura/acesso-por-perfil.md §5.2): LLM e cérebro leem dados de todas as
  * lojas sem o RLS do usuário. `exigirPapel` confere o papel no banco (`auth_papel`), não no JWT.
@@ -30,9 +31,8 @@ import {
  *
  * Rate limit:
  *   10 req/min por user (sliding window via Upstash Redis).
- *   Se UPSTASH_REDIS_REST_URL/TOKEN não setados, rate limit fica DESABILITADO
- *   (log warning, sistema continua funcionando). Configure em https://console.upstash.com
- *   → create Redis database → copiar REST URL + TOKEN pro .env.local e Vercel.
+ *   Sem UPSTASH_REDIS_REST_URL/TOKEN, ou com erro no Upstash, cai no limite em
+ *   memória (20 req/min por user, por instância) — nunca libera sem limite.
  */
 export const runtime = "nodejs";
 // 120s: teto total do cliente 115s (CEREBRO_TETO_TOTAL_MS). No auto o cérebro tem 85s
@@ -62,38 +62,35 @@ export async function POST(req: Request) {
     if (!guarda.ok) return json(guarda.status, { error: guarda.mensagem });
     const { user } = guarda;
 
-    // 2) Rate limit por user (se Upstash configurado — senão pula gracefully).
+    // 2) Rate limit por user: Upstash; sem ele (ou com erro), contador em memória.
     //    Bloqueia antes do parse do body e antes de instanciar providers.
-    const limiter = getRateLimiter();
-    if (limiter) {
-      try {
-        const { success, limit, remaining, reset } = await limiter.limit(user.id);
-        if (!success) {
-          const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
-          return json(
-            429,
-            { error: `Limite de ${limit} mensagens por minuto atingido. Aguarde ${retryAfter}s.`, retryAfter },
-            {
-              "x-ratelimit-limit": String(limit),
-              "x-ratelimit-remaining": String(remaining),
-              "x-ratelimit-reset": String(reset),
-              "retry-after": String(retryAfter),
-            },
-          );
-        }
-      } catch (err) {
-        // Upstash indisponível (rede, 5xx, timeout) — fail-open libera o request
-        // pra não derrubar chat inteiro. Graceful degradation > rigor do rate limit.
-        console.error("[ratelimit] Erro consultando Upstash, request liberado:", err);
-      }
+    const { success, limit, remaining, reset } = await aplicarRateLimit(user.id);
+    if (!success) {
+      const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
+      return json(
+        429,
+        { error: `Limite de ${limit} mensagens por minuto atingido. Aguarde ${retryAfter}s.`, retryAfter },
+        {
+          "x-ratelimit-limit": String(limit),
+          "x-ratelimit-remaining": String(remaining),
+          "x-ratelimit-reset": String(reset),
+          "retry-after": String(retryAfter),
+        },
+      );
     }
 
-    const body = (await req.json()) as RequestBody;
+    // 3) Corpo validado (zod): nº de mensagens, tamanho de cada uma e do total.
+    const corpo = validarCorpoChat(await req.text());
+    if (!corpo.ok) {
+      console.warn(`[chat] corpo inválido (400) user=${user.id}: ${corpo.motivo}`);
+      return json(400, { error: corpo.erro });
+    }
+    const { body } = corpo;
     const backend = lerBackend();
     // `return await` dentro do try: erro dos providers vira o JSON 500 {error} do catch.
     if (backend === "providers") return await responderComProviders(body);
 
-    // 3) Cérebro
+    // 4) Cérebro
     const config = lerConfigCerebro();
     if (!config) {
       if (backend === "auto") return await responderComProviders(body);

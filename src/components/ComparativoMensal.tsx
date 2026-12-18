@@ -16,6 +16,7 @@ import { Calendar, ArrowUpRight, ArrowDownRight, Minus, TrendingUp, TrendingDown
 import { useInventory } from "@/lib/store/inventory";
 import { calcularComparativoMensal, type DriverItem } from "@/lib/analytics/comparativo-mensal";
 import { formatBRL, formatInt, cn, formatDecimal } from "@/lib/utils";
+import { TextoNegrito } from "@/components/TextoNegrito";
 
 export function ComparativoMensal() {
   const { vendas, custosPorPlaca } = useInventory();
@@ -84,7 +85,9 @@ export function ComparativoMensal() {
             </p>
             <ul className="space-y-1.5 text-sm text-[var(--text-body)]">
               {comp.narrativa.map((linha, i) => (
-                <li key={i} dangerouslySetInnerHTML={{ __html: marcarNegrito(linha) }} />
+                <li key={i}>
+                  <TextoNegrito texto={linha} />
+                </li>
               ))}
             </ul>
           </div>
@@ -108,11 +111,6 @@ export function ComparativoMensal() {
       </div>
     </section>
   );
-}
-
-/** Converte **bold** em <strong>bold</strong>. Texto controlado, não vem do usuário. */
-function marcarNegrito(s: string): string {
-  return s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
 
 function DeltaCard({

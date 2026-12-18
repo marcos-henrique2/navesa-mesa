@@ -13,6 +13,7 @@ import {
   clearChatMessages,
 } from "@/lib/data/chat";
 import { cn } from "@/lib/utils";
+import { MAX_CHARS_MENSAGEM, recortarHistorico } from "@/lib/chat/validar-corpo";
 
 /** Backend do /api/chat (GET /api/chat). */
 type ChatBackend = "providers" | "cerebro" | "auto";
@@ -123,6 +124,12 @@ export function Chat() {
 
   async function send(prompt: string) {
     if (!prompt.trim() || streaming || bloqueioSeg > 0) return;
+    if (prompt.length > MAX_CHARS_MENSAGEM) {
+      setError(
+        `Mensagem longa demais: ${prompt.length.toLocaleString("pt-BR")} caracteres (máximo ${MAX_CHARS_MENSAGEM.toLocaleString("pt-BR")}). Resuma ou divida em partes.`,
+      );
+      return;
+    }
 
     const userMsg: ChatMessage = { role: "user", content: prompt };
     setMessages((prev) => [...prev, userMsg]);
@@ -151,7 +158,8 @@ export function Chat() {
     abortRef.current = ac;
 
     // monta payload com snapshot atual (não com state futuro)
-    const payloadMessages = [...messages, userMsg];
+    // recortado aos limites que o /api/chat aceita (conversa longa não vira 400)
+    const payloadMessages = recortarHistorico([...messages, userMsg]);
 
     let acc = ""; // conteúdo acumulado do stream — acessível no catch
     try {
@@ -496,7 +504,12 @@ function parseBlocks(text: string): Block[] {
 
 function inline(text: string): string {
   // escape HTML primeiro
-  let s = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  let s = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
   // **bold**
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   // *italic*

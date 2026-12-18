@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import bundleAnalyzer from "@next/bundle-analyzer";
 import { diretivaFrameSrc } from "./src/lib/cerebro/embed";
 
@@ -38,16 +38,23 @@ const CONNECT_HOSTS = [
  *
  * - `unsafe-inline` em script-src/style-src: Next.js precisa pra hidratação
  *   e Tailwind 4 pra estilos inline. Migrar pra nonce-based no futuro.
- * - `unsafe-eval` em script-src: algumas libs (pdfjs-dist worker) usam.
+ * - `unsafe-eval` em script-src: SÓ em `next dev` (React usa eval pra reconstruir
+ *   stacks de erro no navegador). Produção não precisa — nem React/Next, nem
+ *   pdfjs-dist 6 (não tem mais `isEvalSupported`), nem exceljs/Sentry.
+ *   Ver node_modules/next/dist/docs/app/guides/content-security-policy.md.
+ * - Nonce (CSP estrita) não foi adotado: exige renderização dinâmica de toda
+ *   página e o tema inicial é <script> inline em layout.tsx.
  * - `blob:` em worker-src: pdfjs-dist precisa pra rodar worker.
  * - `frame-src`: só o próprio site + o cérebro na LAN (Chat IA embutido em /chat-ia,
  *   origem de NEXT_PUBLIC_CEREBRO_LAN_URL calculada no build; sem ela, só 'self').
  * - `frame-ancestors 'none'`: previne clickjacking via iframe (o site não é emoldurado).
  * - `base-uri 'self'`: previne <base> tag injection.
  */
+const EH_DEV = process.env.NODE_ENV === "development";
+
 const CSP = [
   `default-src 'self'`,
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval'`,
+  `script-src 'self' 'unsafe-inline'${EH_DEV ? " 'unsafe-eval'" : ""}`,
   `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' data: blob:`,
   `font-src 'self' data:`,
@@ -56,6 +63,7 @@ const CSP = [
   diretivaFrameSrc(process.env.NEXT_PUBLIC_CEREBRO_LAN_URL),
   `frame-ancestors 'none'`,
   `base-uri 'self'`,
+  `object-src 'none'`,
   `form-action 'self'`,
 ].join("; ");
 
@@ -75,6 +83,8 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // Não anunciar o framework no header X-Powered-By (reconhecimento).
+  poweredByHeader: false,
   async headers() {
     return [
       {
