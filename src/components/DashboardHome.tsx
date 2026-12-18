@@ -252,7 +252,11 @@ export function DashboardHome() {
               <SectionHeader id="h-atalhos" title="Atalhos" />
               <div className="grid gap-4 md:grid-cols-2">
                 <QuickCard href="/veiculos" icon={<Car aria-hidden="true" />} title="Estoque" desc={veiculos.length > 0 ? `${formatInt(veiculos.length)} veículos no estoque` : "Listagem com filtros e KPIs"} />
-                <QuickCard href="/vendas-usados-matriz" icon={<TrendingUp aria-hidden="true" />} title="Vendas" desc="Painel por loja: margens, vendedores e evolução do mês" />
+                {podeEditar ? (
+                  <QuickCard href="/vendas-usados-matriz" icon={<TrendingUp aria-hidden="true" />} title="Vendas" desc="Painel por loja: margens, vendedores e evolução do mês" />
+                ) : (
+                  <QuickCard href="/vendas" icon={<TrendingUp aria-hidden="true" />} title="Minhas vendas" desc="As vendas em que você é o vendedor" />
+                )}
               </div>
             </Bloco>
           </div>

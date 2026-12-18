@@ -10,9 +10,10 @@
  *   Falha fechada: erro na RPC (ex.: 058 não aplicada) = 403. Custa uma ida ao banco, o que é
  *   irrelevante perto do LLM/cérebro que essas rotas chamam.
  *
- * - `lerPapelDaSessao()`: só para decidir o que MOSTRAR (menu, botões). Lê
- *   `user.app_metadata.papel` do `getUser()` (Auth server, valor atual), o mesmo espelho que
- *   o proxy usa, sem query extra. Nunca usar como autorização de dado: isso é do RLS.
+ * - `lerPapelDaSessao()`: só para decidir o que MOSTRAR (menu, botões, qual tela de vendas).
+ *   Lê a claim `app_metadata.papel` do JWT validado por `getClaims()`, a MESMA fonte do proxy
+ *   (src/lib/supabase/middleware.ts): menu e proxy nunca discordam. Mudança de papel chega no
+ *   próximo refresh do token. Nunca usar como autorização de dado: isso é do RLS.
  */
 import { createClient } from "@/lib/supabase/server";
 import { lerPapel, type Papel } from "@/lib/auth/rotas";
@@ -36,8 +37,7 @@ export async function exigirPapel(...permitidos: Papel[]): Promise<ResultadoPape
 
 export async function lerPapelDaSessao(): Promise<Papel | null> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user ? lerPapel(user.app_metadata) : null;
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  return claims?.sub ? lerPapel(claims.app_metadata) : null;
 }

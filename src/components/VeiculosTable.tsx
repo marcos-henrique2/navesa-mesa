@@ -663,7 +663,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
             : lojas[Number(filtroLoja)]?.nome?.trim() || `Loja ${filtroLoja}`
         }
         periodoEntrada={rotuloPeriodoEntrada(dataEntradaDe, dataEntradaAte)}
-        filtroSalvo={relatorioCustomOpen ? filtroSalvoDaTela(
+        filtroSalvo={podeEditar && relatorioCustomOpen ? filtroSalvoDaTela(
           {
             filtroLoja, filtroMarca, filtroCor, filtroComb, filtroSituacao, filtroPatio,
             filtroClasse, filtroFipe, filtroCautelar, filtroFlag, filtroRepasse, filtroReservado, filtroConsignado,

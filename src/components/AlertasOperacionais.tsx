@@ -11,6 +11,8 @@ import { aplicarFiltrosDrillDown } from "@/lib/navigation/drill-down";
 import { cn } from "@/lib/utils";
 import { Botao } from "@/components/ui/Botao";
 import { StatusChip, type TomStatus } from "@/components/ui/StatusChip";
+import { usePapel } from "@/lib/auth/papel-contexto";
+import { rotaPermitida } from "@/lib/auth/rotas";
 
 const COLLAPSE_LIMIT = 3;
 
@@ -91,8 +93,12 @@ const SEV: Record<SeveridadeAlerta, { rotulo: string; tom: TomStatus; losango: s
 /** Uma linha por alerta (`.al` do protótipo): losango de severidade, texto e UMA ação à direita. */
 function AlertaLinha({ alerta }: { alerta: Alerta }) {
   const router = useRouter();
+  const papel = usePapel();
   const sev = SEV[alerta.severidade];
-  const acao = alerta.acao;
+  // Ação que leva a rota que o papel não abre (ex.: painel de Vendas para o vendedor) some:
+  // o proxy só devolveria para a Visão geral.
+  const destino = alerta.acao ? ("href" in alerta.acao ? alerta.acao.href : aplicarFiltrosDrillDown(alerta.acao.rota, alerta.acao.filtros)) : null;
+  const acao = destino && rotaPermitida(destino.split(/[?#]/)[0], papel) ? alerta.acao : undefined;
 
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-5 py-[13px] max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-2.5">
@@ -111,7 +117,7 @@ function AlertaLinha({ alerta }: { alerta: Alerta }) {
           tamanho="sm"
           className="max-md:col-start-2 max-md:justify-self-start"
           aria-label={`${acao.label ?? "Ver detalhes"} — ${alerta.titulo}`}
-          onClick={() => router.push("href" in acao ? acao.href : aplicarFiltrosDrillDown(acao.rota, acao.filtros))}
+          onClick={() => router.push(destino!)}
         >
           {acao.label ?? "Ver detalhes"}
         </Botao>

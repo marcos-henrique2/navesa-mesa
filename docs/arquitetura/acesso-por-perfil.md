@@ -191,7 +191,7 @@ Princípio (doc do Next 16, `01-app/02-guides/authentication.md`): o proxy faz a
 
 ### 5.1 Proxy (`src/proxy.ts`)
 
-- Ler `user.app_metadata.papel`, que vem do `getUser()` já existente em `updateSession`, sem query extra. Estender o retorno de `updateSession` com `papel`.
+- Ler `app_metadata.papel` das claims que o `getClaims()` já devolve em `updateSession` (desde o PR #93 o proxy valida o JWT sem ir ao Auth server), sem query extra. Estender o retorno de `updateSession` com `papel`. Mudança de papel só chega ao proxy e ao menu no próximo refresh do token (até 1h); revogação imediata fica com o RLS e o `exigirPapel`.
 - **Falha fechada**: sem papel → tratar como sem acesso (página `/sem-acesso`, que deixa sair da conta). Por isso o Marcos precisa receber `papel=admin` no `app_metadata` na Fase 1 (§7).
 - Lista de rotas **só para admin** (prefixos). Vendedor → redirect para `/` (páginas) ou **403 JSON** (`/api/*`):
 
@@ -228,10 +228,30 @@ Hoje **nenhuma rota do Next usa service_role**. A tela de usuários (§6) será 
 
 ### 5.3 Menu e UI
 
-- `menu.ts`: `MENU_PRINCIPAL` e `menuSecundario` recebem o papel e filtram pela mesma allowlist do proxy (uma fonte só). O vendedor vê Visão geral, Estoque e Vendas (sem o subgrupo "Painel Matriz"; o rótulo "Todas as lojas" vira "Minhas vendas").
+- `menu.ts`: `MENU_PRINCIPAL` e `menuSecundario` recebem o papel e filtram pela mesma allowlist do proxy (uma fonte só). O vendedor vê Visão geral, Estoque e Minhas vendas. Desde o menu plano (15/12) o item "Vendas" leva ao painel por loja; para o vendedor ele cai na `alternativa` "Minhas vendas" (`/vendas`).
 - Ctrl+K (`CommandPalette`): mesma filtragem.
 - Botões de escrita nas telas liberadas (flag de promoção, preço-alvo, cautelar, FIPE, exportar para a mesa) escondidos para o vendedor. O RLS barraria de qualquer jeito, mas sem isso ele veria um erro.
 - `LOJAS_IGNORADAS` (loja 29) continua no front, como está. **Não** colocar a loja 29 no RLS: é regra de apresentação, e o admin pode precisar do dado bruto.
+
+### 5.4 Auditoria das rotas depois do rebase sobre a main de 18/12/2026
+
+Desde 17/12 `/vendas` (lista de todas as lojas) virou redirect para o painel por loja (`/vendas-usados-matriz?loja=`). O painel mostra uma loja por aba, ranking de vendedores, Play Plan e reconciliação, e deixa trocar de loja: **o vendedor não abre o painel**. Para ele, `/vendas` deixou de redirecionar e mostra **Minhas vendas** (`src/components/MinhasVendas.tsx`): as vendas que o RLS devolve (só as dele, `vendedor_codigo`, de qualquer loja), com busca, valor, margem, selo de consignado e link para o detalhe. Somente leitura, sem exportação no MVP.
+
+| Rota | Vendedor | Observação |
+|---|---|---|
+| `/` | Abre | Sem RepassesWidget; cabeçalho "Sua loja"; atalho "Minhas vendas"; ação de alerta que leva a rota proibida (ex.: painel de Vendas) some |
+| `/veiculos` | Abre | Estoque da loja (RLS), com custo/valoriza/margem/FIPE e exportações. Sem FIPE em lote, repasse em lote, Relatório da mesa e "Salvar como relatório". Faixa, selo e filtro de consignados: só leitura, liberados |
+| `/veiculos/[chassi]` | Abre | Sem "Marcar pra subir", cautelar e flags só leitura, sem preço-alvo/reprecificação |
+| `/vendas` | Abre (Minhas vendas) | Admin continua redirecionado ao painel |
+| `/vendas/[chassi]` | Abre | "Voltar" leva a `/vendas` (o admin volta para a aba da loja no painel) |
+| `/vendas-usados-matriz` | Bloqueia → `/` | Painel por loja com abas (`?loja=`), Play Plan, ranking |
+| `/relatorios`, `/relatorios/[id]` | Bloqueia → `/` | Relatórios salvos (060): tabelas só admin na 059 |
+| `/repasses/*`, `/precificar`, `/mesa/*`, `/conferencia-auto-avaliar`, `/leads/*` | Bloqueia → `/` | D4 |
+| `/configuracoes`, `/upload`, `/lojas`, `/insights`, `/analise` | Bloqueia → `/` | Configurações e painéis de todas as lojas |
+| `/chat`, `/chat-ia` | Bloqueia → `/` | Cérebro lê todas as lojas |
+| `/api/chat`, `/api/cerebro/sso`, `/api/cerebro/sso-embed` | 403 | Proxy + `exigirPapel("admin")` |
+| `/monitoring` | Fora do proxy | Túnel do Sentry (matcher) |
+| `/login`, `/sem-acesso` | Abre | Públicas / sem papel |
 
 ---
 
