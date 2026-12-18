@@ -42,6 +42,8 @@ import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { EstoqueKpis, EstoqueKpisAnterior } from "@/components/veiculos/EstoqueKpis";
 import { useLayoutEstoque } from "@/components/veiculos/useLayoutEstoque";
 import { FaixaConsignados } from "@/components/veiculos/FaixaConsignados";
+import { AvisoVendido } from "@/components/veiculos/AvisoVendido";
+import { avaliarAvisoVendido } from "@/lib/veiculos/aviso-vendido";
 import { SeloConsignado } from "@/components/ui/SeloConsignado";
 import { usePodeEditar } from "@/lib/auth/papel-contexto";
 
@@ -81,6 +83,7 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
   const {
     isHydrated,
     veiculos,
+    vendas,
     lojas,
     statusFiltro, setStatusFiltro,
     search, setSearch,
@@ -123,6 +126,12 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
     exportarSelecionados, copiarPlacas,
     filtrosAvancadosAtivos, filtrosAtivos,
   } = vState;
+
+  // Busca por placa/chassi completo de carro já vendido → faixa entre filtros e tabela.
+  const avisoVendido = useMemo(
+    () => avaliarAvisoVendido(search, vendas, veiculos, (cod) => lojas[cod]?.nome?.trim() || null),
+    [search, vendas, veiculos, lojas],
+  );
 
   // FIPE por chassi (normalizado) pro Relatório de Estoque Customizado (coluna
   // `fipe` — ver colunas-estoque.ts). Reusa o MESMO `fipeBatch` já carregado
@@ -500,6 +509,8 @@ export function VeiculosTable({ filtrosPrioridade }: VeiculosTableProps = {}) {
         dataEntradaDe={dataEntradaDe} setDataEntradaDe={setDataEntradaDe} dataEntradaAte={dataEntradaAte} setDataEntradaAte={setDataEntradaAte}
         filtrosAtivos={filtrosAtivos} onLimparFiltros={handleLimparFiltros}
       />
+
+      {avisoVendido && <AvisoVendido aviso={avisoVendido} />}
 
       {!novo && barraSelecao}
 
