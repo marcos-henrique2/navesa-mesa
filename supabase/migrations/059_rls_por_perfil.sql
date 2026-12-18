@@ -207,7 +207,8 @@ $$;
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 2. VIEW veiculos_atual: snapshot atual sem depender do RLS (risco R2)
 -- ═════════════════════════════════════════════════════════════════════════════
--- Mesmas colunas e ordem da 040/052 (create or replace exige isso). Antes:
+-- Mesmas colunas e ordem da 065 (040/052 + `consignado` no fim; create or replace exige isso:
+-- sem a coluna o PG recusa com "cannot drop columns from view"). PRÉ-REQUISITO: 065 aplicada. Antes:
 --   where snapshot_id = (select s.id from estoque_snapshots s
 --                         where exists (select 1 from veiculos x where x.snapshot_id = s.id)
 --                         order by s.id desc limit 1)
@@ -246,7 +247,8 @@ select v.id,
        v.custo_adm,
        v.custo_impostos,
        v.custo_comissoes,
-       v.custo_despesas_gerais
+       v.custo_despesas_gerais,
+       v.consignado
   from public.veiculos v
  where v.snapshot_id = (select public.estoque_snapshot_atual_id());
 

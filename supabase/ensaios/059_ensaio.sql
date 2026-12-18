@@ -457,7 +457,8 @@ select v.id,
        v.custo_adm,
        v.custo_impostos,
        v.custo_comissoes,
-       v.custo_despesas_gerais
+       v.custo_despesas_gerais,
+       v.consignado
   from public.veiculos v
  where v.snapshot_id = (select public.estoque_snapshot_atual_id());
 
