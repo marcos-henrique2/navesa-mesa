@@ -603,7 +603,8 @@ export function PainelVendasMatriz() {
         action={acoes}
       />
 
-      <div className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6">
+      {/* Sem max-w: o painel usa toda a largura da tela (a tabela de vendas é larga). */}
+      <div className="space-y-4 px-4 py-6 sm:px-6">
         {/* Uma loja por vez; rola na horizontal (setas ‹ ›) quando não cabem todas. */}
         <div className="-mx-4 border-b border-line px-4 sm:-mx-6 sm:px-6">
           <TabsRolaveis
