@@ -508,7 +508,9 @@ export function TabelaVendasMatriz({
     <>
       {/* ≥ md: tabela */}
       <div className="hidden overflow-hidden rounded-superficie border border-line bg-[var(--bg-surface)] md:block">
-        <div className="overflow-x-auto">
+        {/* `relative`: os `sr-only` (absolute) das células ficam presos aqui; sem isso escapam do
+            overflow, alargam a PÁGINA e a barra horizontal que aparece rola a página, não a tabela. */}
+        <div className="relative overflow-x-auto">
           <table className="w-full text-[13px] tabular-nums">
             <caption className="sr-only">{caption}</caption>
             <thead className="border-b border-line bg-surf2">
