@@ -105,7 +105,7 @@ function PctFipe({ d }: { d: DerivadosVenda }) {
 export function Observacoes({ l, d }: { l: LinhaVendaMatriz; d: DerivadosVenda }) {
   const faltando = d.custosNaoLancados.length;
   return (
-    <span className="inline-flex items-center justify-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
       {l.consignado && <SeloConsignado titulo={TITULO_SELO_CONSIG} />}
       {l.usadoNaTroca && (
         <span title="Usado na troca">
@@ -179,7 +179,7 @@ const COL_VEICULO: Coluna = {
   tablet: true,
   sticky: "veiculo",
   celula: (l) => (
-    <div className="min-w-0 max-w-[16rem]">
+    <div className="min-w-0 max-w-[13rem]">
       <p className="truncate font-medium text-[var(--text-strong)]" title={l.descricaoVeiculo}>
         {l.descricaoVeiculo}
       </p>
@@ -212,7 +212,7 @@ const COL_CLIENTE: Coluna = {
   header: "Cliente",
   ordenar: "cliente",
   celula: (l) => (
-    <span className="flex min-w-0 max-w-[12rem] items-center gap-1.5">
+    <span className="flex min-w-0 max-w-[10rem] items-center gap-1.5">
       <span className="truncate" title={l.clienteNome}>
         {l.clienteNome || "—"}
       </span>
@@ -274,7 +274,7 @@ const COL_DIAS: Coluna = {
   alinhar: "dir",
   ordenar: "dias",
   celula: (l) => formatInt(l.diasEstoque),
-  rodape: (t) => (t.diasMedio == null ? "—" : `${formatInt(Math.round(t.diasMedio))} méd.`),
+  rodape: (t) => (t.diasMedio == null ? "—" : <span className="whitespace-nowrap">{formatInt(Math.round(t.diasMedio))} méd.</span>),
 };
 
 const COL_OBS: Coluna = {
@@ -525,7 +525,9 @@ export function TabelaVendasMatriz({
                       scope="col"
                       aria-sort={ariaSort}
                       className={cn(
-                        "h-10 whitespace-nowrap bg-surf2 px-2 text-rotulo font-bold text-[var(--text-muted)]",
+                        "h-10 bg-surf2 px-2 text-rotulo font-bold text-[var(--text-muted)]",
+                        // Resumo: título de 2 palavras quebra em 2 linhas quando falta espaço (cabe sem rolar).
+                        preset === "resumo" ? "leading-tight" : "whitespace-nowrap",
                         alinhamento(c),
                         classeTablet(c),
                         classeSticky(c),
