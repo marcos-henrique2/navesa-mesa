@@ -274,7 +274,7 @@ const COL_DIAS: Coluna = {
   alinhar: "dir",
   ordenar: "dias",
   celula: (l) => formatInt(l.diasEstoque),
-  rodape: (t) => (t.diasMedio == null ? "—" : `${formatInt(Math.round(t.diasMedio))} méd.`),
+  rodape: (t) => (t.diasMedio == null ? "—" : <span className="whitespace-nowrap">{formatInt(Math.round(t.diasMedio))} méd.</span>),
 };
 
 const COL_OBS: Coluna = {
