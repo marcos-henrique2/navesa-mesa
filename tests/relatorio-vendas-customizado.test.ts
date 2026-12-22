@@ -150,7 +150,7 @@ describe("catálogo de colunas", () => {
 
   it("ordem: mantém a salva, tira desmarcadas, novas entram no fim", () => {
     assert.deepEqual(reconciliarOrdemVendas(["modelo", "placa", "xxx"], ["placa", "modelo", "valor_venda"]), ["modelo", "placa", "valor_venda"]);
-    assert.deepEqual(reconciliarOrdemVendas(["modelo", "placa"], ["placa"]), ["placa"]);
+    assert.deepEqual(reconciliarOrdemVendas(["modelo", "placa", "km"], ["placa"]), ["modelo", "placa"]); // fixas nunca saem
   });
 });
 
@@ -169,6 +169,20 @@ describe("montagem e XLSX", () => {
     assert.deepEqual(m.linhas, [["A1", "RANGER"], ["B2", "KA"]]); // data mais antiga primeiro
     assert.equal(m.totais, null);
     assert.equal(m.media, null);
+  });
+
+  it("Placa e Modelo sempre entram (na frente, se faltarem); rótulo nunca por cima de total", () => {
+    const def = construirDefVendas({ colunas: ["valor_venda", "margem"], nomeLoja: "Matriz", de: F.de, ate: F.ate });
+    assert.deepEqual(def.colunas.map((c) => (c.tipo === "catalogo" ? c.key : "")), ["placa", "modelo", "valor_venda", "margem"]);
+    const m = montarRelatorioVendas(def, linhas);
+    assert.equal(m.totais!.rotuloColIndex, 0);
+    assert.equal(m.totais!.celulas[2], 200000);
+    // def montado à mão, sem Placa/Modelo: o montador inclui as duas
+    const cru = { ...def, colunas: [{ tipo: "catalogo" as const, key: "valor_venda" }] };
+    const m2 = montarRelatorioVendas(cru, linhas);
+    assert.deepEqual(m2.colunas.map((c) => c.key), ["placa", "modelo", "valor_venda"]);
+    assert.equal(m2.totais!.celulas[2], 200000);
+    assert.deepEqual(reconciliarOrdemVendas([], ["valor_venda"]), ["placa", "modelo", "valor_venda"]);
   });
 
   it("def ignora key desconhecida/duplicada e respeita a ordem dada", () => {
@@ -224,7 +238,7 @@ describe("TOTAIS/MÉDIA = rodapé do painel (sem consignadas, % por razão das s
     ]),
   };
   const linhas = montarLinhasRelatorioVendas(b, F, nomeLoja);
-  const todas = ["placa", "valor_venda", "custo_entrada", "margem", "km", "dias_estoque", "pct_fipe", "margem_pct"];
+  const todas = ["placa", "modelo", "valor_venda", "custo_entrada", "margem", "km", "dias_estoque", "pct_fipe", "margem_pct"];
   const def = construirDefVendas({ colunas: todas, nomeLoja: "Matriz", de: F.de, ate: F.ate });
   const m = montarRelatorioVendas(def, linhas);
   const col = (k: string) => todas.indexOf(k);
@@ -260,6 +274,14 @@ describe("TOTAIS/MÉDIA = rodapé do painel (sem consignadas, % por razão das s
     assert.equal(m2.totais!.rotulo, "TOTAIS");
     assert.equal(m2.media!.rotulo, "MÉDIA");
     assert.equal(m2.totais!.celulas[col("valor_venda")], 400000);
+  });
+
+  it("sem valor nas não consignadas: venda/margem em branco, nunca R$ 0", () => {
+    const semValor = linhas.map((l) => (l.consignado ? l : { ...l, valorVenda: null, nfEntrada: null }));
+    const m4 = montarRelatorioVendas(def, semValor);
+    assert.equal(m4.totais?.celulas[col("valor_venda")] ?? null, null);
+    assert.equal(m4.totais?.celulas[col("margem")] ?? null, null);
+    assert.equal(m4.totais?.celulas[col("custo_entrada")] ?? null, null);
   });
 
   it("só consignadas: sem linhas de agregação", () => {

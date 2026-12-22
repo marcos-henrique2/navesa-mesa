@@ -18,6 +18,7 @@ import type { BaseVendasMatriz } from "@/lib/export/vendas-matriz/coletar-dados"
 import type { LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
 import {
   COLUNAS_VENDAS,
+  COLUNAS_VENDAS_FIXAS,
   COLUNAS_VENDAS_PADRAO,
   GRUPOS_VENDAS,
   construirDefVendas,
@@ -113,13 +114,14 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
 
   if (!open) return null;
 
-  const selecionadas = new Set(colunasSel);
+  const selecionadas = new Set([...colunasSel, ...COLUNAS_VENDAS_FIXAS]);
   const periodoValido = periodoEhValido(periodo.de, periodo.ate);
   const nenhumaColuna = ordem.length === 0;
   const bloqueado = exportando || nenhumaColuna || !periodoValido;
   const opcoesLoja = lojas.some((l) => l.cod === codEmpresa) ? lojas : [{ cod: codEmpresa, nome: nomeLoja(codEmpresa), qtd: 0 }, ...lojas];
 
   function toggleColuna(key: string) {
+    if (COLUNAS_VENDAS_FIXAS.includes(key)) return;
     setColunasSel((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   }
 
@@ -251,10 +253,18 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
                     {todas.map((c) => (
                       <label
                         key={c.key}
-                        className="flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--text-body)] hover:bg-[var(--bg-muted)]"
+                        title={COLUNAS_VENDAS_FIXAS.includes(c.key) ? "Sempre incluída" : undefined}
+                        className={`flex min-h-[40px] items-center gap-2 rounded-md px-2 py-1.5 text-sm text-[var(--text-body)] ${COLUNAS_VENDAS_FIXAS.includes(c.key) ? "cursor-default" : "cursor-pointer hover:bg-[var(--bg-muted)]"}`}
                       >
-                        <input type="checkbox" checked={selecionadas.has(c.key)} onChange={() => toggleColuna(c.key)} className="h-4 w-4 accent-[var(--brand-700)]" />
+                        <input
+                          type="checkbox"
+                          checked={selecionadas.has(c.key)}
+                          disabled={COLUNAS_VENDAS_FIXAS.includes(c.key)}
+                          onChange={() => toggleColuna(c.key)}
+                          className="h-4 w-4 accent-[var(--brand-700)] disabled:opacity-60"
+                        />
                         <span>{c.label}</span>
+                        {COLUNAS_VENDAS_FIXAS.includes(c.key) && <span className="text-xs text-[var(--text-muted)]">sempre incluída</span>}
                       </label>
                     ))}
                   </div>

@@ -170,14 +170,22 @@ export const CATALOGO_VENDAS: ReadonlyMap<string, ColunaDef<LinhaRelatorioVendas
   COLUNAS_VENDAS.map((c) => [c.key, c]),
 );
 
-export const COLUNAS_VENDAS_PADRAO: readonly string[] = ["placa", "modelo"];
+/** Placa e Modelo saem SEMPRE (o modal mostra marcadas e travadas); só a posição muda. */
+export const COLUNAS_VENDAS_FIXAS: readonly string[] = ["placa", "modelo"];
+export const COLUNAS_VENDAS_PADRAO: readonly string[] = COLUNAS_VENDAS_FIXAS;
+
+/** Keys válidas, sem repetição, com Placa/Modelo na frente quando faltarem. */
+function comColunasFixas(keys: readonly string[]): string[] {
+  const validas = keys.filter((k, i) => CATALOGO_VENDAS.has(k) && keys.indexOf(k) === i);
+  return [...COLUNAS_VENDAS_FIXAS.filter((k) => !validas.includes(k)), ...validas];
+}
 
 /**
  * Ordem de exportação sincronizada com a seleção: mantém a ordem salva das marcadas,
  * descarta as desmarcadas/desconhecidas e põe as recém-marcadas no FIM (ordem do catálogo).
  */
 export function reconciliarOrdemVendas(ordem: readonly string[], selecionadas: readonly string[]): string[] {
-  const sel = new Set(selecionadas.filter((k) => CATALOGO_VENDAS.has(k)));
+  const sel = new Set(comColunasFixas(selecionadas));
   const mantidas = ordem.filter((k, i) => sel.has(k) && ordem.indexOf(k) === i);
   const novas = COLUNAS_VENDAS.map((c) => c.key).filter((k) => sel.has(k) && !mantidas.includes(k));
   return [...mantidas, ...novas];
@@ -196,13 +204,7 @@ export type ConstruirDefVendasOpcoes = {
 };
 
 export function construirDefVendas(o: ConstruirDefVendasOpcoes): RelatorioDef {
-  const vistas = new Set<string>();
-  const colunas: ColunaSaida[] = [];
-  for (const key of o.colunas) {
-    if (!CATALOGO_VENDAS.has(key) || vistas.has(key)) continue;
-    vistas.add(key);
-    colunas.push({ tipo: "catalogo", key });
-  }
+  const colunas: ColunaSaida[] = comColunasFixas(o.colunas).map((key) => ({ tipo: "catalogo", key }));
   return {
     schemaVersion: RELATORIO_DEF_VERSION,
     id: "vendas-customizado",
@@ -246,11 +248,14 @@ export function montarMetaVendas(
 function agregadosSemConsignadas(linhas: readonly LinhaRelatorioVendas[]): Record<string, { linha: "totais" | "media"; valor: number | null }> {
   const t = totaisFiltro([...linhas]);
   const sem = linhas.filter((l) => !l.consignado);
+  // Nenhuma venda não consignada com o valor → célula em branco (nunca "R$ 0").
+  const temVenda = sem.some((l) => l.valorVenda != null);
   const temCusto = sem.some((l) => derivadosVenda(l).custoReal != null);
+  const temMargem = sem.some((l) => derivadosVenda(l).margemLiquida != null);
   return {
-    valor_venda: { linha: "totais", valor: t.venda },
+    valor_venda: { linha: "totais", valor: temVenda ? t.venda : null },
     custo_entrada: { linha: "totais", valor: temCusto ? somaCampo(sem, (l) => derivadosVenda(l).custoReal) : null },
-    margem: { linha: "totais", valor: t.margem },
+    margem: { linha: "totais", valor: temMargem ? t.margem : null },
     km: { linha: "media", valor: t.kmMedio },
     dias_estoque: { linha: "media", valor: t.diasMedio },
     pct_fipe: { linha: "media", valor: t.pctFipe == null ? null : t.pctFipe * 100 },
@@ -264,12 +269,20 @@ function agregadosSemConsignadas(linhas: readonly LinhaRelatorioVendas[]): Recor
  * O relatório de Estoque não passa por aqui.
  */
 export function montarRelatorioVendas(def: RelatorioDef, linhas: readonly LinhaRelatorioVendas[]): RelatorioMontado {
-  const montado = montarRelatorio<LinhaRelatorioVendas>({ ...def, totais: { incluirTotais: false, incluirMedia: false } }, linhas, CATALOGO_VENDAS);
+  // Garante Placa/Modelo mesmo num def montado fora de `construirDefVendas`.
+  const keysDef = def.colunas.flatMap((c) => (c.tipo === "catalogo" ? [c.key] : []));
+  const faltando = COLUNAS_VENDAS_FIXAS.filter((k) => !keysDef.includes(k)).map((key): ColunaSaida => ({ tipo: "catalogo", key }));
+  const montado = montarRelatorio<LinhaRelatorioVendas>(
+    { ...def, colunas: [...faltando, ...def.colunas], totais: { incluirTotais: false, incluirMedia: false } },
+    linhas,
+    CATALOGO_VENDAS,
+  );
   const nConsig = linhas.filter((l) => l.consignado).length;
   if (linhas.length === nConsig) return montado; // nada fora das consignadas: sem linhas de agregação
 
   const ag = agregadosSemConsignadas(linhas);
-  const idxRotulo = Math.max(0, montado.colunas.findIndex((c) => c.agregacao === "nenhuma"));
+  // Rótulo só em coluna de texto; sem nenhuma, -1 = sem rótulo (nunca por cima de um total).
+  const idxRotulo = montado.colunas.findIndex((c) => c.agregacao === "nenhuma");
   const sufixo = nConsig > 0 ? " (sem consignadas)" : "";
   const linha = (qual: "totais" | "media", rotulo: string, incluir: boolean): LinhaAgregacao | null => {
     if (!incluir) return null;
