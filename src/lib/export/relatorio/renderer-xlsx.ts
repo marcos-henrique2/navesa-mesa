@@ -40,6 +40,7 @@ const FMT_KM = '#,##0" km"';
 const FMT_INT = "#,##0";
 const FMT_MONEY_INT = '"R$ "#,##0';
 const FMT_PCT = '0.0"%"';
+const FMT_DATA = "dd/mm/yyyy";
 
 const LARGURA_PADRAO: Record<ColunaFormato, number> = {
   texto: 24,
@@ -125,6 +126,10 @@ function preencherCelulaDado(
     return;
   }
   cell.value = valor;
+  if (valor instanceof Date) {
+    cell.numFmt = FMT_DATA;
+    return;
+  }
   const fmt = numFmtPara(formato);
   if (fmt != null && typeof valor === "number") cell.numFmt = fmt;
 }

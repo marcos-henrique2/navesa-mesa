@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Filter, Search, X } from "lucide-react";
+import { FileSpreadsheet, Filter, Search, X } from "lucide-react";
 import {
   CHAVE_AUTO_AVALIAR,
   CHAVE_SEM_VENDEDOR,
@@ -21,6 +21,8 @@ import {
 } from "@/lib/export/vendas-matriz/filtrar-vendas";
 import { classificarComprador, metricasDe, type CompradorChave } from "@/lib/export/vendas-matriz/resumir-painel";
 import type { LinhaVendaMatriz, OrigemChave } from "@/lib/export/vendas-matriz/tipos";
+import type { BaseVendasMatriz } from "@/lib/export/vendas-matriz/coletar-dados";
+import type { LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
 import { SegmentedToggle } from "@/components/ui/SegmentedToggle";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -28,6 +30,7 @@ import { cn, formatBRL, formatInt } from "@/lib/utils";
 import { CLASSE_NEGATIVO, fmtFrac } from "./comum";
 import { nomeMesAno } from "./formato";
 import { TabelaVendasMatriz, type PresetColunas } from "./TabelaVendasMatriz";
+import { RelatorioVendasModal } from "./RelatorioVendasModal";
 
 const CHAVE_PRESET = "vendas-matriz:preset-colunas";
 
@@ -86,6 +89,7 @@ export function AbaVendas({
   onFiltros,
   focoToken,
   onAbrirConta,
+  relatorio,
 }: {
   linhasMes: LinhaVendaMatriz[];
   codEmpresa: number;
@@ -97,10 +101,23 @@ export function AbaVendas({
   /** Muda a cada cross-filter: rola até a lista e foca a linha "Mostrando…". */
   focoToken: number;
   onAbrirConta?: (l: LinhaVendaMatriz) => void;
+  /** Relatório customizado (Excel por período): base do painel + lojas oferecidas. */
+  relatorio?: {
+    lojas: readonly LojaPainel[];
+    nomeLoja: (cod: number) => string;
+    carregarBase: () => Promise<BaseVendasMatriz>;
+  };
 }) {
   const [ordenacao, setOrdenacao] = useState<Ordenacao>(ORDENACAO_PADRAO);
   const [preset, setPresetState] = useState<PresetColunas>(lerPreset);
   const [sheetAberto, setSheetAberto] = useState(false);
+  const [relatorioAberto, setRelatorioAberto] = useState(false);
+  const botaoRelatorioRef = useRef<HTMLButtonElement | null>(null);
+  // Fechou o modal: o foco volta pro botão que abriu.
+  const fecharRelatorio = useCallback(() => {
+    setRelatorioAberto(false);
+    requestAnimationFrame(() => botaoRelatorioRef.current?.focus());
+  }, []);
   const resumoRef = useRef<HTMLParagraphElement | null>(null);
   const topoRef = useRef<HTMLDivElement | null>(null);
 
@@ -303,6 +320,18 @@ export function AbaVendas({
           >
             <Filter className="h-4 w-4" aria-hidden="true" /> Filtros{nAtivos > 0 ? ` (${nAtivos})` : ""}
           </button>
+          {relatorio && (
+            <Tooltip content="Excel com período De/Até, loja e colunas à escolha (mesmo modelo do Estoque)." focavel={false}>
+              <button
+                ref={botaoRelatorioRef}
+                type="button"
+                onClick={() => setRelatorioAberto(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]"
+              >
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> Relatório customizado
+              </button>
+            </Tooltip>
+          )}
         </div>
         <div className="hidden flex-wrap items-center gap-2 md:flex">
           {controleComprador}
@@ -345,6 +374,19 @@ export function AbaVendas({
           caption={`Vendas de ${nomeMes}, ${formatInt(filtradas.length)} filtradas`}
           tooltipRodape={tooltipRodape}
           onAbrirConta={onAbrirConta}
+        />
+      )}
+
+      {relatorio && (
+        <RelatorioVendasModal
+          open={relatorioAberto}
+          onClose={fecharRelatorio}
+          codEmpresa={codEmpresa}
+          mes={mes}
+          ano={ano}
+          lojas={relatorio.lojas}
+          nomeLoja={relatorio.nomeLoja}
+          carregarBase={relatorio.carregarBase}
         />
       )}
 

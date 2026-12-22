@@ -1,15 +1,15 @@
 /**
  * REGISTRY DE FONTES DO GERADOR DE RELATÓRIOS
  *
- * Nesta fatia (A) só a fonte "estoque" tem catálogo implementado. As demais
- * ("vendas", "custos", "patio") são rejeitadas com erro CLARO — a UI nunca
+ * Fontes com catálogo: "estoque" e "vendas" (relatório customizado de vendas). As demais
+ * ("custos", "patio") são rejeitadas com erro CLARO — a UI nunca
  * deveria oferecê-las ainda, mas o guard protege contra defs carregados de
  * modelos salvos numa versão futura (fatia B/C).
  */
 
 import type { FonteRelatorio } from "@/lib/export/relatorio/tipos";
 
-const FONTES_IMPLEMENTADAS: readonly FonteRelatorio[] = ["estoque"];
+const FONTES_IMPLEMENTADAS: readonly FonteRelatorio[] = ["estoque", "vendas"];
 
 export function fonteImplementada(fonte: FonteRelatorio): boolean {
   return FONTES_IMPLEMENTADAS.includes(fonte);

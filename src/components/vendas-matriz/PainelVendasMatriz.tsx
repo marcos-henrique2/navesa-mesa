@@ -25,6 +25,7 @@ import { mesAnoCurto, mesCurto, nomeMesAno, nomeMesAnoCapitalizado, type Context
 import { COD_EMPRESA_MATRIZ, nomeMesExtenso, type LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
 import { COD_EMPRESA_PADRAO, comLojaNaUrl, lerLojaUrl, lojasComVendaNoAno, nomeLojaPainel, type LojaPainel } from "@/lib/export/vendas-matriz/lojas-painel";
 import { useLojasCadastro } from "@/lib/store/lojas-cadastro";
+import { isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
 import {
   carregarBaseVendasMatriz,
   coletarPainelMatriz,
@@ -487,6 +488,16 @@ export function PainelVendasMatriz() {
     if (baseAtual == null || anoSel == null) return [];
     return lojasComVendaNoAno(baseAtual.todasVendas, anoSel, (cod) => nomeLojaPainel(cod, lojasCadastro, baseAtual.nomePorCodEmpresa));
   }, [baseAtual, anoSel, lojasCadastro]);
+  // Relatório customizado de vendas: as lojas do ano primeiro, depois as demais que já tiveram venda (sem as ignoradas).
+  const lojasRelatorio = useMemo((): LojaPainel[] => {
+    if (baseAtual == null) return lojasAno;
+    const doAno = new Set(lojasAno.map((l) => l.cod));
+    const outras = [...baseAtual.nomePorCodEmpresa.keys()]
+      .filter((cod) => !doAno.has(cod) && !isLojaIgnorada(cod))
+      .map((cod) => ({ cod, nome: nomeLojaPainel(cod, lojasCadastro, baseAtual.nomePorCodEmpresa), qtd: 0 }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return [...lojasAno, ...outras];
+  }, [baseAtual, lojasAno, lojasCadastro]);
   const itensLojas: TabItem<string>[] = [
     ...lojasAno.map((l) => ({ id: String(l.cod), rotulo: l.nome, contador: formatInt(l.qtd) })),
     ...(lojasAno.some((l) => l.cod === codEmpresa) ? [] : [{ id: String(codEmpresa), rotulo: nomeLoja }]),
@@ -562,6 +573,11 @@ export function PainelVendasMatriz() {
           onFiltros={onFiltrosVendas}
           focoToken={focoVendas}
           onAbrirConta={(l) => abrirGaveta({ tipo: "conta", linha: l })}
+          relatorio={{
+            lojas: lojasRelatorio,
+            nomeLoja: (cod) => nomeLojaPainel(cod, lojasCadastro, baseAtual?.nomePorCodEmpresa),
+            carregarBase: () => obterBase(baseRef, tentativa, setBaseCarregadaEm),
+          }}
         />
       );
     }

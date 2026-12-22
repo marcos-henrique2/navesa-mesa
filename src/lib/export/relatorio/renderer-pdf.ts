@@ -30,6 +30,7 @@ const FMT_INT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 export function textoCelulaPdf(valor: ValorColuna, col: ColunaResolvida): string {
   if (valor == null) return col.branco || col.preenchivel ? "" : "—";
   if (typeof valor === "string") return valor;
+  if (valor instanceof Date) return `${String(valor.getUTCDate()).padStart(2, "0")}/${String(valor.getUTCMonth() + 1).padStart(2, "0")}/${valor.getUTCFullYear()}`;
   const f: ColunaFormato = col.formato;
   if (f === "moeda") return `R$ ${FMT_INT.format(Math.round(valor))}`;
   if (f === "km") return `${FMT_INT.format(Math.round(valor))} km`;

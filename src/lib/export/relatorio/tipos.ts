@@ -37,8 +37,11 @@ export type ColunaFormato =
  */
 export type ColunaAgregacao = "soma" | "media" | "nenhuma";
 
-/** Valor cru que um getter de coluna pode retornar (sem `any`). */
-export type ValorColuna = string | number | null;
+/**
+ * Valor cru que um getter de coluna pode retornar (sem `any`). `Date` = dia do calendário
+ * (meia-noite UTC daquele dia), gravado como data real no XLSX ("dd/mm/yyyy").
+ */
+export type ValorColuna = string | number | Date | null;
 
 /** Parâmetros serializáveis passados a uma coluna paramétrica (fatia B usa mais). */
 export type ColunaParams = Record<string, string | number | boolean | null>;

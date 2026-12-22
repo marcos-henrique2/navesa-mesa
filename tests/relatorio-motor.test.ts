@@ -235,11 +235,11 @@ describe("montarRelatorio — serializabilidade (round-trip JSON)", () => {
 });
 
 describe("registry — fontes implementadas", () => {
-  it("estoque é implementada; custos/patio/vendas não", () => {
+  it("estoque e vendas são implementadas; custos/patio não", () => {
     assert.equal(fonteImplementada("estoque"), true);
+    assert.equal(fonteImplementada("vendas"), true);
     assert.equal(fonteImplementada("custos"), false);
     assert.equal(fonteImplementada("patio"), false);
-    assert.equal(fonteImplementada("vendas"), false);
   });
 
   it("validarFonteImplementada lança erro claro pra fonte não implementada", () => {
