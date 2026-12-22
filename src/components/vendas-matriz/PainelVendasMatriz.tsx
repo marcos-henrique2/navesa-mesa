@@ -562,6 +562,11 @@ export function PainelVendasMatriz() {
           onFiltros={onFiltrosVendas}
           focoToken={focoVendas}
           onAbrirConta={(l) => abrirGaveta({ tipo: "conta", linha: l })}
+          relatorio={{
+            lojas: lojasAno,
+            nomeLoja: (cod) => nomeLojaPainel(cod, lojasCadastro, baseAtual?.nomePorCodEmpresa),
+            carregarBase: () => obterBase(baseRef, tentativa, setBaseCarregadaEm),
+          }}
         />
       );
     }
