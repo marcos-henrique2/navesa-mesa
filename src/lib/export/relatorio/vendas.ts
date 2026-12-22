@@ -15,11 +15,13 @@
 import { isLojaIgnorada } from "@/lib/config/lojas-ignoradas";
 import type { VendaParsed } from "@/lib/parsers/tipos-nbs";
 import { contarComprasPorClienteNoAno, mapearLinha, type BaseVendasMatriz } from "@/lib/export/vendas-matriz/coletar-dados";
-import { chaveVendedor, derivadosVenda, rotuloVendedor } from "@/lib/export/vendas-matriz/filtrar-vendas";
+import { chaveVendedor, derivadosVenda, rotuloVendedor, totaisFiltro } from "@/lib/export/vendas-matriz/filtrar-vendas";
+import { somaCampo } from "@/lib/export/vendas-matriz/aba-margens";
 import { classificarComprador, type CompradorChave } from "@/lib/export/vendas-matriz/resumir-painel";
 import type { LinhaVendaMatriz } from "@/lib/export/vendas-matriz/tipos";
+import { montarRelatorio, type LinhaAgregacao, type RelatorioMontado } from "@/lib/export/relatorio/motor";
 import type { RenderMetaXLSX } from "@/lib/export/relatorio/renderer-xlsx";
-import { RELATORIO_DEF_VERSION, type ColunaDef, type ColunaSaida, type RelatorioDef } from "@/lib/export/relatorio/tipos";
+import { RELATORIO_DEF_VERSION, type ColunaDef, type ColunaSaida, type RelatorioDef, type ValorColuna } from "@/lib/export/relatorio/tipos";
 import { hojeLocal } from "@/lib/utils/data-local";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -34,19 +36,15 @@ export type LinhaRelatorioVendas = LinhaVendaMatriz & {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Período em Brasília (America/Sao_Paulo, offset fixo -03:00 — sem horário de verão desde 2019)
+// Período no calendário de Brasília (America/Sao_Paulo via `hojeLocal`, a mesma função da
+// coluna de data — sem offset fixo, então vale também pra vendas antigas com horário de verão)
 // ═══════════════════════════════════════════════════════════════════════════
 
-const DIA_MS = 24 * 60 * 60 * 1000;
 const RE_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Limites [início, fim) em ms de um período De/Até inclusivo ("YYYY-MM-DD"). `null` se inválido. */
-export function limitesPeriodoBrasilia(de: string, ate: string): { ini: number; fimExclusivo: number } | null {
-  if (!RE_ISO.test(de) || !RE_ISO.test(ate)) return null;
-  const ini = new Date(`${de}T00:00:00-03:00`).getTime();
-  const fimExclusivo = new Date(`${ate}T00:00:00-03:00`).getTime() + DIA_MS;
-  if (!Number.isFinite(ini) || !Number.isFinite(fimExclusivo) || ini >= fimExclusivo) return null;
-  return { ini, fimExclusivo };
+/** De/Até no formato "YYYY-MM-DD", com De <= Até. */
+export function periodoValido(de: string, ate: string): boolean {
+  return RE_ISO.test(de) && RE_ISO.test(ate) && de <= ate;
 }
 
 /** Padrão do modal: o mês aberto no painel, do dia 1 ao último dia (ou até hoje, se o mês está correndo). */
@@ -67,12 +65,11 @@ export type FiltroPeriodoVendas = {
 
 /** Vendas do período (bordas inclusivas no dia de Brasília), da loja escolhida. Puro. */
 export function filtrarVendasPeriodo(vendas: readonly VendaParsed[], f: FiltroPeriodoVendas): VendaParsed[] {
-  const lim = limitesPeriodoBrasilia(f.de, f.ate);
-  if (!lim) return [];
+  if (!periodoValido(f.de, f.ate)) return [];
   return vendas.filter((v) => {
     if (v.data_venda == null) return false;
-    const t = v.data_venda.getTime();
-    if (t < lim.ini || t >= lim.fimExclusivo) return false;
+    const dia = hojeLocal(v.data_venda);
+    if (dia < f.de || dia > f.ate) return false;
     if (f.codEmpresa == null ? isLojaIgnorada(v.cod_empresa) : v.cod_empresa !== f.codEmpresa) return false;
     return f.incluirConsignados || !v.consignado;
   });
@@ -117,11 +114,11 @@ export const GRUPO_VENDAS_LABEL: Record<GrupoColunaVendas, string> = {
 
 export type ColunaVendas = ColunaDef<LinhaRelatorioVendas> & { grupo: GrupoColunaVendas };
 
-/** dd/mm/aaaa no calendário de Brasília. */
-export function dataBR(d: Date | null): string | null {
+/** Dia do calendário de Brasília como data do Excel (meia-noite UTC daquele dia). */
+export function diaBrasiliaComoData(d: Date | null): Date | null {
   if (!d) return null;
   const iso = hojeLocal(d);
-  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  return new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))));
 }
 
 /** "2026-12-01" → "01/12/2026". */
@@ -144,7 +141,7 @@ const pct = (f: number | null): number | null => (f == null ? null : f * 100);
 
 export const COLUNAS_VENDAS: readonly ColunaVendas[] = [
   // ─── Dados do carro ───
-  { grupo: "carro", key: "data_venda", label: "Data da venda", formato: "data", agregacao: "nenhuma", getValor: (l) => dataBR(l.dataVenda) },
+  { grupo: "carro", key: "data_venda", label: "Data da venda", formato: "data", agregacao: "nenhuma", getValor: (l) => diaBrasiliaComoData(l.dataVenda) },
   { grupo: "carro", key: "placa", label: "Placa", formato: "texto", agregacao: "nenhuma", getValor: (l) => l.placa || null },
   { grupo: "carro", key: "modelo", label: "Modelo", formato: "texto", agregacao: "nenhuma", getValor: (l) => l.descricaoVeiculo || null },
   { grupo: "carro", key: "marca", label: "Marca", formato: "texto", agregacao: "nenhuma", getValor: (l) => l.marca },
@@ -218,12 +215,73 @@ export function construirDefVendas(o: ConstruirDefVendasOpcoes): RelatorioDef {
   };
 }
 
-/** "Período: 01/12/2026 a 18/12/2026 | Data: 22/12/2026 | Total de veículos: N". */
-export function montarMetaVendas(def: RelatorioDef, total: number, hojeISO: string = hojeLocal()): RenderMetaXLSX {
+/**
+ * "Período: 01/12/2026 a 18/12/2026 | Data: 22/12/2026 | Total de veículos: N", e
+ * "| Consignados: N (fora dos totais)" quando o arquivo tem consignadas.
+ */
+export function montarMetaVendas(
+  def: RelatorioDef,
+  total: number,
+  consignados = 0,
+  hojeISO: string = hojeLocal(),
+): RenderMetaXLSX {
   const periodo = def.filtros.extras?.find((e) => e.rotulo === "Período")?.valor ?? "";
   return {
     sheetName: "Vendas",
     titulo: def.nome,
-    linhaMeta: [`Período: ${periodo}`, `Data: ${isoParaBR(hojeISO)}`, `Total de veículos: ${total}`].join("   |   "),
+    linhaMeta: [
+      `Período: ${periodo}`,
+      `Data: ${isoParaBR(hojeISO)}`,
+      `Total de veículos: ${total}`,
+      ...(consignados > 0 ? [`Consignados: ${consignados} (fora dos totais)`] : []),
+    ].join("   |   "),
+  };
+}
+
+/**
+ * Valor de TOTAIS/MÉDIA por coluna — exatamente o rodapé "Totais do filtro (sem
+ * consignadas)" do painel (`totaisFiltro`): somas e médias SEM consignadas, e as % como
+ * razão das somas (ΣVenda/ΣFIPE com FIPE confirmada; ΣMargem/ΣVenda), nunca média das %.
+ */
+function agregadosSemConsignadas(linhas: readonly LinhaRelatorioVendas[]): Record<string, { linha: "totais" | "media"; valor: number | null }> {
+  const t = totaisFiltro([...linhas]);
+  const sem = linhas.filter((l) => !l.consignado);
+  const temCusto = sem.some((l) => derivadosVenda(l).custoReal != null);
+  return {
+    valor_venda: { linha: "totais", valor: t.venda },
+    custo_entrada: { linha: "totais", valor: temCusto ? somaCampo(sem, (l) => derivadosVenda(l).custoReal) : null },
+    margem: { linha: "totais", valor: t.margem },
+    km: { linha: "media", valor: t.kmMedio },
+    dias_estoque: { linha: "media", valor: t.diasMedio },
+    pct_fipe: { linha: "media", valor: t.pctFipe == null ? null : t.pctFipe * 100 },
+    margem_pct: { linha: "media", valor: t.pctMargem == null ? null : t.pctMargem * 100 },
+  };
+}
+
+/**
+ * Monta o relatório pelo motor genérico (colunas/células) e substitui as linhas
+ * TOTAIS/MÉDIA pelas do painel (sem consignadas, % por razão das somas). Puro.
+ * O relatório de Estoque não passa por aqui.
+ */
+export function montarRelatorioVendas(def: RelatorioDef, linhas: readonly LinhaRelatorioVendas[]): RelatorioMontado {
+  const montado = montarRelatorio<LinhaRelatorioVendas>({ ...def, totais: { incluirTotais: false, incluirMedia: false } }, linhas, CATALOGO_VENDAS);
+  const nConsig = linhas.filter((l) => l.consignado).length;
+  if (linhas.length === nConsig) return montado; // nada fora das consignadas: sem linhas de agregação
+
+  const ag = agregadosSemConsignadas(linhas);
+  const idxRotulo = Math.max(0, montado.colunas.findIndex((c) => c.agregacao === "nenhuma"));
+  const sufixo = nConsig > 0 ? " (sem consignadas)" : "";
+  const linha = (qual: "totais" | "media", rotulo: string, incluir: boolean): LinhaAgregacao | null => {
+    if (!incluir) return null;
+    const celulas: ValorColuna[] = montado.colunas.map((c) => {
+      const a = c.key != null ? ag[c.key] : undefined;
+      return a && a.linha === qual ? a.valor : null;
+    });
+    return celulas.some((v) => v != null) ? { rotulo: rotulo + sufixo, rotuloColIndex: idxRotulo, celulas } : null;
+  };
+  return {
+    ...montado,
+    totais: linha("totais", "TOTAIS", def.totais.incluirTotais),
+    media: linha("media", "MÉDIA", def.totais.incluirMedia),
   };
 }

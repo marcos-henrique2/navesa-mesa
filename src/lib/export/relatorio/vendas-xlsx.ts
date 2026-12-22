@@ -3,16 +3,15 @@
  * ExcelJS só ser carregado quando o Marcos clica em Exportar).
  */
 
-import { montarRelatorio } from "@/lib/export/relatorio/motor";
 import { renderRelatorioXLSX } from "@/lib/export/relatorio/renderer-xlsx";
 import { validarFonteImplementada } from "@/lib/export/relatorio/registry";
 import type { RelatorioDef } from "@/lib/export/relatorio/tipos";
-import { CATALOGO_VENDAS, montarMetaVendas, type LinhaRelatorioVendas } from "@/lib/export/relatorio/vendas";
+import { montarMetaVendas, montarRelatorioVendas, type LinhaRelatorioVendas } from "@/lib/export/relatorio/vendas";
 
 export function gerarRelatorioVendas(def: RelatorioDef, linhas: readonly LinhaRelatorioVendas[]): Promise<Blob> {
   validarFonteImplementada(def.fonte);
-  const montado = montarRelatorio<LinhaRelatorioVendas>(def, linhas, CATALOGO_VENDAS);
-  return renderRelatorioXLSX(montado, montarMetaVendas(def, linhas.length));
+  const consignados = linhas.filter((l) => l.consignado).length;
+  return renderRelatorioXLSX(montarRelatorioVendas(def, linhas), montarMetaVendas(def, linhas.length, consignados));
 }
 
 /** `vendas-<loja>-<de>-a-<ate>.xlsx` (loja em minúsculas, sem acento, com hífens). */

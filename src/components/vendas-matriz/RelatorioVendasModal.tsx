@@ -23,8 +23,8 @@ import {
   construirDefVendas,
   montarLinhasRelatorioVendas,
   GRUPO_VENDAS_LABEL,
-  limitesPeriodoBrasilia,
   periodoPadrao,
+  periodoValido as periodoEhValido,
   reconciliarOrdemVendas,
   type GrupoColunaVendas,
 } from "@/lib/export/relatorio/vendas";
@@ -74,6 +74,18 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
   const [mensagemOrdem, setMensagemOrdem] = useState("");
   const [exportando, setExportando] = useState(false);
   const deRef = useRef<HTMLInputElement | null>(null);
+  // Foco nos botões subir/descer depois de mover (mesmo padrão do ConfigurarRelatorioEstoqueModal).
+  const [focoOrdemPendente, setFocoOrdemPendente] = useState<string | null>(null);
+  const botoesOrdemRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  useEffect(() => {
+    if (focoOrdemPendente == null) return;
+    const id = requestAnimationFrame(() => {
+      botoesOrdemRef.current.get(focoOrdemPendente)?.focus();
+      setFocoOrdemPendente(null);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [focoOrdemPendente]);
 
   // A cada abertura: período do mês aberto e a loja aberta no painel (as colunas ficam lembradas).
   const [abriuComo, setAbriuComo] = useState(open);
@@ -102,7 +114,7 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
   if (!open) return null;
 
   const selecionadas = new Set(colunasSel);
-  const periodoValido = limitesPeriodoBrasilia(periodo.de, periodo.ate) != null;
+  const periodoValido = periodoEhValido(periodo.de, periodo.ate);
   const nenhumaColuna = ordem.length === 0;
   const bloqueado = exportando || nenhumaColuna || !periodoValido;
   const opcoesLoja = lojas.some((l) => l.cod === codEmpresa) ? lojas : [{ cod: codEmpresa, nome: nomeLoja(codEmpresa), qtd: 0 }, ...lojas];
@@ -126,6 +138,7 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
     setOrdemSalva(moverItemOrdem(ordem, indice, direcao));
     const label = COLUNAS_VENDAS.find((c) => c.key === key)?.label ?? key;
     setMensagemOrdem(mensagemItemMovido(label, direcao === "cima" ? indice : indice + 2, ordem.length));
+    setFocoOrdemPendente(`${key}:${direcao}`);
   }
 
   async function exportar() {
@@ -279,6 +292,10 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
                           </span>
                           <button
                             type="button"
+                            ref={(el) => {
+                              if (el) botoesOrdemRef.current.set(`${key}:cima`, el);
+                              else botoesOrdemRef.current.delete(`${key}:cima`);
+                            }}
                             onClick={() => mover(idx, "cima")}
                             disabled={idx === 0}
                             aria-label={ariaLabelMoverItem(col.label, idx + 1, ordem.length, "cima")}
@@ -288,6 +305,10 @@ export function RelatorioVendasModal({ open, onClose, codEmpresa, mes, ano, loja
                           </button>
                           <button
                             type="button"
+                            ref={(el) => {
+                              if (el) botoesOrdemRef.current.set(`${key}:baixo`, el);
+                              else botoesOrdemRef.current.delete(`${key}:baixo`);
+                            }}
                             onClick={() => mover(idx, "baixo")}
                             disabled={idx === ordem.length - 1}
                             aria-label={ariaLabelMoverItem(col.label, idx + 1, ordem.length, "baixo")}

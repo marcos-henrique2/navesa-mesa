@@ -15,16 +15,17 @@ import {
   COLUNAS_VENDAS_PADRAO,
   construirDefVendas,
   filtrarVendasPeriodo,
-  limitesPeriodoBrasilia,
   montarLinhasRelatorioVendas,
   montarMetaVendas,
+  montarRelatorioVendas,
   periodoPadrao,
+  periodoValido,
   reconciliarOrdemVendas,
   type LinhaRelatorioVendas,
 } from "@/lib/export/relatorio/vendas";
 import { gerarRelatorioVendas, nomeArquivoVendas } from "@/lib/export/relatorio/vendas-xlsx";
 import type { BaseVendasMatriz } from "@/lib/export/vendas-matriz/coletar-dados";
-import { derivadosVenda } from "@/lib/export/vendas-matriz/filtrar-vendas";
+import { derivadosVenda, totaisFiltro } from "@/lib/export/vendas-matriz/filtrar-vendas";
 import { venda } from "./_mocks";
 
 const base = (vendas: ReturnType<typeof venda>[]): BaseVendasMatriz => ({
@@ -58,9 +59,16 @@ describe("período em Brasília (bordas inclusivas)", () => {
   });
 
   it("De depois de Até ou data inválida → nada (sem crash)", () => {
-    assert.equal(limitesPeriodoBrasilia("2026-12-10", "2026-12-01"), null);
-    assert.equal(limitesPeriodoBrasilia("", "2026-12-01"), null);
+    assert.equal(periodoValido("2026-12-10", "2026-12-01"), false);
+    assert.equal(periodoValido("", "2026-12-01"), false);
+    assert.equal(periodoValido("2026-12-01", "2026-12-01"), true);
     assert.deepEqual(filtrarVendasPeriodo([venda({ data_venda: new Date("2026-12-05T12:00:00-03:00") })], { ...F, de: "2026-12-10", ate: "2026-12-01" }), []);
+  });
+
+  it("usa America/Sao_Paulo (não offset fixo): venda 23:30 em horário de verão (2018) fica no próprio dia", () => {
+    const verao = venda({ placa: "V", data_venda: new Date("2018-01-15T23:30:00-02:00") });
+    assert.deepEqual(filtrarVendasPeriodo([verao], { ...F, de: "2018-01-15", ate: "2018-01-15" }).map((v) => v.placa), ["V"]);
+    assert.deepEqual(filtrarVendasPeriodo([verao], { ...F, de: "2018-01-16", ate: "2018-01-16" }), []);
   });
 
   it("filtra por loja (cod_empresa) e consignados; null = todas", () => {
@@ -104,7 +112,7 @@ describe("catálogo de colunas", () => {
   const val = (key: string) => CATALOGO_VENDAS.get(key)!.getValor(linha!);
 
   it("textos e datas no calendário de Brasília", () => {
-    assert.equal(val("data_venda"), "18/12/2026");
+    assert.deepEqual(val("data_venda"), new Date(Date.UTC(2026, 11, 18))); // dia de Brasília, data real no Excel
     assert.equal(val("placa"), "RVC1A23");
     assert.equal(val("modelo"), "RANGER XLT");
     assert.equal(val("ano"), "22/22");
@@ -172,24 +180,91 @@ describe("montagem e XLSX", () => {
 
   it("meta e nome do arquivo", () => {
     const def = construirDefVendas({ colunas: ["placa"], nomeLoja: "NAVESA FORD AEROPORTO", de: F.de, ate: F.ate });
-    const meta = montarMetaVendas(def, 7, "2026-12-22");
+    const meta = montarMetaVendas(def, 7, 0, "2026-12-22");
     assert.equal(meta.titulo, "Vendas — NAVESA FORD AEROPORTO");
     assert.equal(meta.linhaMeta, "Período: 20/11/2026 a 18/12/2026   |   Data: 22/12/2026   |   Total de veículos: 7");
+    assert.equal(
+      montarMetaVendas(def, 7, 2, "2026-12-22").linhaMeta,
+      "Período: 20/11/2026 a 18/12/2026   |   Data: 22/12/2026   |   Total de veículos: 7   |   Consignados: 2 (fora dos totais)",
+    );
     assert.equal(nomeArquivoVendas("NAVESA FORD AEROPORTO", F.de, F.ate), "vendas-navesa-ford-aeroporto-2026-11-20-a-2026-12-18.xlsx");
     assert.equal(nomeArquivoVendas("Todas as lojas", F.de, F.ate), "vendas-todas-as-lojas-2026-11-20-a-2026-12-18.xlsx");
   });
 
   it("XLSX no modelo do Estoque: título, meta, cabeçalho, dados, totais", async () => {
-    const def = construirDefVendas({ colunas: ["placa", "modelo", "valor_venda"], nomeLoja: "Matriz", de: F.de, ate: F.ate });
+    const def = construirDefVendas({ colunas: ["data_venda", "placa", "modelo", "valor_venda"], nomeLoja: "Matriz", de: F.de, ate: F.ate });
     const blob = await gerarRelatorioVendas(def, linhas);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await blob.arrayBuffer());
     const ws = wb.getWorksheet("Vendas")!;
     assert.equal(ws.getCell("A1").value, "Vendas — Matriz");
     assert.match(String(ws.getCell("A2").value), /^Período: 20\/11\/2026 a 18\/12\/2026 {3}\| {3}Data: .* {3}\| {3}Total de veículos: 2$/);
-    assert.deepEqual([1, 2, 3].map((c) => ws.getRow(3).getCell(c).value), ["Placa", "Modelo", "Valor de venda"]);
-    assert.equal(ws.getCell("A4").value, "A1");
+    assert.deepEqual([1, 2, 3, 4].map((c) => ws.getRow(3).getCell(c).value), ["Data da venda", "Placa", "Modelo", "Valor de venda"]);
+    assert.deepEqual(ws.getCell("A4").value, new Date(Date.UTC(2026, 11, 1)));
+    assert.equal(ws.getCell("A4").numFmt, "dd/mm/yyyy");
+    assert.equal(ws.getCell("B4").value, "A1");
     assert.equal(ws.getCell("A6").value, "TOTAIS");
-    assert.equal(ws.getCell("C6").value, 200000);
+    assert.equal(ws.getCell("D6").value, 200000);
+  });
+});
+
+describe("TOTAIS/MÉDIA = rodapé do painel (sem consignadas, % por razão das somas)", () => {
+  const d = (dia: number) => new Date(`2026-12-${String(dia).padStart(2, "0")}T10:00:00-03:00`);
+  const vs = [
+    venda({ placa: "A", chassi: "CHA0001", data_venda: d(1), valor_venda: 100000, total_nota_fabrica: 80000, km: 10000, dias_estoque: 10 }),
+    venda({ placa: "B", chassi: "CHB0002", data_venda: d(2), valor_venda: 300000, total_nota_fabrica: 290000, km: 50000, dias_estoque: 40 }),
+    venda({ placa: "C", chassi: "CHC0003", data_venda: d(3), valor_venda: 50000, total_nota_fabrica: 60000, km: 90000, dias_estoque: 90, consignado: true }),
+  ];
+  const b: BaseVendasMatriz = {
+    ...base(vs),
+    fipePorChassi: new Map([
+      ["CHA0001", { precoFipe: 90000, confirmado: true }],
+      ["CHB0002", { precoFipe: 330000, confirmado: true }],
+      ["CHC0003", { precoFipe: 40000, confirmado: true }],
+    ]),
+  };
+  const linhas = montarLinhasRelatorioVendas(b, F, nomeLoja);
+  const todas = ["placa", "valor_venda", "custo_entrada", "margem", "km", "dias_estoque", "pct_fipe", "margem_pct"];
+  const def = construirDefVendas({ colunas: todas, nomeLoja: "Matriz", de: F.de, ate: F.ate });
+  const m = montarRelatorioVendas(def, linhas);
+  const col = (k: string) => todas.indexOf(k);
+  const t = totaisFiltro(linhas);
+
+  it("linhas de dados incluem a consignada; agregados não", () => {
+    assert.equal(m.linhas.length, 3);
+    assert.equal(m.totais!.rotulo, "TOTAIS (sem consignadas)");
+    assert.equal(m.media!.rotulo, "MÉDIA (sem consignadas)");
+    assert.equal(m.totais!.celulas[col("placa")], null); // rótulo vai na 1ª coluna de texto
+    assert.equal(m.totais!.rotuloColIndex, 0);
+  });
+
+  it("somas e médias batem com totaisFiltro do painel", () => {
+    assert.equal(m.totais!.celulas[col("valor_venda")], t.venda);
+    assert.equal(m.totais!.celulas[col("valor_venda")], 400000);
+    assert.equal(m.totais!.celulas[col("margem")], t.margem);
+    assert.equal(m.totais!.celulas[col("custo_entrada")], 80000 + 290000);
+    assert.equal(m.media!.celulas[col("km")], t.kmMedio);
+    assert.equal(m.media!.celulas[col("dias_estoque")], t.diasMedio);
+  });
+
+  it("% FIPE e % Margem = razão das somas (não média das %)", () => {
+    assert.equal(m.media!.celulas[col("pct_fipe")], t.pctFipe! * 100);
+    assert.equal(m.media!.celulas[col("pct_fipe")], (400000 / 420000) * 100);
+    assert.equal(m.media!.celulas[col("margem_pct")], t.pctMargem! * 100);
+    const mediaSimples = ((100000 / 90000) * 100 + (300000 / 330000) * 100) / 2;
+    assert.notEqual(m.media!.celulas[col("pct_fipe")], mediaSimples);
+  });
+
+  it("sem consignadas no arquivo: rótulos simples", () => {
+    const m2 = montarRelatorioVendas(def, linhas.filter((l) => !l.consignado));
+    assert.equal(m2.totais!.rotulo, "TOTAIS");
+    assert.equal(m2.media!.rotulo, "MÉDIA");
+    assert.equal(m2.totais!.celulas[col("valor_venda")], 400000);
+  });
+
+  it("só consignadas: sem linhas de agregação", () => {
+    const m3 = montarRelatorioVendas(def, linhas.filter((l) => l.consignado));
+    assert.equal(m3.totais, null);
+    assert.equal(m3.media, null);
   });
 });

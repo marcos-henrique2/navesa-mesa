@@ -112,7 +112,12 @@ export function AbaVendas({
   const [preset, setPresetState] = useState<PresetColunas>(lerPreset);
   const [sheetAberto, setSheetAberto] = useState(false);
   const [relatorioAberto, setRelatorioAberto] = useState(false);
-  const fecharRelatorio = useCallback(() => setRelatorioAberto(false), []);
+  const botaoRelatorioRef = useRef<HTMLButtonElement | null>(null);
+  // Fechou o modal: o foco volta pro botão que abriu.
+  const fecharRelatorio = useCallback(() => {
+    setRelatorioAberto(false);
+    requestAnimationFrame(() => botaoRelatorioRef.current?.focus());
+  }, []);
   const resumoRef = useRef<HTMLParagraphElement | null>(null);
   const topoRef = useRef<HTMLDivElement | null>(null);
 
@@ -318,6 +323,7 @@ export function AbaVendas({
           {relatorio && (
             <Tooltip content="Excel com período De/Até, loja e colunas à escolha (mesmo modelo do Estoque)." focavel={false}>
               <button
+                ref={botaoRelatorioRef}
                 type="button"
                 onClick={() => setRelatorioAberto(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-soft)] bg-[var(--bg-surface)] px-3 text-sm font-medium text-[var(--text-body)] hover:bg-[var(--bg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-700)]"
