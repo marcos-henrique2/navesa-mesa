@@ -97,8 +97,15 @@ function AlertaLinha({ alerta }: { alerta: Alerta }) {
   const sev = SEV[alerta.severidade];
   // Ação que leva a rota que o papel não abre (ex.: painel de Vendas para o vendedor) some:
   // o proxy só devolveria para a Visão geral.
-  const destino = alerta.acao ? ("href" in alerta.acao ? alerta.acao.href : aplicarFiltrosDrillDown(alerta.acao.rota, alerta.acao.filtros)) : null;
+  // Só a ROTA aqui: gravar os filtros do drill-down é efeito e fica no clique. Gravar no render
+  // sobrescrevia os filtros do Estoque ainda montado durante a navegação para a Visão geral, e o
+  // re-render do Estoque reiniciava o render da Visão geral (números piscando, saída de ~7 s).
+  const destino = alerta.acao ? ("href" in alerta.acao ? alerta.acao.href : alerta.acao.rota) : null;
   const acao = destino && rotaPermitida(destino.split(/[?#]/)[0], papel) ? alerta.acao : undefined;
+  const abrir = () => {
+    if (!acao) return;
+    router.push("href" in acao ? acao.href : aplicarFiltrosDrillDown(acao.rota, acao.filtros));
+  };
 
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 border-t border-line px-5 py-[13px] max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-2.5">
@@ -117,7 +124,7 @@ function AlertaLinha({ alerta }: { alerta: Alerta }) {
           tamanho="sm"
           className="max-md:col-start-2 max-md:justify-self-start"
           aria-label={`${acao.label ?? "Ver detalhes"} — ${alerta.titulo}`}
-          onClick={() => router.push(destino!)}
+          onClick={abrir}
         >
           {acao.label ?? "Ver detalhes"}
         </Botao>
